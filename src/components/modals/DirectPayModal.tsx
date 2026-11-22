@@ -1,0 +1,473 @@
+import React, { useState, useMemo } from 'react';
+import { useMadrasa } from '../../context/MadrasaContext';
+import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident } from '../../types';
+import {
+  calculateMonthlyFee,
+  formatCurrency,
+  formatMonthsSpan,
+} from '../../utils/feeCalculator';
+import {
+  X,
+  CreditCard,
+  Search,
+  User,
+} from 'lucide-react';
+
+interface DirectPayModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  preSelectedResident?: Resident | null;
+  onShowReceipt: (receiptData: any) => void;
+}
+
+export const DirectPayModal: React.FC<DirectPayModalProps> = ({
+  isOpen,
+  onClose,
+  preSelectedResident,
+  onShowReceipt,
+}) => {
+  const {
+    residents,
+    collectors,
+    feeRules,
+    years,
+    selectedYear,
+    currentUser,
+    getMemberSerialForYear,
+    recordPayment,
+  } = useMadrasa();
+
+  const isAdmin = currentUser.role === 'admin';
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [targetResidentId, setTargetResidentId] = useState<string>(
+    preSelectedResident ? preSelectedResident.id : residents[0]?.id || ''
+  );
+  const [payYear, setPayYear] = useState<number>(selectedYear);
+  const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
+
+  // Default collector to current logged in usthad or first collector
+  const defaultCol = useMemo(() => {
+    if (currentUser.role === 'usthad' && currentUser.collectorId) {
+      return collectors.find((c) => c.id === currentUser.collectorId) || collectors[0];
+    }
+    return collectors[0];
+  }, [currentUser, collectors]);
+
+  const [collectorId, setCollectorId] = useState<string>(defaultCol?.id || '');
+  const [receiptBook, setReceiptBook] = useState<string>(defaultCol?.receiptBook || 'Book #1');
+  const [receiptSheet, setReceiptSheet] = useState<string>(
+    defaultCol?.currentReceiptNo ? String(defaultCol.currentReceiptNo) : '101'
+  );
+  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+
+  React.useEffect(() => {
+    if (preSelectedResident) {
+      setTargetResidentId(preSelectedResident.id);
+      setSelectedMonths([]);
+    }
+  }, [preSelectedResident]);
+
+  const handleCollectorChange = (colId: string) => {
+    setCollectorId(colId);
+    const col = collectors.find((c) => c.id === colId);
+    if (col) {
+      setReceiptBook(col.receiptBook);
+      setReceiptSheet(String(col.currentReceiptNo));
+    }
+  };
+
+  const selectedResident = useMemo(() => {
+    return residents.find((r) => r.id === targetResidentId) || residents[0];
+  }, [residents, targetResidentId]);
+
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase().trim();
+    return residents.filter(
+      (r) =>
+        r.serialNumber.toString().includes(q) ||
+        r.permanentId.toLowerCase().includes(q) ||
+        r.formattedSerial.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        (r.englishName && r.englishName.toLowerCase().includes(q))
+    );
+  }, [residents, searchQuery]);
+
+  const totalAmount = useMemo(() => {
+    if (!selectedResident) return 0;
+    return selectedMonths.reduce((sum, mIdx) => {
+      const { fee } = calculateMonthlyFee(selectedResident, payYear, mIdx, feeRules);
+      return sum + fee;
+    }, 0);
+  }, [selectedResident, payYear, selectedMonths, feeRules]);
+
+  if (!isOpen || !selectedResident) return null;
+
+  const toggleMonth = (mIdx: number) => {
+    if (selectedMonths.includes(mIdx)) {
+      setSelectedMonths(selectedMonths.filter((i) => i !== mIdx));
+    } else {
+      setSelectedMonths([...selectedMonths, mIdx].sort((a, b) => a - b));
+    }
+  };
+
+  const currentYearSerial = getMemberSerialForYear(selectedResident, payYear);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedMonths.length === 0) return;
+
+    const col = collectors.find((c) => c.id === collectorId);
+    const collectorName = col ? col.name : 'Usthad Collection';
+    const expectedSheetNo = col ? col.currentReceiptNo : 1;
+    const enteredSheetNum = parseInt(receiptSheet, 10);
+
+    if (!isNaN(enteredSheetNum) && enteredSheetNum !== expectedSheetNo) {
+      const confirmProceed = window.confirm(
+        `⚠️ Receipt Sheet Sequence Notice:\n\nExpected sequential sheet is #${expectedSheetNo}, but you entered #${enteredSheetNum}.\n\nDo you want to proceed with sheet #${enteredSheetNum}?`
+      );
+      if (!confirmProceed) return;
+    }
+
+    const res = recordPayment({
+      residentId: selectedResident.id,
+      year: payYear,
+      monthIndices: selectedMonths,
+      collectorName,
+      receiptBook,
+      receiptSheet,
+      date,
+    });
+
+    onClose();
+
+    onShowReceipt({
+      receiptNo: res.receiptSheet,
+      receiptBook,
+      collector: collectorName,
+      residentName: selectedResident.name,
+      folio: `${payYear}/#${currentYearSerial} (${selectedResident.permanentId})`,
+      monthsSpan: res.monthsSpan,
+      amount: res.totalAmount,
+      date,
+      residentId: selectedResident.id,
+      residentPhone: selectedResident.phone,
+      permanentId: selectedResident.permanentId,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      {/* Container constrained to max 88vh with flex-col so header & close button always remain in view */}
+      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full flex flex-col max-h-[88vh] overflow-hidden border border-slate-200 animate-fadeIn">
+        {/* Modal Header (Fixed at top, always visible) */}
+        <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-4 flex items-center justify-between flex-shrink-0 border-b border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-bold shadow-sm">
+              <CreditCard className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base leading-tight">Direct Pay Desk</h3>
+              <p className="text-[11px] text-slate-400">
+                Instant Multi-Month Collection & Receipt Slip
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+            title="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Modal Scrollable Body */}
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1 text-xs">
+          {/* Search / Resident Selector */}
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">
+              Select Member:
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Search Sl #, ID, or Name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
+              {searchResults.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg z-30">
+                  {searchResults.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        setTargetResidentId(r.id);
+                        setSearchQuery('');
+                        setSelectedMonths([]);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 border-b border-slate-100 flex items-center justify-between"
+                    >
+                      <span className="font-bold text-emerald-900">
+                        #{getMemberSerialForYear(r, payYear)} ({r.permanentId}) - {r.name}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {r.students.length} Students
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Selected Member Display Card */}
+            <div className="mt-2 p-2.5 bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-between">
+              <div>
+                <div className="flex items-center gap-1.5 mb-0.5">
+                  <span className="font-mono font-bold text-slate-900 text-xs">
+                    Sl #{currentYearSerial}
+                  </span>
+                  <span className="font-mono text-[10px] bg-slate-900 text-emerald-400 px-1.5 py-0.2 rounded font-semibold border border-slate-800">
+                    {selectedResident.permanentId}
+                  </span>
+                </div>
+                <span className="font-extrabold text-slate-900 font-malayalam text-sm">
+                  {selectedResident.name}
+                </span>
+                {selectedResident.englishName && (
+                  <span className="text-xs text-slate-500 ml-1.5">
+                    ({selectedResident.englishName})
+                  </span>
+                )}
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-bold text-teal-800 block">
+                  {selectedResident.students.length > 0
+                    ? `${selectedResident.students.length} Students`
+                    : 'Mahallu Rate'}
+                </span>
+                {selectedResident.houseName && (
+                  <span className="text-[10px] text-slate-500">{selectedResident.houseName}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Year Switcher */}
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-700">Fee Year:</label>
+            <select
+              value={payYear}
+              onChange={(e) => {
+                setPayYear(Number(e.target.value));
+                setSelectedMonths([]);
+              }}
+              className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-900"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  Year {y}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Month Picker Buttons */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-semibold text-slate-700">
+                Choose Months to Pay:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const unpaids = MONTH_NAMES.map((_, i) => i).filter(
+                    (i) => !selectedResident.months[`${MONTH_NAMES[i]} ${payYear}`]?.paid
+                  );
+                  setSelectedMonths(unpaids);
+                }}
+                className="text-[11px] text-emerald-700 hover:underline font-semibold cursor-pointer"
+              >
+                Select All Unpaid
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {MONTH_SHORT_NAMES.map((mShort, idx) => {
+                const monthKey = `${MONTH_NAMES[idx]} ${payYear}`;
+                const isPaid = selectedResident.months[monthKey]?.paid;
+                const isChecked = selectedMonths.includes(idx);
+                const { fee } = calculateMonthlyFee(
+                  selectedResident,
+                  payYear,
+                  idx,
+                  feeRules
+                );
+
+                return (
+                  <button
+                    key={mShort}
+                    type="button"
+                    disabled={isPaid}
+                    onClick={() => toggleMonth(idx)}
+                    className={`p-1.5 rounded-lg text-center border text-xs font-bold transition flex flex-col items-center ${
+                      isPaid
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                        : isChecked
+                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-2 ring-emerald-300'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 cursor-pointer'
+                    }`}
+                  >
+                    <span>{mShort}</span>
+                    <span className="text-[10px] font-normal">
+                      {isPaid ? 'Paid' : `₹${fee}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Total Banner */}
+          <div className="bg-slate-900 text-white p-3 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">
+                Total Collection Amount
+              </span>
+              <span className="text-xs text-slate-300">
+                {selectedMonths.length > 0
+                  ? formatMonthsSpan(selectedMonths, payYear)
+                  : 'Select months above'}
+              </span>
+            </div>
+            <div className="text-2xl font-black text-emerald-400">
+              {formatCurrency(totalAmount)}
+            </div>
+          </div>
+
+          {/* Collector & Receipt Details (Notes removed) */}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="col-span-2">
+              <label className="font-semibold text-slate-700 block mb-0.5">
+                Collector Usthad:
+              </label>
+              {isAdmin ? (
+                <select
+                  value={collectorId}
+                  onChange={(e) => handleCollectorChange(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs font-medium"
+                >
+                  {collectors.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.receiptBook})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="w-full bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 flex items-center justify-between select-none">
+                  <span className="flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>{defaultCol?.name || currentUser.name}</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
+                    {defaultCol?.receiptBook || currentUser.assignedBook}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 block mb-0.5">
+                Receipt Book:
+              </label>
+              <input
+                type="text"
+                required
+                readOnly={!isAdmin}
+                value={receiptBook}
+                onChange={(e) => setReceiptBook(e.target.value)}
+                className={`w-full border rounded-lg p-1.5 text-xs font-semibold ${
+                  !isAdmin
+                    ? 'bg-slate-100 text-slate-700 border-slate-200 cursor-not-allowed select-none'
+                    : 'bg-slate-50 border-slate-300'
+                }`}
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 block mb-0.5">
+                Sheet No:
+              </label>
+              <input
+                type="text"
+                required
+                value={receiptSheet}
+                onChange={(e) => setReceiptSheet(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs font-bold text-emerald-900"
+              />
+              {(() => {
+                const col = collectors.find((c) => c.id === collectorId);
+                const expectedSheetNo = col ? col.currentReceiptNo : 1;
+                const enteredSheetNum = parseInt(receiptSheet, 10);
+                const hasMismatch = !isNaN(enteredSheetNum) && enteredSheetNum !== expectedSheetNo;
+
+                if (hasMismatch) {
+                  return (
+                    <div className="mt-1 text-[9px] leading-tight text-rose-800 bg-rose-50 p-1 rounded border border-rose-200">
+                      {enteredSheetNum > expectedSheetNo
+                        ? `⚠️ Skip warning: Expected #${expectedSheetNo}`
+                        : `⚠️ Lower sheet: Expected #${expectedSheetNo}`}
+                    </div>
+                  );
+                }
+                if (!isNaN(enteredSheetNum)) {
+                  return (
+                    <div className="mt-0.5 text-[9px] text-emerald-700 font-medium">
+                      ✓ Sequential #{expectedSheetNo}
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+            </div>
+            <div className="col-span-2">
+              <label className="font-semibold text-slate-700 block mb-0.5">
+                Payment Date:
+              </label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="pt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-1/3 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={selectedMonths.length === 0}
+              className={`w-2/3 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+                selectedMonths.length > 0
+                  ? 'bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-800 hover:from-emerald-500 hover:to-emerald-600 text-white shadow-md shadow-emerald-950/20'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              Record Payment ({formatCurrency(totalAmount)})
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

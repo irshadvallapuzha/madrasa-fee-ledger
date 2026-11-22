@@ -1,0 +1,139 @@
+export interface Student {
+  id: string; // e.g. "std_227_1"
+  name: string;
+  class: string; // e.g. "Class 1" .. "Class 10", "Dars"
+  joinedYear: number;
+  joinedMonthIdx: number; // 0 = Jan, 11 = Dec
+  stoppedYear: number | null;
+  stoppedMonthIdx: number | null; // 0 = Jan, 11 = Dec
+}
+
+export interface MonthPayment {
+  paid: boolean;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  staff: string; // Collector name
+  receiptBook: string;
+  receiptSheet: string;
+  paymentGroupId?: string; // Links multi-month payments in one receipt
+  monthsPaidSpan?: string; // e.g. "Apr to Nov 2026 (8 Mos)"
+  batchMonths?: string[]; // e.g. ["April 2026", "May 2026", ...]
+}
+
+export interface Succession {
+  year: number;
+  predecessorName: string;
+  successorName: string;
+  relation: string; // e.g. "s/o Late Mustafa"
+}
+
+export interface Resident {
+  id: string; // Internal unique ID e.g. "57"
+  permanentId: string; // Unique Permanent ID that NEVER changes across years e.g. "PF-057"
+  serialNumber: number; // Current/default serial number e.g. 57
+  formattedSerial: string; // e.g. "2026/57"
+  name: string; // Malayalam resident name (e.g. "ഷമീർ ടി പി")
+  englishName?: string;
+  houseName?: string;
+  phone?: string;
+  yearlyNames?: Record<number, string>;
+  yearlySerials?: Record<number, number>; // Maps year to the member's serial number in that year e.g. { 2026: 25, 2027: 26 }
+  successions?: Succession[];
+  students: Student[];
+  openingArrears?: number; // Previous historical arrears from physical ledger (₹)
+  months: Record<string, MonthPayment>; // Key format: "January 2026"
+}
+
+export interface CollectorUsthad {
+  id: string;
+  name: string;
+  username: string; // Login username
+  password?: string; // Login password
+  receiptBook: string; // Assigned receipt book e.g. "Book #1"
+  currentReceiptNo: number;
+  phone?: string;
+}
+
+export interface LedgerEntry {
+  id: string;
+  slNo: number;
+  permanentId?: string;
+  residentId: string;
+  residentName: string;
+  monthsCovered: string; // e.g., "Apr to Nov 2026 (8 Mos)"
+  studentDetails: string;
+  receiptBook: string;
+  receiptNo: string;
+  date: string;
+  amount: number;
+  collectorUsthad: string;
+  collectionMonth: string; // e.g. "November 2026"
+  year: number;
+}
+
+export interface FeeRuleYear {
+  year: number;
+  studentFee: number;
+  mahalluFee: number;
+}
+
+export type UserRole = 'admin' | 'usthad';
+
+export interface AdminCredentials {
+  username: string;
+  password: string;
+  recoveryCode: string; // Master recovery code for forgotten password (default: "3774")
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  role: UserRole;
+  username: string;
+  assignedBook?: string;
+  collectorId?: string;
+}
+
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December"
+] as const;
+
+export const MONTH_SHORT_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec"
+] as const;
+
+export const CLASSES_LIST = [
+  "Class 1",
+  "Class 2",
+  "Class 3",
+  "Class 4",
+  "Class 5",
+  "Class 6",
+  "Class 7",
+  "Class 8",
+  "Class 9",
+  "Class 10",
+  "Dars"
+] as const;

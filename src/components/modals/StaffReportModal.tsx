@@ -1,0 +1,299 @@
+import React, { useState, useMemo } from 'react';
+import { useMadrasa } from '../../context/MadrasaContext';
+import { formatCurrency } from '../../utils/feeCalculator';
+import {
+  X,
+  Printer,
+  FileSpreadsheet,
+  Building2,
+} from 'lucide-react';
+
+interface StaffReportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const StaffReportModal: React.FC<StaffReportModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
+  const { ledgerEntries, collectors, selectedYear } = useMadrasa();
+
+  const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
+  const [selectedCollector, setSelectedCollector] = useState<string>('ALL');
+
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>();
+    ledgerEntries.forEach((entry) => {
+      if (entry.collectionMonth) set.add(entry.collectionMonth);
+    });
+    return Array.from(set);
+  }, [ledgerEntries]);
+
+  const filteredEntries = useMemo(() => {
+    return ledgerEntries.filter((entry) => {
+      if (selectedMonth !== 'ALL' && entry.collectionMonth !== selectedMonth) {
+        return false;
+      }
+      if (selectedCollector !== 'ALL' && entry.collectorUsthad !== selectedCollector) {
+        return false;
+      }
+      return true;
+    });
+  }, [ledgerEntries, selectedMonth, selectedCollector]);
+
+  const totalAmount = useMemo(() => {
+    return filteredEntries.reduce((sum, e) => sum + e.amount, 0);
+  }, [filteredEntries]);
+
+  const uniqueFamiliesReached = useMemo(() => {
+    return new Set(filteredEntries.map((e) => e.residentId)).size;
+  }, [filteredEntries]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full overflow-hidden border border-slate-200 flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:rounded-none">
+        {/* Top Control Bar (Hidden when printing) */}
+        <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-4 flex items-center justify-between print:hidden border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-bold shadow-sm">
+              <FileSpreadsheet className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base sm:text-lg flex items-center gap-2">
+                <span>FORM SCR-2026</span>
+                <span className="text-xs bg-slate-800 text-teal-300 px-2 py-0.5 rounded font-normal border border-slate-700">
+                  Staff Collection & Settlement Register
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Official Monthly Settlement & Audit Documentation
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-xs transition cursor-pointer shadow"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print Form</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Filters Bar (Hidden when printing) */}
+        <div className="bg-slate-50 border-b border-slate-200 p-3 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs print:hidden">
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-slate-700">Filter Month:</span>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium"
+              >
+                <option value="ALL">All Collection Months</option>
+                {monthOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-slate-700">Collector Usthad:</span>
+              <select
+                value={selectedCollector}
+                onChange={(e) => setSelectedCollector(e.target.value)}
+                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium"
+              >
+                <option value="ALL">All Collectors</option>
+                {collectors.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name} ({c.receiptBook})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="text-slate-500 text-xs">
+            Showing <span className="font-bold text-slate-800">{filteredEntries.length}</span> receipts
+          </div>
+        </div>
+
+        {/* PRINTABLE DOCUMENT BODY */}
+        <div className="p-6 sm:p-8 overflow-y-auto flex-1 text-slate-800 print:overflow-visible print:p-4">
+          {/* Official Letterhead Header */}
+          <div className="text-center pb-4 border-b-2 border-emerald-900 mb-6">
+            <div className="flex items-center justify-center gap-3 mb-1">
+              <Building2 className="w-8 h-8 text-emerald-800" />
+              <h2 className="text-xl sm:text-2xl font-black text-emerald-950 font-serif tracking-wide uppercase">
+                IRSHADUSWIBYAN MADRASA THEKKUMURI
+              </h2>
+            </div>
+            <div className="text-xs font-semibold text-slate-600 tracking-wider">
+              REGISTRATION NO: 3774 • THEKKUMURI, MALAPPURAM DT, KERALA
+            </div>
+            <div className="mt-2 inline-block bg-emerald-900 text-white font-bold text-xs uppercase px-4 py-1 rounded-full tracking-wider print:bg-emerald-900 print:text-white">
+              FORM SCR-2026: STAFF COLLECTION & SETTLEMENT REGISTER
+            </div>
+            <div className="text-[11px] text-slate-500 mt-1">
+              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })} • Filter: {selectedMonth === 'ALL' ? 'All Months' : selectedMonth} • Collector: {selectedCollector === 'ALL' ? 'All Staff' : selectedCollector}
+            </div>
+          </div>
+
+          {/* KPI Summary Cards on Document */}
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="border border-emerald-300 bg-emerald-50/60 p-3 rounded-xl print:border-slate-300">
+              <span className="text-[10px] uppercase font-bold text-emerald-800 block">
+                Total Collection
+              </span>
+              <span className="text-xl font-black text-emerald-950">
+                {formatCurrency(totalAmount)}
+              </span>
+            </div>
+            <div className="border border-teal-300 bg-teal-50/60 p-3 rounded-xl print:border-slate-300">
+              <span className="text-[10px] uppercase font-bold text-teal-800 block">
+                Total Receipts Issued
+              </span>
+              <span className="text-xl font-black text-teal-950">
+                {filteredEntries.length} Receipts
+              </span>
+            </div>
+            <div className="border border-blue-200 bg-blue-50/60 p-3 rounded-xl print:border-slate-300">
+              <span className="text-[10px] uppercase font-bold text-blue-800 block">
+                Families Reached
+              </span>
+              <span className="text-xl font-black text-blue-950">
+                {uniqueFamiliesReached} Families
+              </span>
+            </div>
+          </div>
+
+          {/* Ledger Table */}
+          <div className="overflow-x-auto mb-6">
+            <table className="w-full text-left text-xs border border-slate-300">
+              <thead className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300 text-[11px]">
+                <tr>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Receipt #</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Date</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Folio & Name</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Months Covered</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Enrolled Student Details</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Collector Usthad</th>
+                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filteredEntries.length > 0 ? (
+                  filteredEntries.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-slate-50 print:hover:bg-transparent">
+                      <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {entry.receiptBook} / #{entry.receiptNo}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
+                        {entry.date}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200">
+                        <span className="font-bold text-emerald-950 mr-1.5 font-mono">
+                          #{entry.slNo}
+                        </span>
+                        {entry.permanentId && (
+                          <span className="text-[10px] bg-slate-100 px-1 py-0.2 rounded font-mono mr-1.5 text-slate-600">
+                            {entry.permanentId}
+                          </span>
+                        )}
+                        <span className="font-medium text-slate-900 font-malayalam">
+                          {entry.residentName}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-800">
+                        {entry.monthsCovered}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-slate-600 text-[11px]">
+                        {entry.studentDetails}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
+                        {entry.collectorUsthad}
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                        ₹{entry.amount}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500 italic">
+                      No collection entries recorded for the selected filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              <tfoot className="bg-slate-100 font-black text-slate-900 border-t-2 border-slate-400">
+                <tr>
+                  <td colSpan={6} className="py-3 px-3 text-right uppercase tracking-wider text-xs">
+                    Grand Total Settlement:
+                  </td>
+                  <td className="py-3 px-3 text-right text-sm text-emerald-950 font-black">
+                    {formatCurrency(totalAmount)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* Official Signatures Section */}
+          <div className="pt-10 grid grid-cols-4 gap-4 text-center text-xs text-slate-700 print:pt-16">
+            <div>
+              <div className="border-b border-slate-400 pb-1 mb-2 font-semibold">
+                {selectedCollector !== 'ALL' ? selectedCollector : 'Collector Usthad'}
+              </div>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                Collector Signature
+              </span>
+            </div>
+            <div>
+              <div className="border-b border-slate-400 pb-1 mb-2 font-semibold">
+                Sadar Mudarris
+              </div>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                Principal Verification
+              </span>
+            </div>
+            <div>
+              <div className="border-b border-slate-400 pb-1 mb-2 font-semibold">
+                General Secretary
+              </div>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                Management Committee
+              </span>
+            </div>
+            <div>
+              <div className="border-b border-slate-400 pb-1 mb-2 font-semibold">
+                Treasurer
+              </div>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                Cash Settled & Received
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
