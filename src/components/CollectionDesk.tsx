@@ -30,7 +30,9 @@ import {
   Tag,
   AlertCircle,
   User,
+  Edit2,
 } from 'lucide-react';
+import { StudentInlineEditor } from './StudentInlineEditor';
 
 interface CollectionDeskProps {
   onShowReceipt: (receiptData: ReceiptData) => void;
@@ -55,6 +57,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     recordPayment,
     deletePayment,
     addStudent,
+    updateStudent,
     toggleStudentStatus,
     deleteStudent,
   } = useMadrasa();
@@ -76,10 +79,16 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const [newStudentStartYear, setNewStudentStartYear] = useState<number>(selectedYear);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
 
-  // Stop student month/year selection state
+  // Edit / Stop student state
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [stoppingStudentId, setStoppingStudentId] = useState<string | null>(null);
   const [stopMonth, setStopMonth] = useState<number>(selectedMonthIdx);
   const [stopYear, setStopYear] = useState<number>(selectedYear);
+
+  useEffect(() => {
+    setEditingStudentId(null);
+    setStoppingStudentId(null);
+  }, [selectedResidentId]);
 
   // Col 3: Multi-month collection form state
   const [selectedMonthsToPay, setSelectedMonthsToPay] = useState<number[]>([]);
@@ -608,149 +617,178 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               )}
 
               {/* Students List */}
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                 {currentResident.students.length > 0 ? (
                   currentResident.students.map((student) => {
                     const isStopped =
                       student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                     const isEditingStop = stoppingStudentId === student.id;
+                    const isEditingFull = editingStudentId === student.id;
 
                     return (
                       <div
                         key={student.id}
                         className={`p-2.5 rounded-xl border text-xs flex flex-col gap-1.5 transition ${
                           isStopped
-                            ? 'bg-slate-50 border-slate-200 opacity-80'
+                            ? 'bg-slate-50 border-slate-200 opacity-90'
                             : 'bg-teal-50/40 border-teal-200/80'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                              <span>{student.name}</span>
-                              <span className="bg-teal-100/70 text-teal-900 text-[10px] px-1.5 py-0.2 rounded font-semibold border border-teal-200/60">
-                                {student.class}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
-                              {isStopped ? (
-                                <span className="text-slate-500 font-semibold">
-                                  Stopped: {MONTH_NAMES[student.stoppedMonthIdx ?? 0]}{' '}
-                                  {student.stoppedYear}
-                                </span>
-                              ) : (
-                                <span className="text-teal-700 font-medium">
-                                  Studying • Joined {MONTH_NAMES[student.joinedMonthIdx]}{' '}
-                                  {student.joinedYear}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {isAdmin && (
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isStopped) {
-                                    toggleStudentStatus(currentResident.id, student.id, null, null);
-                                    setStoppingStudentId(null);
-                                  } else {
-                                    setStoppingStudentId(isEditingStop ? null : student.id);
-                                  }
-                                }}
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${
-                                  isStopped
-                                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
-                                    : 'bg-teal-700 hover:bg-teal-800 text-white'
-                                }`}
-                              >
-                                {isStopped ? 'Mark Studying' : isEditingStop ? 'Cancel' : 'Mark Stopped'}
-                              </button>
-
-                              {isStopped && (
-                                <button
-                                  type="button"
-                                  onClick={() => setStoppingStudentId(isEditingStop ? null : student.id)}
-                                  className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:text-slate-900 border border-slate-300 rounded cursor-pointer"
-                                  title="Change the month student stopped studying"
-                                >
-                                  {isEditingStop ? 'Close' : 'Edit Stop Month'}
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => deleteStudent(currentResident.id, student.id)}
-                                className="p-1 text-slate-400 hover:text-red-600 transition cursor-pointer"
-                                title="Delete Student"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Inline Stop Month & Year Selector */}
-                        {isEditingStop && isAdmin && (
-                          <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1.5 animate-fadeIn mt-1">
-                            <span className="font-bold text-slate-900 block text-[11px]">
-                              Select Month & Year Student Stopped Studying:
-                            </span>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <div>
-                                <label className="text-[10px] text-slate-600 block mb-0.5 font-semibold">
-                                  Stop Month:
-                                </label>
-                                <select
-                                  value={stopMonth}
-                                  onChange={(e) => setStopMonth(Number(e.target.value))}
-                                  className="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs focus:outline-none"
-                                >
-                                  {MONTH_NAMES.map((m, idx) => (
-                                    <option key={m} value={idx}>
-                                      {m}
-                                    </option>
-                                  ))}
-                                </select>
+                        {isEditingFull && isAdmin ? (
+                          <StudentInlineEditor
+                            student={student}
+                            onSave={(updates) => {
+                              updateStudent(currentResident.id, student.id, updates);
+                              setEditingStudentId(null);
+                            }}
+                            onCancel={() => setEditingStudentId(null)}
+                          />
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-malayalam">{student.name}</span>
+                                  <span className="bg-teal-100/70 text-teal-900 text-[10px] px-1.5 py-0.2 rounded font-semibold border border-teal-200/60">
+                                    {student.class}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                  {isStopped ? (
+                                    <span className="text-slate-500 font-semibold">
+                                      Stopped: {MONTH_NAMES[student.stoppedMonthIdx ?? 0]}{' '}
+                                      {student.stoppedYear}
+                                    </span>
+                                  ) : (
+                                    <span className="text-teal-700 font-medium">
+                                      Studying • Joined {MONTH_NAMES[student.joinedMonthIdx]}{' '}
+                                      {student.joinedYear}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
 
-                              <div>
-                                <label className="text-[10px] text-slate-600 block mb-0.5 font-semibold">
-                                  Stop Year:
-                                </label>
-                                <input
-                                  type="number"
-                                  min="2015"
-                                  max="2035"
-                                  value={stopYear}
-                                  onChange={(e) => setStopYear(Number(e.target.value))}
-                                  className="w-full bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono font-bold"
-                                />
-                              </div>
+                              {isAdmin && (
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingStudentId(student.id);
+                                      setStoppingStudentId(null);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition"
+                                    title="Edit Student Name, Class & Join/Stop Date"
+                                  >
+                                    <Edit2 className="w-2.5 h-2.5" />
+                                    <span>Edit</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isStopped) {
+                                        toggleStudentStatus(currentResident.id, student.id, null, null);
+                                        setStoppingStudentId(null);
+                                      } else {
+                                        setStoppingStudentId(isEditingStop ? null : student.id);
+                                      }
+                                    }}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${
+                                      isStopped
+                                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
+                                        : 'bg-teal-700 hover:bg-teal-800 text-white'
+                                    }`}
+                                  >
+                                    {isStopped ? 'Mark Studying' : isEditingStop ? 'Cancel' : 'Mark Stopped'}
+                                  </button>
+
+                                  {isStopped && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStopMonth(student.stoppedMonthIdx ?? selectedMonthIdx);
+                                        setStopYear(student.stoppedYear ?? selectedYear);
+                                        setStoppingStudentId(isEditingStop ? null : student.id);
+                                      }}
+                                      className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:text-slate-900 border border-slate-300 rounded cursor-pointer"
+                                      title="Change the month student stopped studying"
+                                    >
+                                      {isEditingStop ? 'Close' : 'Edit Stop'}
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteStudent(currentResident.id, student.id)}
+                                    className="p-1 text-slate-400 hover:text-red-600 transition cursor-pointer"
+                                    title="Delete Student"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
-                            <div className="flex items-center justify-between pt-1">
-                              <span className="text-[10px] text-slate-600">
-                                Mahallu fee applies from this month onwards.
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  toggleStudentStatus(
-                                    currentResident.id,
-                                    student.id,
-                                    Number(stopYear),
-                                    Number(stopMonth)
-                                  );
-                                  setStoppingStudentId(null);
-                                }}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs transition cursor-pointer"
-                              >
-                                Save Stop Month
-                              </button>
-                            </div>
-                          </div>
+                            {/* Inline Stop Month & Year Selector */}
+                            {isEditingStop && isAdmin && (
+                              <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1.5 animate-fadeIn mt-1">
+                                <span className="font-bold text-slate-900 block text-[11px]">
+                                  Select Month & Year Student Stopped Studying:
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <div>
+                                    <label className="text-[10px] text-slate-600 block mb-0.5 font-semibold">
+                                      Stop Month:
+                                    </label>
+                                    <select
+                                      value={stopMonth}
+                                      onChange={(e) => setStopMonth(Number(e.target.value))}
+                                      className="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs focus:outline-none"
+                                    >
+                                      {MONTH_NAMES.map((m, idx) => (
+                                        <option key={m} value={idx}>
+                                          {m}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+
+                                  <div>
+                                    <label className="text-[10px] text-slate-600 block mb-0.5 font-semibold">
+                                      Stop Year:
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min="2015"
+                                      max="2035"
+                                      value={stopYear}
+                                      onChange={(e) => setStopYear(Number(e.target.value))}
+                                      className="w-full bg-white border border-slate-300 rounded px-2 py-0.5 text-xs font-mono font-bold"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-1">
+                                  <span className="text-[10px] text-slate-600">
+                                    Mahallu fee applies from this month onwards.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateStudent(currentResident.id, student.id, {
+                                        stoppedYear: Number(stopYear),
+                                        stoppedMonthIdx: Number(stopMonth),
+                                      });
+                                      setStoppingStudentId(null);
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs transition cursor-pointer"
+                                  >
+                                    Save Stop Month
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     );

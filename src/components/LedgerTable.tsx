@@ -365,40 +365,66 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       {/* Enrolled Students & Stopped tags */}
                       <td className="py-3.5 px-4 max-w-xs">
                         {resident.students.length > 0 ? (
-                          <div className="space-y-0.5">
-                            {resident.students.map((std) => {
-                              const isStopped =
-                                std.stoppedYear !== null && std.stoppedMonthIdx !== null;
-                              return (
-                                <div
-                                  key={std.id}
-                                  className="text-[11px] flex items-center gap-1.5"
-                                >
-                                  <span
-                                    className={`font-medium ${
-                                      isStopped
-                                        ? 'line-through text-slate-400'
-                                        : 'text-slate-800'
-                                    }`}
+                          <div className="space-y-1">
+                            <div className="space-y-0.5">
+                              {resident.students.map((std) => {
+                                const isStopped =
+                                  std.stoppedYear !== null && std.stoppedMonthIdx !== null;
+                                return (
+                                  <div
+                                    key={std.id}
+                                    className="text-[11px] flex items-center gap-1.5"
                                   >
-                                    {std.name}
-                                  </span>
-                                  <span className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0.2 rounded border border-slate-200">
-                                    {std.class}
-                                  </span>
-                                  {isStopped && (
-                                    <span className="bg-slate-100 text-slate-700 text-[9px] px-1 py-0.2 rounded font-semibold border border-slate-300">
-                                      Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} '{std.stoppedYear?.toString().slice(2)}
+                                    <span
+                                      className={`font-medium font-malayalam ${
+                                        isStopped
+                                          ? 'line-through text-slate-400'
+                                          : 'text-slate-800'
+                                      }`}
+                                    >
+                                      {std.name}
                                     </span>
-                                  )}
-                                </div>
-                              );
-                            })}
+                                    <span className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0.2 rounded border border-slate-200">
+                                      {std.class}
+                                    </span>
+                                    {isStopped && (
+                                      <span className="bg-slate-100 text-slate-700 text-[9px] px-1 py-0.2 rounded font-semibold border border-slate-300">
+                                        Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} '{std.stoppedYear?.toString().slice(2)}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => onEditResident(resident.id)}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+                                title="Edit Student Names & Details"
+                              >
+                                <Edit2 className="w-2.5 h-2.5" />
+                                <span>Edit Students</span>
+                              </button>
+                            )}
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">
-                            Mahallu Tier (No active students)
-                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] text-slate-400 italic">
+                              Mahallu Tier (No active students)
+                            </span>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => onEditResident(resident.id)}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+                                title="Add or Edit Students"
+                              >
+                                <Edit2 className="w-2.5 h-2.5" />
+                                <span>Add / Edit</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
 
@@ -543,7 +569,15 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       </td>
 
                       {/* Member Name */}
-                      <td className="py-2 px-2.5 font-bold text-slate-800 font-malayalam sticky left-16 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap truncate max-w-[130px] sm:max-w-[170px] z-10 border-r border-slate-200">
+                      <td
+                        onClick={() => {
+                          if (isAdmin) onEditResident(resident.id);
+                        }}
+                        className={`py-2 px-2.5 font-bold text-slate-800 font-malayalam sticky left-16 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap truncate max-w-[130px] sm:max-w-[170px] z-10 border-r border-slate-200 ${
+                          isAdmin ? 'cursor-pointer hover:text-blue-700' : ''
+                        }`}
+                        title={isAdmin ? 'Click to edit member & student details' : resident.name}
+                      >
                         {resident.name}
                       </td>
 
