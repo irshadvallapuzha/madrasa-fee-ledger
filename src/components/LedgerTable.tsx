@@ -302,18 +302,18 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       {/* Render based on selected Tab: Standard Table vs 12-Month Matrix */}
       {tableTab !== 'matrix' ? (
         /* STANDARD REGISTER LEDGER TABLE */
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900 text-slate-200 uppercase text-[11px] font-bold tracking-wider border-b border-slate-800">
+        <div className="overflow-auto max-h-[68dvh] sm:max-h-[72vh] relative">
+          <table className="w-full text-left text-xs border-separate border-spacing-0">
+            <thead className="bg-slate-900 text-slate-200 uppercase text-[11px] font-bold tracking-wider">
               <tr>
-                <th className="py-3 px-4 w-28 text-emerald-400">Sl No & ID</th>
-                <th className="py-3 px-4">Resident Name (Malayalam)</th>
-                <th className="py-3 px-4">Students & Status</th>
-                <th className="py-3 px-4 text-center">Active Count</th>
-                <th className="py-3 px-4 text-right">Debit (Due ₹)</th>
-                <th className="py-3 px-4 text-right">Credit (Paid ₹)</th>
-                <th className="py-3 px-4 text-center">Status ({activeMonthName})</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4 w-28 text-emerald-400 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Sl No & ID</th>
+                <th className="py-3 px-4 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Resident Name (Malayalam)</th>
+                <th className="py-3 px-4 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Students & Status</th>
+                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Active Count</th>
+                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Debit (Due ₹)</th>
+                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Credit (Paid ₹)</th>
+                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Status ({activeMonthName})</th>
+                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -533,29 +533,29 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       ) : (
         /* 12-MONTH MATRIX INTERACTIVE GRID VIEW */
         <div className="relative">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="overflow-auto max-h-[68dvh] sm:max-h-[72vh] relative">
+            <table className="w-full min-w-[1128px] table-fixed text-left text-xs border-separate border-spacing-0">
               <thead className="bg-slate-950 text-slate-200 uppercase text-[10px] font-bold tracking-wider">
                 <tr>
-                  <th className="py-2.5 px-1.5 sticky left-0 bg-slate-950 text-emerald-400 z-20 w-16 text-center text-[10px] border-r border-slate-800">
+                  <th className="py-2.5 px-1.5 sticky top-0 left-0 bg-slate-950 text-emerald-400 z-40 w-16 text-center text-[10px] border-b border-r border-slate-800">
                     Sl / ID
                   </th>
-                  <th className="py-2.5 px-2.5 sticky left-16 bg-slate-950 text-slate-200 z-20 w-36 sm:w-44 text-left border-r border-slate-800">
+                  <th className="py-2.5 px-2.5 sticky top-0 left-16 bg-slate-950 text-slate-200 z-40 w-36 sm:w-44 text-left border-b border-r border-slate-800">
                     Name
                   </th>
-                  <th className="py-2.5 px-1 bg-slate-900 text-sky-300 z-10 w-14 text-center border-r border-slate-800" title="Type number to update student count">
+                  <th className="py-2.5 px-1 sticky top-0 bg-slate-900 text-sky-300 z-30 w-14 text-center border-b border-r border-slate-800" title="Type number to update student count">
                     Std
                   </th>
                   {MONTH_SHORT_NAMES.map((mShort) => (
-                    <th key={mShort} className="py-2.5 px-1 text-center w-14">
+                    <th key={mShort} className="py-2.5 px-1 sticky top-0 bg-slate-950 text-slate-200 z-30 text-center w-14 border-b border-slate-800">
                       {mShort}
                     </th>
                   ))}
-                  <th className="py-2.5 px-2.5 text-right bg-slate-900 text-emerald-300 w-24">Total Paid</th>
-                  <th className="py-2.5 px-2.5 text-right bg-slate-900 text-rose-400 w-24">Annual Due</th>
+                  <th className="py-2.5 px-2.5 sticky top-0 text-right bg-slate-900 text-emerald-300 z-30 w-24 border-b border-slate-800">Total Paid</th>
+                  <th className="py-2.5 px-2.5 sticky top-0 text-right bg-slate-900 text-rose-400 z-30 w-24 border-b border-slate-800">Annual Due</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {filteredData.map((resident) => {
                   const yearSummary = calculateYearlySummary(resident, selectedYear, feeRules);
                   const slNumber = getMemberSerialForYear(resident, selectedYear);
@@ -566,7 +566,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   return (
                     <tr key={resident.id} className="hover:bg-slate-50 transition group">
                       {/* Sl # on Top, ID Number Stacked Under */}
-                      <td className="py-1.5 px-1.5 font-mono sticky left-0 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap z-10 w-16 text-center border-r border-slate-100">
+                      <td className="py-1.5 px-1.5 font-mono sticky left-0 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap z-20 w-16 text-center border-b border-r border-slate-200">
                         <div className="font-extrabold text-slate-900 text-xs leading-tight">
                           #{slNumber}
                         </div>
@@ -580,7 +580,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         onClick={() => {
                           if (isAdmin) onEditResident(resident.id);
                         }}
-                        className={`py-2 px-2.5 font-bold text-slate-800 font-malayalam sticky left-16 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap truncate max-w-[130px] sm:max-w-[170px] z-10 border-r border-slate-200 ${
+                        className={`py-2 px-2.5 font-bold text-slate-800 font-malayalam sticky left-16 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap truncate w-36 sm:w-44 z-20 border-b border-r border-slate-200 ${
                           isAdmin ? 'cursor-pointer hover:text-blue-700' : ''
                         }`}
                         title={isAdmin ? 'Click to edit member & student details' : resident.name}
@@ -589,7 +589,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       </td>
 
                       {/* Type-a-Number Students Column (No + button, no student details clutter) */}
-                      <td className="py-1.5 px-1 text-center whitespace-nowrap bg-white group-hover:bg-slate-50 border-r border-slate-200 w-14">
+                      <td className="py-1.5 px-1 text-center whitespace-nowrap bg-white group-hover:bg-slate-50 border-b border-r border-slate-200 w-14">
                         <input
                           type="number"
                           min={0}
@@ -611,7 +611,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         return (
                           <td
                             key={m.monthKey}
-                            className="py-1 px-0.5 text-center whitespace-nowrap"
+                            className="py-1 px-0.5 text-center whitespace-nowrap border-b border-slate-200"
                           >
                             {isPaid ? (
                               <div className="relative group/cell flex items-center justify-center">
@@ -638,7 +638,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                       e.stopPropagation();
                                       onOpenReceipt(m.paymentDetails, resident, m.monthName);
                                     }}
-                                    className="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 bg-slate-950 hover:bg-slate-800 text-emerald-400 rounded-full p-0.5 transition shadow z-20 cursor-pointer"
+                                    className="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 bg-slate-950 hover:bg-slate-800 text-emerald-400 rounded-full p-0.5 transition shadow z-10 cursor-pointer"
                                     title="View Full Receipt"
                                   >
                                     <Receipt className="w-2.5 h-2.5" />
@@ -679,11 +679,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         );
                       })}
 
-                      <td className="py-2.5 px-3 text-right font-extrabold text-emerald-800 whitespace-nowrap bg-emerald-50/50">
+                      <td className="py-2.5 px-3 text-right font-extrabold text-emerald-800 whitespace-nowrap bg-emerald-50/50 border-b border-slate-200">
                         {formatCurrency(yearSummary.totalPaid)}
                       </td>
 
-                      <td className="py-2.5 px-3 text-right font-extrabold text-rose-700 whitespace-nowrap bg-rose-50/50">
+                      <td className="py-2.5 px-3 text-right font-extrabold text-rose-700 whitespace-nowrap bg-rose-50/50 border-b border-slate-200">
                         {formatCurrency(yearSummary.totalDue)}
                       </td>
                     </tr>
