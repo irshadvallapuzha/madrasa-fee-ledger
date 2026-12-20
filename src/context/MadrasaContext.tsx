@@ -184,6 +184,11 @@ interface MadrasaContextType {
 
   // Fee & Collector Management
   updateFeeRule: (year: number, studentFee: number, mahalluFee: number) => void;
+  createAdminWithLogin: (params: {
+    name: string;
+    email: string;
+    password: string;
+  }) => Promise<{ success: boolean; message: string }>;
   createCollectorWithLogin: (
     collector: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
   ) => Promise<{ success: boolean; message: string }>;
@@ -1374,6 +1379,48 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Admin Account Provisioning
+  const createAdminWithLogin = async ({
+    name,
+    email,
+    password,
+  }: {
+    name: string;
+    email: string;
+    password: string;
+  }) => {
+    if (!isCloudAdmin) {
+      return { success: false, message: 'Only an existing Admin can add another Admin email.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      const { uid, email: createdEmail } = await provisionStaffAuthAccount(email, password);
+      const nowIso = new Date().toISOString();
+
+      const profile: StaffProfileDoc = {
+        uid,
+        email: createdEmail,
+        name: name.trim() || 'Madrasa Administrator',
+        role: 'admin',
+        collectorId: null,
+        receiptBook: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      await saveStaffProfileCloud(profile);
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return {
+        success: true,
+        message: `Admin access granted to ${createdEmail}! You can now sign out and sign in with that email.`,
+      };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
   // Collectors + Firebase Auth Provisioning
   const createCollectorWithLogin = async (
     data: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
@@ -1746,6 +1793,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addSuccession,
         promoteStudentsClassWise,
         updateFeeRule,
+        createAdminWithLogin,
         createCollectorWithLogin,
         linkCollectorLogin,
         addCollector,

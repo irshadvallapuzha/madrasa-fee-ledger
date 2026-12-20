@@ -58,6 +58,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     firebaseUserEmail,
     changeMyCloudPassword,
     sendPasswordReset,
+    createAdminWithLogin,
     localBackupCount,
     uploadLocalBackupToCloud,
   } = useMadrasa();
@@ -71,6 +72,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [showAdminPass, setShowAdminPass] = useState(false);
   const [securityStatus, setSecurityStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const [securityBusy, setSecurityBusy] = useState(false);
+  const [extraAdminName, setExtraAdminName] = useState('Irshaduswibyan Madrasa Admin');
+  const [extraAdminEmail, setExtraAdminEmail] = useState('');
+  const [extraAdminPass, setExtraAdminPass] = useState('');
 
   // Per-collector cloud login linking state
   const [colLoginInputs, setColLoginInputs] = useState<
@@ -230,6 +234,33 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       type: res.success ? 'success' : 'error',
       msg: res.message,
     });
+  };
+
+  const handleAddOfficialAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecurityStatus(null);
+    if (!extraAdminEmail.trim() || extraAdminPass.length < 6) {
+      setSecurityStatus({
+        type: 'error',
+        msg: 'Enter a valid email and password (minimum 6 characters).',
+      });
+      return;
+    }
+    setSecurityBusy(true);
+    const res = await createAdminWithLogin({
+      name: extraAdminName,
+      email: extraAdminEmail,
+      password: extraAdminPass,
+    });
+    setSecurityBusy(false);
+    setSecurityStatus({
+      type: res.success ? 'success' : 'error',
+      msg: res.message,
+    });
+    if (res.success) {
+      setExtraAdminEmail('');
+      setExtraAdminPass('');
+    }
   };
 
   const handleLinkCollectorCloudLogin = async (colId: string) => {
@@ -947,6 +978,61 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 >
                   {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Update Cloud Password</span>
+                </button>
+              </form>
+
+              {/* Add / Switch Official Institution Admin Login */}
+              <form
+                onSubmit={handleAddOfficialAdmin}
+                className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-3"
+              >
+                <div className="flex items-center gap-2 pb-2 border-b border-blue-200">
+                  <Plus className="w-4 h-4 text-blue-700" />
+                  <div>
+                    <span className="font-bold text-slate-900 text-sm block">
+                      Add / Switch Official Admin Email Login
+                    </span>
+                    <span className="text-[10px] text-slate-600">
+                      Create another full Admin login (for example, your official Madrasa email)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Admin Name"
+                    value={extraAdminName}
+                    onChange={(e) => setExtraAdminName(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="email"
+                    required
+                    placeholder="irshaduswibyan3774@gmail.com"
+                    value={extraAdminEmail}
+                    onChange={(e) => setExtraAdminEmail(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Password (6+ chars)"
+                    value={extraAdminPass}
+                    onChange={(e) => setExtraAdminPass(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={securityBusy}
+                  className="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center gap-1.5"
+                >
+                  {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Create Official Admin Login</span>
                 </button>
               </form>
             </div>

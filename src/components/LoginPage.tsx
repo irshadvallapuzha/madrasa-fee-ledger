@@ -231,7 +231,7 @@ export const LoginPage: React.FC = () => {
                       type="email"
                       required
                       autoFocus
-                      placeholder="admin@madrasa3774.com"
+                      placeholder="irshaduswibyan3774@gmail.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
@@ -306,7 +306,7 @@ export const LoginPage: React.FC = () => {
                       <input
                         type="email"
                         required
-                        placeholder="e.g. irshadirshu094@gmail.com"
+                        placeholder="e.g. irshaduswibyan3774@gmail.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
