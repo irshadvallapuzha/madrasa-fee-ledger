@@ -18,15 +18,29 @@ import { BulkMemberImportModal } from './components/modals/BulkMemberImportModal
 import { ReceiptModal, ReceiptData } from './components/modals/ReceiptModal';
 import { exportYearRegisterToCSV } from './utils/exportUtils';
 import { Resident } from './types';
-import { Building2, ShieldCheck } from 'lucide-react';
+import {
+  Building2,
+  ShieldCheck,
+  Loader2,
+  AlertTriangle,
+  Cloud,
+  Upload,
+  X,
+} from 'lucide-react';
 
 const MadrasaAppContent: React.FC = () => {
   const {
     selectedYear,
     isAuthenticated,
+    authLoading,
+    isCloudAdmin,
     residents,
     feeRules,
     getMemberSerialForYear,
+    cloudError,
+    dismissCloudError,
+    localBackupCount,
+    uploadLocalBackupToCloud,
   } = useMadrasa();
 
   // Modals state
@@ -46,8 +60,27 @@ const MadrasaAppContent: React.FC = () => {
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
+  const [migratingLocal, setMigratingLocal] = useState(false);
+  const [migrationBannerDismissed, setMigrationBannerDismissed] = useState(false);
+  const [migrationMsg, setMigrationMsg] = useState<string | null>(null);
 
-  // If not authenticated, render the dedicated full-screen login gate (with member dues lookup)
+  if (authLoading) {
+    return (
+      <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 flex flex-col items-center justify-center text-white p-6 gap-3">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 flex items-center justify-center shadow-lg">
+          <Loader2 className="w-6 h-6 animate-spin text-white" />
+        </div>
+        <div className="font-serif font-bold text-base tracking-wide">
+          IRSHADUSWIBYAN MADRASA THEKKUMURI-3774
+        </div>
+        <div className="text-xs text-emerald-300 font-medium">
+          Connecting to Cloud Firestore Ledger...
+        </div>
+      </div>
+    );
+  }
+
+  // If not authenticated, render the dedicated full-screen cloud login gate
   if (!isAuthenticated) {
     return <LoginPage />;
   }
@@ -111,6 +144,83 @@ const MadrasaAppContent: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {cloudError && (
+          <div className="mb-4 p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+              <span>Cloud Sync Alert: {cloudError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissCloudError}
+              className="p-1 text-rose-600 hover:text-rose-900 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {migrationMsg && (
+          <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cloud className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+              <span>{migrationMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMigrationMsg(null)}
+              className="p-1 text-emerald-700 hover:text-emerald-950 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {isCloudAdmin && !migrationBannerDismissed && localBackupCount > residents.length && (
+          <div className="mb-4 p-3.5 bg-blue-50 border border-blue-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
+            <div className="flex items-start gap-2.5">
+              <Cloud className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold text-blue-950 text-sm">
+                  Found {localBackupCount} Members Saved on This Browser!
+                </div>
+                <p className="text-blue-800">
+                  Cloud currently has {residents.length} members. Upload your saved local register so your phone and all devices see all {localBackupCount} families live.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                disabled={migratingLocal}
+                onClick={async () => {
+                  setMigratingLocal(true);
+                  const res = await uploadLocalBackupToCloud();
+                  setMigratingLocal(false);
+                  setMigrationMsg(res.message);
+                  if (res.success) setMigrationBannerDismissed(true);
+                }}
+                className="px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow cursor-pointer"
+              >
+                {migratingLocal ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>Upload {localBackupCount} Members to Cloud</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMigrationBannerDismissed(true)}
+                className="p-1.5 text-blue-600 hover:text-blue-900 cursor-pointer"
+                title="Dismiss (you can still upload from Admin → Backup)"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* KPI Summary Scorecards */}
         <KpiScorecards />
 

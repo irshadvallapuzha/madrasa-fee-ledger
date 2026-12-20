@@ -20,6 +20,9 @@ import {
   GraduationCap,
   FileSpreadsheet,
   Upload,
+  Cloud,
+  Loader2,
+  Mail,
 } from 'lucide-react';
 
 interface AdminModalProps {
@@ -43,7 +46,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     feeRules,
     updateFeeRule,
     collectors,
-    addCollector,
+    createCollectorWithLogin,
+    linkCollectorLogin,
     updateCollector,
     deleteCollector,
     years,
@@ -51,29 +55,32 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     exportDataJSON,
     importDataJSON,
     resetToDefaultData,
-    adminCredentials,
-    updateAdminCredentials,
+    firebaseUserEmail,
+    changeMyCloudPassword,
+    sendPasswordReset,
+    localBackupCount,
+    uploadLocalBackupToCloud,
   } = useMadrasa();
 
   const [activeTab, setActiveTab] = useState<'fees' | 'collectors' | 'years' | 'backup' | 'security'>('fees');
 
-  // Admin Security tab state
-  const [adminUser, setAdminUser] = useState(adminCredentials.username);
+  // Admin Cloud Security tab state
   const [currentAdminPass, setCurrentAdminPass] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
   const [confirmAdminPass, setConfirmAdminPass] = useState('');
-  const [recoveryKey, setRecoveryKey] = useState(adminCredentials.recoveryCode);
   const [showAdminPass, setShowAdminPass] = useState(false);
   const [securityStatus, setSecurityStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const [securityBusy, setSecurityBusy] = useState(false);
 
-  // Usthad passwords state
-  const [usthadPasswords, setUsthadPasswords] = useState<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    collectors.forEach((c) => {
-      map[c.id] = c.password || '123';
-    });
-    return map;
-  });
+  // Per-collector cloud login linking state
+  const [colLoginInputs, setColLoginInputs] = useState<
+    Record<string, { email: string; password: string }>
+  >({});
+  const [collectorBusyId, setCollectorBusyId] = useState<string | null>(null);
+  const [collectorStatusMsg, setCollectorStatusMsg] = useState<{
+    type: 'success' | 'error';
+    msg: string;
+  } | null>(null);
 
   // Fee rule edit state
   const [feeInputs, setFeeInputs] = useState<Record<number, { studentFee: number; mahalluFee: number }>>(() => {
@@ -84,20 +91,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     return init;
   });
 
-  // New Collector state
+  // New Collector state (includes Email/Password for Cloud Login)
   const [newCollectorName, setNewCollectorName] = useState('');
-  const [newCollectorUsername, setNewCollectorUsername] = useState('');
-  const [newCollectorPassword, setNewCollectorPassword] = useState('123');
+  const [newCollectorEmail, setNewCollectorEmail] = useState('');
+  const [newCollectorPassword, setNewCollectorPassword] = useState('');
   const [showAddPassword, setShowAddPassword] = useState(false);
   const [newCollectorBook, setNewCollectorBook] = useState('Book #5');
   const [newCollectorReceipt, setNewCollectorReceipt] = useState<number>(1);
   const [newCollectorPhone, setNewCollectorPhone] = useState('');
+  const [addingCollector, setAddingCollector] = useState(false);
 
   // Delete year confirmation state
   const [yearToDelete, setYearToDelete] = useState<number | null>(null);
 
-  // JSON upload file
+  // JSON upload / local sync state
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [uploadingLocal, setUploadingLocal] = useState(false);
 
   if (!isOpen) return null;
 
@@ -109,22 +118,38 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  const handleAddCollectorSubmit = (e: React.FormEvent) => {
+  const handleAddCollectorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCollectorName.trim() || !newCollectorUsername.trim()) return;
+    setCollectorStatusMsg(null);
+    if (!newCollectorName.trim() || !newCollectorEmail.trim() || newCollectorPassword.length < 6) {
+      setCollectorStatusMsg({
+        type: 'error',
+        msg: 'Name, valid email, and password (minimum 6 characters) are required.',
+      });
+      return;
+    }
 
-    addCollector({
+    setAddingCollector(true);
+    const res = await createCollectorWithLogin({
       name: newCollectorName.trim(),
-      username: newCollectorUsername.trim().toLowerCase(),
-      password: newCollectorPassword.trim(),
+      username: newCollectorEmail.trim().split('@')[0],
+      email: newCollectorEmail.trim(),
+      password: newCollectorPassword,
       receiptBook: newCollectorBook.trim(),
       currentReceiptNo: Number(newCollectorReceipt) || 1,
       phone: newCollectorPhone.trim() || undefined,
     });
+    setAddingCollector(false);
 
-    setNewCollectorName('');
-    setNewCollectorUsername('');
-    alert('New collector added!');
+    if (res.success) {
+      setNewCollectorName('');
+      setNewCollectorEmail('');
+      setNewCollectorPassword('');
+      setNewCollectorPhone('');
+      setCollectorStatusMsg({ type: 'success', msg: res.message });
+    } else {
+      setCollectorStatusMsg({ type: 'error', msg: res.message });
+    }
   };
 
   const handleDeleteYearConfirm = (year: number) => {
@@ -147,7 +172,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         const text = event.target?.result as string;
         const ok = importDataJSON(text);
         if (ok) {
-          setImportStatus('Data successfully imported and updated!');
+          setImportStatus('Data imported and syncing to Cloud Firestore across all devices!');
         } else {
           setImportStatus('Invalid JSON format or missing required fields.');
         }
@@ -158,45 +183,72 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     reader.readAsText(file);
   };
 
-  const handleUpdateAdminSecurity = (e: React.FormEvent) => {
+  const handleUploadLocalDeviceBackup = async () => {
+    setUploadingLocal(true);
+    setImportStatus(null);
+    const res = await uploadLocalBackupToCloud();
+    setUploadingLocal(false);
+    setImportStatus(res.message);
+  };
+
+  const handleUpdateAdminSecurity = async (e: React.FormEvent) => {
     e.preventDefault();
     setSecurityStatus(null);
 
-    // If changing password, verify current password
-    if (newAdminPass.trim()) {
-      if (currentAdminPass.trim() !== adminCredentials.password) {
-        setSecurityStatus({ type: 'error', msg: 'Current password does not match.' });
-        return;
-      }
-      if (newAdminPass.trim() !== confirmAdminPass.trim()) {
-        setSecurityStatus({ type: 'error', msg: 'New password and confirmation do not match.' });
-        return;
-      }
-    }
-
-    updateAdminCredentials({
-      username: adminUser.trim() || 'admin',
-      password: newAdminPass.trim() || adminCredentials.password,
-      recoveryCode: recoveryKey.trim() || '3774',
-    });
-
-    setSecurityStatus({
-      type: 'success',
-      msg: 'Admin security settings and credentials updated successfully!',
-    });
-    setCurrentAdminPass('');
-    setNewAdminPass('');
-    setConfirmAdminPass('');
-  };
-
-  const handleUpdateUsthadPass = (colId: string) => {
-    const newPass = usthadPasswords[colId];
-    if (!newPass || !newPass.trim()) {
-      alert('Password cannot be empty.');
+    if (!currentAdminPass.trim() || newAdminPass.length < 6) {
+      setSecurityStatus({
+        type: 'error',
+        msg: 'Enter your current password and a new password (min 6 characters).',
+      });
       return;
     }
-    updateCollector(colId, { password: newPass.trim() });
-    alert('Usthad login password updated successfully!');
+    if (newAdminPass !== confirmAdminPass) {
+      setSecurityStatus({ type: 'error', msg: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setSecurityBusy(true);
+    const res = await changeMyCloudPassword(currentAdminPass, newAdminPass);
+    setSecurityBusy(false);
+
+    if (res.success) {
+      setSecurityStatus({ type: 'success', msg: res.message });
+      setCurrentAdminPass('');
+      setNewAdminPass('');
+      setConfirmAdminPass('');
+    } else {
+      setSecurityStatus({ type: 'error', msg: res.message });
+    }
+  };
+
+  const handleSendAdminResetEmail = async () => {
+    if (!firebaseUserEmail) return;
+    setSecurityBusy(true);
+    const res = await sendPasswordReset(firebaseUserEmail);
+    setSecurityBusy(false);
+    setSecurityStatus({
+      type: res.success ? 'success' : 'error',
+      msg: res.message,
+    });
+  };
+
+  const handleLinkCollectorCloudLogin = async (colId: string) => {
+    setCollectorStatusMsg(null);
+    const entry = colLoginInputs[colId];
+    if (!entry?.email?.trim() || !entry?.password || entry.password.length < 6) {
+      setCollectorStatusMsg({
+        type: 'error',
+        msg: 'Enter an email and password (minimum 6 characters) for the Usthad.',
+      });
+      return;
+    }
+    setCollectorBusyId(colId);
+    const res = await linkCollectorLogin(colId, entry.email.trim(), entry.password);
+    setCollectorBusyId(null);
+    setCollectorStatusMsg({
+      type: res.success ? 'success' : 'error',
+      msg: res.message,
+    });
   };
 
   return (
@@ -368,72 +420,139 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           {/* TAB 2: COLLECTORS USTHAD */}
           {activeTab === 'collectors' && (
             <div className="space-y-4">
+              {collectorStatusMsg && (
+                <div
+                  className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                    collectorStatusMsg.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  {collectorStatusMsg.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
+                  )}
+                  <span>{collectorStatusMsg.msg}</span>
+                </div>
+              )}
+
               <div className="space-y-2">
-                <span className="font-bold text-slate-700 block">Staff Collectors & Assigned Books:</span>
-                {collectors.map((col) => (
-                  <div
-                    key={col.id}
-                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900 text-xs">{col.name}</div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                        <span className="bg-emerald-100 text-emerald-900 px-1.5 py-0.2 rounded font-semibold">
-                          Username: {col.username}
-                        </span>
-                        <span>•</span>
-                        <span className="font-mono text-slate-600">Password: {col.password || '123'}</span>
+                <span className="font-bold text-slate-700 block">Staff Collectors, Books & Cloud Logins:</span>
+                {collectors.map((col) => {
+                  const hasCloud = Boolean(col.email && col.uid);
+                  const loginInput = colLoginInputs[col.id] || { email: col.email || '', password: '' };
+
+                  return (
+                    <div
+                      key={col.id}
+                      className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                          <div className="font-bold text-slate-900 text-xs">{col.name}</div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                            {hasCloud ? (
+                              <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
+                                <Cloud className="w-3 h-3 text-emerald-700" />
+                                <span>Login: {col.email}</span>
+                              </span>
+                            ) : (
+                              <span className="bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-semibold">
+                                No Phone Cloud Login Yet
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">Book No:</span>
+                            <input
+                              type="text"
+                              value={col.receiptBook}
+                              onChange={(e) =>
+                                updateCollector(col.id, { receiptBook: e.target.value })
+                              }
+                              className="w-24 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">Sheet #:</span>
+                            <input
+                              type="number"
+                              value={col.currentReceiptNo}
+                              onChange={(e) =>
+                                updateCollector(col.id, { currentReceiptNo: Number(e.target.value) })
+                              }
+                              className="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs text-center text-emerald-900"
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteCollector(col.id)}
+                            className="p-1 text-slate-400 hover:text-red-600 mt-3 cursor-pointer"
+                            title="Delete Collector"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
+
+                      {!hasCloud && (
+                        <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <input
+                            type="email"
+                            placeholder="Phone login email (e.g. jafar@madrasa3774.com)"
+                            value={loginInput.email}
+                            onChange={(e) =>
+                              setColLoginInputs((prev) => ({
+                                ...prev,
+                                [col.id]: { ...loginInput, email: e.target.value },
+                              }))
+                            }
+                            className="flex-1 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                          />
+                          <input
+                            type="password"
+                            placeholder="Password (6+ chars)"
+                            value={loginInput.password}
+                            onChange={(e) =>
+                              setColLoginInputs((prev) => ({
+                                ...prev,
+                                [col.id]: { ...loginInput, password: e.target.value },
+                              }))
+                            }
+                            className="w-full sm:w-36 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={collectorBusyId === col.id}
+                            onClick={() => handleLinkCollectorCloudLogin(col.id)}
+                            className="px-3 py-1 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded text-[11px] cursor-pointer flex items-center justify-center gap-1 flex-shrink-0"
+                          >
+                            {collectorBusyId === col.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                            <span>Create Cloud Login</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Book No:</span>
-                        <input
-                          type="text"
-                          value={col.receiptBook}
-                          onChange={(e) =>
-                            updateCollector(col.id, { receiptBook: e.target.value })
-                          }
-                          className="w-24 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs"
-                        />
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Sheet #:</span>
-                        <input
-                          type="number"
-                          value={col.currentReceiptNo}
-                          onChange={(e) =>
-                            updateCollector(col.id, { currentReceiptNo: Number(e.target.value) })
-                          }
-                          className="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs text-center text-emerald-900"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => deleteCollector(col.id)}
-                        className="p-1 text-slate-400 hover:text-red-600 mt-3"
-                        title="Delete Collector"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Add New Collector Form */}
               <form
                 onSubmit={handleAddCollectorSubmit}
-                className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2"
+                className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2.5"
               >
                 <div className="font-bold text-emerald-950 flex items-center gap-1">
                   <Plus className="w-4 h-4 text-emerald-700" />
-                  <span>Register New Staff Collector:</span>
+                  <span>Register New Staff Collector + Cloud Login:</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
@@ -443,11 +562,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     className="px-2.5 py-1.5 bg-white border border-emerald-300 rounded text-xs"
                   />
                   <input
-                    type="text"
+                    type="email"
                     required
-                    placeholder="Login Username (e.g. ahmad)"
-                    value={newCollectorUsername}
-                    onChange={(e) => setNewCollectorUsername(e.target.value)}
+                    placeholder="Login Email (e.g. ahmad@madrasa3774.com)"
+                    value={newCollectorEmail}
+                    onChange={(e) => setNewCollectorEmail(e.target.value)}
                     className="px-2.5 py-1.5 bg-white border border-emerald-300 rounded text-xs"
                   />
                 </div>
@@ -470,7 +589,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="relative">
                     <input
                       type={showAddPassword ? 'text' : 'password'}
-                      placeholder="Password"
+                      required
+                      minLength={6}
+                      placeholder="Password (6+ chars)"
                       value={newCollectorPassword}
                       onChange={(e) => setNewCollectorPassword(e.target.value)}
                       className="w-full px-2.5 pr-7 py-1.5 bg-white border border-emerald-300 rounded text-xs"
@@ -490,9 +611,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-xs cursor-pointer"
+                  disabled={addingCollector}
+                  className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-xs cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  Add Collector
+                  {addingCollector && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Add Collector & Create Phone Cloud Login</span>
                 </button>
               </form>
             </div>
@@ -605,6 +728,33 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           {/* TAB 4: BACKUP & RESTORE */}
           {activeTab === 'backup' && (
             <div className="space-y-4">
+              {localBackupCount > 0 && (
+                <div className="p-4 bg-blue-50 border border-blue-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="font-bold text-blue-950 text-sm flex items-center gap-1.5">
+                      <Cloud className="w-4 h-4 text-blue-700" />
+                      <span>Local PC Data Detected ({localBackupCount} Members)</span>
+                    </span>
+                    <p className="text-blue-800 text-xs mt-0.5">
+                      Upload the bulk-imported members saved on this browser into Cloud Firestore so every phone receives them!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={uploadingLocal}
+                    onClick={handleUploadLocalDeviceBackup}
+                    className="px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer flex-shrink-0"
+                  >
+                    {uploadingLocal ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <span>Upload {localBackupCount} Members to Cloud</span>
+                  </button>
+                </div>
+              )}
+
               {/* Bulk Member Excel / CSV Importer */}
               <div className="p-4 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300 rounded-xl space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -689,8 +839,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
           {/* TAB 5: SECURITY & CREDENTIALS */}
           {activeTab === 'security' && (
-            <div className="space-y-6">
-              {/* Security Status Message */}
+            <div className="space-y-5">
               {securityStatus && (
                 <div
                   className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
@@ -708,52 +857,59 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              {/* Admin Account Settings Form */}
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="font-bold text-emerald-950 text-xs block">
+                    Signed-In Cloud Admin Email:
+                  </span>
+                  <span className="font-mono font-bold text-sm text-emerald-800">
+                    {firebaseUserEmail || 'Not available'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={securityBusy || !firebaseUserEmail}
+                  onClick={handleSendAdminResetEmail}
+                  className="px-3.5 py-2 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 rounded-lg font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Send Password Reset Email</span>
+                </button>
+              </div>
+
               <form onSubmit={handleUpdateAdminSecurity} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3.5">
                 <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
                   <ShieldCheck className="w-4 h-4 text-emerald-700" />
                   <span className="font-bold text-slate-900 text-sm">
-                    Admin Login Credentials & Recovery
+                    Change Admin Cloud Password
                   </span>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">
+                    Current Password (to verify):
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Enter current password"
+                    value={currentAdminPass}
+                    onChange={(e) => setCurrentAdminPass(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-1 focus:ring-emerald-500"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="font-bold text-slate-700 block mb-1">
-                      Admin Username:
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={adminUser}
-                      onChange={(e) => setAdminUser(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-1 focus:ring-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      Current Password (to verify):
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="Enter current password"
-                      value={currentAdminPass}
-                      onChange={(e) => setCurrentAdminPass(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-1 focus:ring-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">
-                      New Admin Password:
+                      New Password (min 6 chars):
                     </label>
                     <div className="relative">
                       <input
                         type={showAdminPass ? 'text' : 'password'}
-                        placeholder="Leave blank to keep unchanged"
+                        required
+                        minLength={6}
+                        placeholder="New password"
                         value={newAdminPass}
                         onChange={(e) => setNewAdminPass(e.target.value)}
                         className="w-full px-3 pr-8 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:ring-1 focus:ring-emerald-500"
@@ -774,6 +930,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </label>
                     <input
                       type={showAdminPass ? 'text' : 'password'}
+                      required
+                      minLength={6}
                       placeholder="Repeat new password"
                       value={confirmAdminPass}
                       onChange={(e) => setConfirmAdminPass(e.target.value)}
@@ -782,89 +940,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
                 </div>
 
-                {/* Master Recovery Code */}
-                <div className="pt-2 border-t border-slate-200">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-bold text-slate-700">
-                      Master Recovery Code (Reg No / PIN):
-                    </label>
-                    <span className="text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-mono">
-                      Current: {adminCredentials.recoveryCode}
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={recoveryKey}
-                    onChange={(e) => setRecoveryKey(e.target.value)}
-                    placeholder="e.g. 3774"
-                    className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-emerald-950 focus:ring-1 focus:ring-emerald-500"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    This master code is used to recover the admin password if forgotten. By default, it is the Madrasa registration number: <strong>3774</strong>.
-                  </p>
-                </div>
-
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition"
+                  disabled={securityBusy}
+                  className="px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center gap-1.5"
                 >
-                  Save Admin Credentials
+                  {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Update Cloud Password</span>
                 </button>
               </form>
-
-              {/* Usthad Collector Passwords Management */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
-                  <KeyRound className="w-4 h-4 text-teal-700" />
-                  <div>
-                    <span className="font-bold text-slate-900 text-sm block">
-                      Staff Collectors (Usthad) Passwords
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      Admin can update each Usthad's login password below
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  {collectors.map((col) => (
-                    <div
-                      key={col.id}
-                      className="p-3 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900">{col.name}</div>
-                        <div className="text-[10px] text-slate-500 font-mono">
-                          Username: <strong className="text-emerald-800">{col.username}</strong> • {col.receiptBook}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={usthadPasswords[col.id] || ''}
-                          onChange={(e) =>
-                            setUsthadPasswords({
-                              ...usthadPasswords,
-                              [col.id]: e.target.value,
-                            })
-                          }
-                          placeholder="Password"
-                          className="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono w-28 focus:ring-1 focus:ring-emerald-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateUsthadPass(col.id)}
-                          className="px-3 py-1.5 bg-teal-800 hover:bg-teal-700 text-white font-bold rounded-lg text-xs transition cursor-pointer"
-                        >
-                          Update
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
         </div>

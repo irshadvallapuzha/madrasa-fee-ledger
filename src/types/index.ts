@@ -48,7 +48,9 @@ export interface CollectorUsthad {
   id: string;
   name: string;
   username: string; // Login username
-  password?: string; // Login password
+  password?: string; // Legacy local-only fallback (never stored in Firestore)
+  email?: string; // Firebase Auth email for cloud sign-in
+  uid?: string; // Firebase Auth UID linked to this collector
   receiptBook: string; // Assigned receipt book e.g. "Book #1"
   currentReceiptNo: number;
   phone?: string;
@@ -90,8 +92,21 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   username: string;
+  email?: string;
+  uid?: string;
   assignedBook?: string;
   collectorId?: string;
+}
+
+export interface StaffProfileDoc {
+  uid: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  collectorId?: string | null;
+  receiptBook?: string | null;
+  createdAt: string;
+  updatedAt?: string | null;
 }
 
 export const MONTH_NAMES = [

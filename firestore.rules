@@ -1,0 +1,532 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Application: Madrasa Fee Collection Register & Ledger
+// Institution: IRSHADUSWIBYAN MADRASA THEKKUMURI-3774
+//
+// This security rules file assumes the following Firestore collections:
+//
+// 1. Collection: config
+//    Document ID: bootstrap
+//    Fields:
+//      - initialized: bool (required, must be true, immutable)
+//      - ownerUid: string (required, == request.auth.uid, immutable)
+//      - ownerEmail: string (required, valid email <= 254 chars, immutable)
+//      - createdAt: timestamp | ISO date string (required, immutable)
+//    Access: Read by any authenticated user; Create once before initialization;
+//            Update/Delete permanently denied.
+//
+// 2. Collection: users
+//    Document ID: {userId} (Firebase Auth UID)
+//    Fields:
+//      - uid: string (required, == userId, immutable)
+//      - email: string (required, valid email <= 254 chars)
+//      - name: string (required, 1..120 chars)
+//      - role: string (required, 'admin' | 'usthad')
+//      - collectorId: string | null (optional, <= 64 chars)
+//      - receiptBook: string | null (optional, <= 64 chars)
+//      - createdAt: timestamp | ISO date string (required, immutable)
+//      - updatedAt: timestamp | ISO date string | null (optional)
+//    Access: Read by owner or Admin; Create by Admin or one-time bootstrap owner
+//            before /settings/madrasa_config exists; Update/Delete by Admin only
+//            (self-deletion and self-downgrade blocked).
+//
+// 3. Collection: settings
+//    Document ID: {docId} (e.g., madrasa_config)
+//    Fields:
+//      - years: list of ints (optional, <= 50 items)
+//      - feeRules: list of maps or map (optional, <= 50 items)
+//      - institution / institutionName / madrasaName / name: string (optional, <= 200 chars)
+//      - regNo / place / address / version: string (optional, <= 200 chars)
+//      - currentYear / defaultYear / selectedYear: int (optional, 2000..2100)
+//      - initialized: bool (optional)
+//      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
+//      - createdByUid / updatedByUid: string | null (optional, <= 128 chars)
+//    Access: Read by active Staff; Write by Admin (or bootstrap owner on initial
+//            creation of madrasa_config). Sensitive credentials are disallowed.
+//
+// 4. Collection: collectors
+//    Document ID: {collectorId}
+//    Fields:
+//      - id: string | null (optional, <= 64 chars)
+//      - name: string (required, 1..120 chars)
+//      - username: string | null (optional, <= 64 chars)
+//      - email: string | null (optional, valid email <= 254 chars)
+//      - uid: string | null (optional, <= 128 chars)
+//      - receiptBook: string (required, 1..64 chars)
+//      - currentReceiptNo: int (required, 0..10000000)
+//      - phone: string | null (optional, <= 30 chars)
+//      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
+//      (Password storage is strictly prohibited.)
+//    Access: Read by active Staff; Create/Delete by Admin; Update by Admin, or
+//            by assigned Usthad updating ONLY currentReceiptNo (monotonic >=)
+//            and optional updatedAt.
+//
+// 5. Collection: residents
+//    Document ID: {residentId}
+//    Fields:
+//      - id: string | null (optional, 1..64 chars)
+//      - permanentId: string | null (optional, 1..32 chars)
+//      - serialNumber: int (required, 0..1000000)
+//      - formattedSerial: string | null (optional, 1..32 chars)
+//      - name: string (required, 1..150 chars)
+//      - englishName: string | null (optional, <= 150 chars)
+//      - houseName: string | null (optional, <= 150 chars)
+//      - phone: string | null (optional, <= 30 chars)
+//      - yearlyNames: map | null (optional, <= 50 entries)
+//      - yearlySerials: map | null (optional, <= 50 entries)
+//      - successions: list | null (optional, <= 20 entries)
+//      - students: list (required, <= 25 student maps)
+//      - openingArrears: number | null (optional, 0..10000000)
+//      - months: map (required, <= 240 month payment entries)
+//      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
+//    Access: Read by active Staff; Create/Delete by Admin; Update by Admin, or
+//            by active Usthad updating ONLY months and optional updatedAt.
+//
+// 6. Collection: ledgerEntries
+//    Document ID: {entryId}
+//    Fields:
+//      - id: string | null (optional, <= 64 chars)
+//      - slNo: int | null (optional, 0..1000000)
+//      - permanentId: string | null (optional, <= 32 chars)
+//      - residentId: string (required, 1..64 chars)
+//      - residentName: string (required, 1..150 chars)
+//      - monthsCovered: string (required, 1..200 chars)
+//      - studentDetails: string | null (optional, <= 500 chars)
+//      - receiptBook: string (required, 1..64 chars)
+//      - receiptNo: string (required, 1..64 chars)
+//      - date: string (required, YYYY-MM-DD or ISO 8601)
+//      - amount: number (required, 0..10000000)
+//      - collectorUsthad: string (required, 1..120 chars)
+//      - collectionMonth: string (required, 1..40 chars)
+//      - year: int (required, 2000..2100)
+//      - createdByUid: string | null (optional, <= 128 chars)
+//      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
+//    Access: Read/Create by active Staff; Update by Admin only; Delete by Admin,
+//            or by active Usthad ONLY when createdByUid == request.auth.uid or
+//            receiptBook == 'Hard Copy'.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringValue(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validates YYYY-MM-DD or full ISO 8601 date-time string format
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() >= 10 &&
+             dateStr.size() <= 40 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?)?$");
+    }
+
+    function isValidTimestampOrDateString(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestampOrDate(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidTimestampOrDateString(data[field]);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function fieldUnchangedIfPresent(field) {
+      return !(field in resource.data) ||
+             (field in request.resource.data &&
+              request.resource.data[field] == resource.data[field]);
+    }
+
+    // ===============================================================
+    // Role & Authority Helpers (Trusted Server-Side Profile Lookups)
+    // ===============================================================
+
+    function userExists() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isStaff() {
+      return userExists() && getUserData().role in ['admin', 'usthad'];
+    }
+
+    function isAdmin() {
+      return userExists() && getUserData().role == 'admin';
+    }
+
+    function isUsthad() {
+      return userExists() && getUserData().role == 'usthad';
+    }
+
+    function isAssignedCollector(collectorId) {
+      let userData = getUserData();
+      return ('collectorId' in userData && userData.collectorId == collectorId) ||
+             ('uid' in resource.data && resource.data.uid == request.auth.uid);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidBootstrap(data) {
+      return hasRequiredFields(['initialized', 'ownerUid', 'ownerEmail', 'createdAt']) &&
+             hasOnlyAllowedFields(['initialized', 'ownerUid', 'ownerEmail', 'createdAt']) &&
+             data.initialized == true &&
+             validStringValue(data.ownerUid, 1, 128) &&
+             data.ownerUid == request.auth.uid &&
+             isValidEmail(data.ownerEmail) &&
+             (!('email' in request.auth.token) ||
+              request.auth.token.email == null ||
+              data.ownerEmail.lower() == request.auth.token.email.lower()) &&
+             isValidTimestampOrDateString(data.createdAt);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields(['uid', 'email', 'name', 'role', 'createdAt']) &&
+             hasOnlyAllowedFields([
+               'uid', 'email', 'name', 'role',
+               'collectorId', 'receiptBook', 'createdAt', 'updatedAt'
+             ]) &&
+             validStringValue(data.uid, 1, 128) &&
+             data.uid == userId &&
+             isValidEmail(data.email) &&
+             validStringValue(data.name, 1, 120) &&
+             data.role in ['admin', 'usthad'] &&
+             isValidOptionalString(data, 'collectorId', 0, 64) &&
+             isValidOptionalString(data, 'receiptBook', 0, 64) &&
+             isValidTimestampOrDateString(data.createdAt) &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isBootstrapAdminCreate(userId) {
+      return isAuthenticated() &&
+             request.auth.uid == userId &&
+             request.resource.data.uid == userId &&
+             request.resource.data.role == 'admin' &&
+             !exists(/databases/$(database)/documents/settings/madrasa_config) &&
+             existsAfter(/databases/$(database)/documents/config/bootstrap) &&
+             getAfter(/databases/$(database)/documents/config/bootstrap).data.ownerUid == request.auth.uid &&
+             getAfter(/databases/$(database)/documents/config/bootstrap).data.initialized == true;
+    }
+
+    function isValidSettings(data) {
+      return hasOnlyAllowedFields([
+               'years', 'feeRules', 'institution', 'institutionName',
+               'madrasaName', 'name', 'regNo', 'place', 'address',
+               'currentYear', 'defaultYear', 'selectedYear', 'initialized',
+               'version', 'createdAt', 'updatedAt', 'createdByUid', 'updatedByUid'
+             ]) &&
+             !('password' in data) &&
+             !('adminPassword' in data) &&
+             !('recoveryCode' in data) &&
+             (!('years' in data) ||
+              (data.years is list &&
+               data.years.size() <= 50 &&
+               (data.years.size() == 0 || data.years[0] is int))) &&
+             (!('feeRules' in data) ||
+              (data.feeRules is list &&
+               data.feeRules.size() <= 50 &&
+               (data.feeRules.size() == 0 || data.feeRules[0] is map)) ||
+              (data.feeRules is map && data.feeRules.size() <= 50)) &&
+             isValidOptionalString(data, 'institution', 1, 200) &&
+             isValidOptionalString(data, 'institutionName', 1, 200) &&
+             isValidOptionalString(data, 'madrasaName', 1, 200) &&
+             isValidOptionalString(data, 'name', 1, 200) &&
+             isValidOptionalString(data, 'regNo', 1, 50) &&
+             isValidOptionalString(data, 'place', 0, 200) &&
+             isValidOptionalString(data, 'address', 0, 250) &&
+             isValidOptionalString(data, 'version', 1, 30) &&
+             (!('currentYear' in data) || (data.currentYear is int && data.currentYear >= 2000 && data.currentYear <= 2100)) &&
+             (!('defaultYear' in data) || (data.defaultYear is int && data.defaultYear >= 2000 && data.defaultYear <= 2100)) &&
+             (!('selectedYear' in data) || (data.selectedYear is int && data.selectedYear >= 2000 && data.selectedYear <= 2100)) &&
+             (!('initialized' in data) || data.initialized is bool) &&
+             isValidOptionalTimestampOrDate(data, 'createdAt') &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt') &&
+             isValidOptionalString(data, 'createdByUid', 1, 128) &&
+             isValidOptionalString(data, 'updatedByUid', 1, 128);
+    }
+
+    function isValidCollector(data) {
+      return !('password' in data) &&
+             hasRequiredFields(['name', 'receiptBook', 'currentReceiptNo']) &&
+             hasOnlyAllowedFields([
+               'id', 'name', 'username', 'email', 'uid',
+               'receiptBook', 'currentReceiptNo', 'phone',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidOptionalString(data, 'id', 1, 64) &&
+             validStringValue(data.name, 1, 120) &&
+             isValidOptionalString(data, 'username', 0, 64) &&
+             (!('email' in data) || data.email == null || data.email == "" || isValidEmail(data.email)) &&
+             isValidOptionalString(data, 'uid', 1, 128) &&
+             validStringValue(data.receiptBook, 1, 64) &&
+             data.currentReceiptNo is int &&
+             data.currentReceiptNo >= 0 &&
+             data.currentReceiptNo <= 10000000 &&
+             isValidOptionalString(data, 'phone', 0, 30) &&
+             isValidOptionalTimestampOrDate(data, 'createdAt') &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidStudentMap(s) {
+      return s is map &&
+             s.keys().hasAll(['id', 'name', 'class', 'joinedYear', 'joinedMonthIdx']) &&
+             s.keys().hasOnly([
+               'id', 'name', 'class', 'joinedYear',
+               'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx'
+             ]) &&
+             validStringValue(s.id, 1, 64) &&
+             validStringValue(s.name, 1, 120) &&
+             validStringValue(s.class, 1, 30) &&
+             s.joinedYear is int && s.joinedYear >= 1950 && s.joinedYear <= 2150 &&
+             s.joinedMonthIdx is int && s.joinedMonthIdx >= 0 && s.joinedMonthIdx <= 11 &&
+             (!('stoppedYear' in s) || s.stoppedYear == null ||
+              (s.stoppedYear is int && s.stoppedYear >= 1950 && s.stoppedYear <= 2150)) &&
+             (!('stoppedMonthIdx' in s) || s.stoppedMonthIdx == null ||
+              (s.stoppedMonthIdx is int && s.stoppedMonthIdx >= 0 && s.stoppedMonthIdx <= 11));
+    }
+
+    function isValidSuccessionMap(s) {
+      return s is map &&
+             s.keys().hasAll(['year', 'predecessorName', 'successorName', 'relation']) &&
+             s.keys().hasOnly(['year', 'predecessorName', 'successorName', 'relation']) &&
+             s.year is int && s.year >= 1950 && s.year <= 2150 &&
+             validStringValue(s.predecessorName, 1, 120) &&
+             validStringValue(s.successorName, 1, 120) &&
+             validStringValue(s.relation, 0, 120);
+    }
+
+    function isValidResident(data) {
+      return hasRequiredFields([
+               'name', 'serialNumber', 'students', 'months'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id', 'permanentId', 'serialNumber', 'formattedSerial',
+               'name', 'englishName', 'houseName', 'phone',
+               'yearlyNames', 'yearlySerials', 'successions',
+               'students', 'openingArrears', 'months',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidOptionalString(data, 'id', 1, 64) &&
+             isValidOptionalString(data, 'permanentId', 1, 32) &&
+             data.serialNumber is int &&
+             data.serialNumber >= 0 &&
+             data.serialNumber <= 1000000 &&
+             isValidOptionalString(data, 'formattedSerial', 1, 32) &&
+             validStringValue(data.name, 1, 150) &&
+             isValidOptionalString(data, 'englishName', 0, 150) &&
+             isValidOptionalString(data, 'houseName', 0, 150) &&
+             isValidOptionalString(data, 'phone', 0, 30) &&
+             (!('yearlyNames' in data) || data.yearlyNames == null ||
+              (data.yearlyNames is map && data.yearlyNames.size() <= 50)) &&
+             (!('yearlySerials' in data) || data.yearlySerials == null ||
+              (data.yearlySerials is map && data.yearlySerials.size() <= 50)) &&
+             (!('successions' in data) || data.successions == null ||
+              (data.successions is list &&
+               data.successions.size() <= 20 &&
+               (data.successions.size() == 0 || isValidSuccessionMap(data.successions[0])))) &&
+             data.students is list &&
+             data.students.size() <= 25 &&
+             (data.students.size() == 0 || isValidStudentMap(data.students[0])) &&
+             (!('openingArrears' in data) || data.openingArrears == null ||
+              (data.openingArrears is number &&
+               data.openingArrears >= 0 &&
+               data.openingArrears <= 10000000)) &&
+             data.months is map &&
+             data.months.size() <= 240 &&
+             isValidOptionalTimestampOrDate(data, 'createdAt') &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidLedgerEntry(data) {
+      return hasRequiredFields([
+               'residentId', 'residentName', 'amount', 'year',
+               'date', 'receiptBook', 'receiptNo',
+               'monthsCovered', 'collectorUsthad', 'collectionMonth'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id', 'slNo', 'permanentId', 'residentId', 'residentName',
+               'monthsCovered', 'studentDetails', 'receiptBook', 'receiptNo',
+               'date', 'amount', 'collectorUsthad', 'collectionMonth', 'year',
+               'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidOptionalString(data, 'id', 1, 64) &&
+             (!('slNo' in data) || data.slNo == null ||
+              (data.slNo is int && data.slNo >= 0 && data.slNo <= 1000000)) &&
+             isValidOptionalString(data, 'permanentId', 1, 32) &&
+             validStringValue(data.residentId, 1, 64) &&
+             validStringValue(data.residentName, 1, 150) &&
+             validStringValue(data.monthsCovered, 1, 200) &&
+             isValidOptionalString(data, 'studentDetails', 0, 500) &&
+             validStringValue(data.receiptBook, 1, 64) &&
+             validStringValue(data.receiptNo, 1, 64) &&
+             isValidDateString(data.date) &&
+             data.amount is number &&
+             data.amount >= 0 &&
+             data.amount <= 10000000 &&
+             validStringValue(data.collectorUsthad, 1, 120) &&
+             validStringValue(data.collectionMonth, 1, 40) &&
+             data.year is int &&
+             data.year >= 2000 &&
+             data.year <= 2100 &&
+             isValidOptionalString(data, 'createdByUid', 1, 128) &&
+             isValidOptionalTimestampOrDate(data, 'createdAt') &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. One-time bootstrap lock document
+    match /config/bootstrap {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                    !exists(/databases/$(database)/documents/config/bootstrap) &&
+                    !exists(/databases/$(database)/documents/settings/madrasa_config) &&
+                    isValidBootstrap(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 2. Staff & Admin profiles (Strict PII & RBAC protection)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isValidUserProfile(request.resource.data, userId) &&
+                    (isAdmin() || isBootstrapAdminCreate(userId));
+      allow update: if isAdmin() &&
+                    isValidUserProfile(request.resource.data, userId) &&
+                    areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                    !(request.auth.uid == userId && request.resource.data.role != 'admin');
+      allow delete: if isAdmin() && request.auth.uid != userId;
+    }
+
+    // 3. Institutional configuration (fee rules, calendar years, metadata)
+    match /settings/{docId} {
+      allow read: if isStaff();
+      allow create: if isValidSettings(request.resource.data) && (
+        isAdmin() ||
+        (
+          isAuthenticated() &&
+          docId == 'madrasa_config' &&
+          !exists(/databases/$(database)/documents/config/bootstrap) &&
+          !exists(/databases/$(database)/documents/settings/madrasa_config) &&
+          existsAfter(/databases/$(database)/documents/config/bootstrap) &&
+          getAfter(/databases/$(database)/documents/config/bootstrap).data.ownerUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/config/bootstrap).data.initialized == true
+        )
+      );
+      allow update: if isAdmin() &&
+                    isValidSettings(request.resource.data) &&
+                    fieldUnchangedIfPresent('createdAt') &&
+                    fieldUnchangedIfPresent('createdByUid');
+      allow delete: if isAdmin();
+    }
+
+    // 4. Usthad Collectors & Receipt Book state
+    match /collectors/{collectorId} {
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidCollector(request.resource.data);
+      allow update: if isValidCollector(request.resource.data) && (
+        (isAdmin() && fieldUnchangedIfPresent('createdAt')) ||
+        (
+          isUsthad() &&
+          isAssignedCollector(collectorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentReceiptNo', 'updatedAt']) &&
+          request.resource.data.currentReceiptNo >= resource.data.currentReceiptNo
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 5. Resident family profiles, students & monthly fee ledger map
+    match /residents/{residentId} {
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidResident(request.resource.data);
+      allow update: if isValidResident(request.resource.data) && (
+        (isAdmin() && fieldUnchangedIfPresent('createdAt')) ||
+        (
+          isUsthad() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['months', 'updatedAt']) &&
+          request.resource.data.months.diff(resource.data.months).affectedKeys().size() <= 36
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 6. Collection Ledger Entries (Receipt-based & Hard Copy register)
+    match /ledgerEntries/{entryId} {
+      allow read: if isStaff();
+      allow create: if isStaff() &&
+                    isValidLedgerEntry(request.resource.data) &&
+                    (
+                      isAdmin() ||
+                      !('createdByUid' in request.resource.data) ||
+                      request.resource.data.createdByUid == null ||
+                      request.resource.data.createdByUid == request.auth.uid
+                    );
+      allow update: if isAdmin() &&
+                    isValidLedgerEntry(request.resource.data) &&
+                    fieldUnchangedIfPresent('createdAt') &&
+                    fieldUnchangedIfPresent('createdByUid');
+      allow delete: if isAdmin() || (
+        isUsthad() && (
+          ('createdByUid' in resource.data && resource.data.createdByUid == request.auth.uid) ||
+          ('receiptBook' in resource.data && resource.data.receiptBook == 'Hard Copy')
+        )
+      );
+    }
+
+    // 7. Default Deny-All Fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

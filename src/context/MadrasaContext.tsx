@@ -1,4 +1,37 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import {
+  User,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updatePassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  signOut,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+} from 'firebase/firestore';
+import { auth, db, provisionStaffAuthAccount } from '../firebase/config';
+import {
+  bootstrapCloudDatabase,
+  deleteCollectorCloud,
+  deleteLedgerEntriesCloud,
+  deleteResidentCloud,
+  fetchBootstrapAndUserProfile,
+  incrementCollectorReceiptCloud,
+  saveCollectorCloud,
+  saveLedgerEntryCloud,
+  saveResidentFull,
+  saveResidentMonthsOnly,
+  saveSettingsCloud,
+  saveStaffProfileCloud,
+  syncSnapshotToCloud,
+} from '../firebase/firestoreSync';
 import {
   Resident,
   CollectorUsthad,
@@ -7,7 +40,7 @@ import {
   Student,
   Succession,
   AuthUser,
-  AdminCredentials,
+  StaffProfileDoc,
   MONTH_NAMES,
   CLASSES_LIST,
 } from '../types';
@@ -25,6 +58,16 @@ import {
   getActiveStudentsInMonth,
 } from '../utils/feeCalculator';
 
+export type CloudSyncStatus = 'connecting' | 'synced' | 'syncing' | 'error';
+
+export interface LocalDeviceBackup {
+  residents: Resident[];
+  collectors: CollectorUsthad[];
+  feeRules: FeeRuleYear[];
+  years: number[];
+  ledgerEntries: LedgerEntry[];
+}
+
 interface MadrasaContextType {
   residents: Resident[];
   collectors: CollectorUsthad[];
@@ -36,23 +79,49 @@ interface MadrasaContextType {
   selectedResidentId: string | null;
   isUsthadMobileMode: boolean;
   currentUser: AuthUser;
+  staffProfile: StaffProfileDoc | null;
+  isCloudAdmin: boolean;
   isAuthenticated: boolean;
+  authLoading: boolean;
+  needsBootstrapSetup: boolean;
+  unregisteredEmailNotice: string | null;
+  firebaseUserEmail: string | null;
+  cloudStatus: CloudSyncStatus;
+  cloudError: string | null;
   lastSaved: Date | null;
+  localBackupCount: number;
 
   // Setters
   setSelectedYear: (year: number) => void;
   setSelectedMonthIdx: (monthIdx: number) => void;
   setSelectedResidentId: (id: string | null) => void;
   setIsUsthadMobileMode: (val: boolean) => void;
-  setIsAuthenticated: (val: boolean) => void;
 
-  // Auth
-  login: (username: string, password?: string) => boolean;
-  logout: () => void;
+  // Cloud Auth & Setup
+  loginWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ success: boolean; message?: string }>;
+  setupCloudAdmin: (params: {
+    email: string;
+    password: string;
+    adminName: string;
+    importLocalBackup: boolean;
+  }) => Promise<{ success: boolean; message?: string }>;
+  completeBootstrapForSignedInUser: (params: {
+    adminName: string;
+    importLocalBackup: boolean;
+  }) => Promise<{ success: boolean; message?: string }>;
+  sendPasswordReset: (email: string) => Promise<{ success: boolean; message: string }>;
+  changeMyCloudPassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ success: boolean; message: string }>;
+  logout: () => Promise<void>;
   switchUser: (user: AuthUser) => void;
-  adminCredentials: AdminCredentials;
-  updateAdminCredentials: (creds: { username: string; password: string; recoveryCode?: string }) => { success: boolean; message: string };
-  resetAdminPasswordWithRecovery: (recoveryCode: string, newPassword: string) => { success: boolean; message: string };
+  restoreAdminDeskView: () => void;
+  uploadLocalBackupToCloud: () => Promise<{ success: boolean; count: number; message: string }>;
+  dismissCloudError: () => void;
 
   // Resident & Payment Operations
   getMemberSerialForYear: (resident: Resident, year: number) => number;
@@ -84,7 +153,7 @@ interface MadrasaContextType {
     phone?: string;
     students?: Omit<Student, 'id'>[];
     succession?: Succession;
-    insertAtSerial?: number; // Order preservation support
+    insertAtSerial?: number;
   }) => Resident;
   updateResident: (id: string, updates: Partial<Resident>) => void;
   deleteResident: (id: string) => void;
@@ -115,6 +184,14 @@ interface MadrasaContextType {
 
   // Fee & Collector Management
   updateFeeRule: (year: number, studentFee: number, mahalluFee: number) => void;
+  createCollectorWithLogin: (
+    collector: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
+  ) => Promise<{ success: boolean; message: string }>;
+  linkCollectorLogin: (
+    collectorId: string,
+    email: string,
+    password: string
+  ) => Promise<{ success: boolean; message: string }>;
   addCollector: (collector: Omit<CollectorUsthad, 'id'>) => void;
   updateCollector: (id: string, updates: Partial<CollectorUsthad>) => void;
   deleteCollector: (id: string) => void;
@@ -134,210 +211,447 @@ interface MadrasaContextType {
   resetToDefaultData: () => void;
 }
 
-const STORAGE_KEY = 'irshaduswibyan_madrasa_fee_v3';
+const LEGACY_STORAGE_KEY = 'irshaduswibyan_madrasa_fee_v3';
+
+export function readLegacyLocalBackup(): LocalDeviceBackup | null {
+  try {
+    const rawRes = localStorage.getItem(`${LEGACY_STORAGE_KEY}_residents`);
+    if (!rawRes) return null;
+    const parsedRes = JSON.parse(rawRes);
+    if (!Array.isArray(parsedRes) || parsedRes.length === 0) return null;
+
+    const residents: Resident[] = parsedRes.map((r: any) => ({
+      ...r,
+      permanentId: r.permanentId || `PF-${String(r.serialNumber || r.id).padStart(3, '0')}`,
+    }));
+
+    const parseOr = <T,>(suffix: string, fallback: T): T => {
+      try {
+        const val = localStorage.getItem(`${LEGACY_STORAGE_KEY}_${suffix}`);
+        return val ? JSON.parse(val) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    return {
+      residents,
+      collectors: parseOr<CollectorUsthad[]>('collectors', INITIAL_COLLECTORS),
+      feeRules: parseOr<FeeRuleYear[]>('feeRules', INITIAL_FEE_RULES),
+      years: parseOr<number[]>('years', INITIAL_YEARS),
+      ledgerEntries: parseOr<LedgerEntry[]>('ledgerEntries', INITIAL_LEDGER_ENTRIES),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formatFirebaseAuthError(err: any): string {
+  const code = err?.code || '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'This email is already registered.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password must be at least 6 characters.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many login attempts. Please wait a moment and try again.';
+  }
+  return err?.message || 'Authentication error occurred.';
+}
 
 const MadrasaContext = createContext<MadrasaContextType | undefined>(undefined);
 
 export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Load initial state from LocalStorage if present
-  const [residents, setResidents] = useState<Resident[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_residents`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.map((r: any) => ({
-          ...r,
-          permanentId: r.permanentId || `PF-${String(r.serialNumber || r.id).padStart(3, '0')}`,
-        }));
-      }
-      return INITIAL_RESIDENTS;
-    } catch (e) {
-      return INITIAL_RESIDENTS;
-    }
-  });
+  const [legacyBackup, setLegacyBackup] = useState<LocalDeviceBackup | null>(() =>
+    readLegacyLocalBackup()
+  );
 
-  const [collectors, setCollectors] = useState<CollectorUsthad[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_collectors`);
-      return saved ? JSON.parse(saved) : INITIAL_COLLECTORS;
-    } catch (e) {
-      return INITIAL_COLLECTORS;
-    }
-  });
+  const [residents, setResidents] = useState<Resident[]>(
+    () => legacyBackup?.residents || INITIAL_RESIDENTS
+  );
+  const [collectors, setCollectors] = useState<CollectorUsthad[]>(
+    () => legacyBackup?.collectors || INITIAL_COLLECTORS
+  );
+  const [feeRules, setFeeRules] = useState<FeeRuleYear[]>(
+    () => legacyBackup?.feeRules || INITIAL_FEE_RULES
+  );
+  const [years, setYears] = useState<number[]>(() => legacyBackup?.years || INITIAL_YEARS);
+  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>(
+    () => legacyBackup?.ledgerEntries || INITIAL_LEDGER_ENTRIES
+  );
 
-  const [feeRules, setFeeRules] = useState<FeeRuleYear[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_feeRules`);
-      return saved ? JSON.parse(saved) : INITIAL_FEE_RULES;
-    } catch (e) {
-      return INITIAL_FEE_RULES;
-    }
-  });
-
-  const [years, setYears] = useState<number[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_years`);
-      return saved ? JSON.parse(saved) : INITIAL_YEARS;
-    } catch (e) {
-      return INITIAL_YEARS;
-    }
-  });
-
-  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_ledgerEntries`);
-      return saved ? JSON.parse(saved) : INITIAL_LEDGER_ENTRIES;
-    } catch (e) {
-      return INITIAL_LEDGER_ENTRIES;
-    }
-  });
-
-  // Current session navigation state
   const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10); // Nov
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10);
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>('57');
   const [isUsthadMobileMode, setIsUsthadMobileMode] = useState<boolean>(false);
-  const [lastSaved, setLastSaved] = useState<Date | null>(new Date());
+  const [lastSaved, setLastSaved] = useState<Date | null>(null);
 
-  // Admin Credentials & Master Recovery Code
-  const [adminCredentials, setAdminCredentials] = useState<AdminCredentials>(() => {
+  // Firebase Auth & Cloud Sync State
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [staffProfile, setStaffProfile] = useState<StaffProfileDoc | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser>(ADMIN_USER);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [needsBootstrapSetup, setNeedsBootstrapSetup] = useState<boolean>(false);
+  const [unregisteredEmailNotice, setUnregisteredEmailNotice] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('connecting');
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  const activeUidRef = useRef<string | null>(null);
+  activeUidRef.current = firebaseUser?.uid || null;
+
+  const isAuthenticated = Boolean(firebaseUser && staffProfile && !needsBootstrapSetup);
+  const isCloudAdmin = staffProfile?.role === 'admin';
+
+  const runCloudWrite = useCallback((fn: () => Promise<void>) => {
+    setCloudStatus('syncing');
+    setCloudError(null);
+    fn()
+      .then(() => {
+        setCloudStatus('synced');
+        setLastSaved(new Date());
+      })
+      .catch((err) => {
+        console.error('Firestore sync error:', err);
+        setCloudStatus('error');
+        setCloudError(err?.message || 'Cloud sync failed. Check connection or permissions.');
+      });
+  }, []);
+
+  const loadUserCloudState = useCallback(async (user: User) => {
+    setAuthLoading(true);
+    setUnregisteredEmailNotice(null);
+    setNeedsBootstrapSetup(false);
+
     try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_admin_cred`);
-      return saved
-        ? JSON.parse(saved)
-        : { username: 'admin', password: '3774', recoveryCode: '3774' };
-    } catch {
-      return { username: 'admin', password: '3774', recoveryCode: '3774' };
-    }
-  });
+      const { isInitialized, profile } = await fetchBootstrapAndUserProfile(user.uid);
 
-  // Dedicated Full-Screen Login Gate state
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(`${STORAGE_KEY}_is_auth`) === 'true';
-    } catch {
-      return false;
-    }
-  });
+      if (!isInitialized) {
+        setStaffProfile(null);
+        setNeedsBootstrapSetup(true);
+        return;
+      }
 
-  // Current Authenticated User (Admin or Usthad)
-  const [currentUser, setCurrentUser] = useState<AuthUser>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_user`);
-      return saved ? JSON.parse(saved) : ADMIN_USER;
-    } catch (e) {
-      return ADMIN_USER;
-    }
-  });
+      if (!profile) {
+        setStaffProfile(null);
+        setUnregisteredEmailNotice(
+          `Signed in as ${user.email || 'user'}, but this email is not registered as an Admin or Usthad yet. Ask Admin to add your email under Administration → Collectors.`
+        );
+        return;
+      }
 
-  // Auto-persist to localStorage on state changes
+      setStaffProfile(profile);
+      setCurrentUser({
+        id: profile.collectorId || profile.uid,
+        name: profile.name,
+        role: profile.role,
+        username: profile.email,
+        email: profile.email,
+        uid: profile.uid,
+        assignedBook: profile.receiptBook || undefined,
+        collectorId: profile.collectorId || undefined,
+      });
+    } catch (err: any) {
+      console.error('Failed loading user profile:', err);
+      setCloudError(err?.message || 'Could not verify cloud profile.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  // Listen to Firebase Auth state
   useEffect(() => {
-    try {
-      localStorage.setItem(`${STORAGE_KEY}_residents`, JSON.stringify(residents));
-      localStorage.setItem(`${STORAGE_KEY}_collectors`, JSON.stringify(collectors));
-      localStorage.setItem(`${STORAGE_KEY}_feeRules`, JSON.stringify(feeRules));
-      localStorage.setItem(`${STORAGE_KEY}_years`, JSON.stringify(years));
-      localStorage.setItem(`${STORAGE_KEY}_ledgerEntries`, JSON.stringify(ledgerEntries));
-      localStorage.setItem(`${STORAGE_KEY}_user`, JSON.stringify(currentUser));
-      localStorage.setItem(`${STORAGE_KEY}_admin_cred`, JSON.stringify(adminCredentials));
-      localStorage.setItem(`${STORAGE_KEY}_is_auth`, isAuthenticated ? 'true' : 'false');
-      setLastSaved(new Date());
-    } catch (err) {
-      console.error('LocalStorage write error', err);
-    }
-  }, [residents, collectors, feeRules, years, ledgerEntries, currentUser, adminCredentials, isAuthenticated]);
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (!user) {
+        setStaffProfile(null);
+        setNeedsBootstrapSetup(false);
+        setUnregisteredEmailNotice(null);
+        setCloudStatus('connecting');
+        setAuthLoading(false);
+        return;
+      }
+      await loadUserCloudState(user);
+    });
 
-  // Auth functions - Strict Password Verification
-  const login = (username: string, password?: string): boolean => {
-    const cleanUser = username.trim().toLowerCase();
-    const cleanPass = password?.trim();
+    return () => unsub();
+  }, [loadUserCloudState]);
 
-    if (!cleanPass) {
-      return false; // Password is strictly required
-    }
+  // Real-time Cloud Firestore listeners once authenticated staff profile is ready
+  useEffect(() => {
+    if (!firebaseUser || !staffProfile || needsBootstrapSetup) return;
 
-    // Check Admin Credentials
-    if (cleanUser === adminCredentials.username.toLowerCase()) {
-      if (cleanPass === adminCredentials.password) {
-        setCurrentUser({
-          ...ADMIN_USER,
-          username: adminCredentials.username,
+    setCloudStatus('connecting');
+
+    const unsubResidents = onSnapshot(
+      query(collection(db, 'residents')),
+      (snapshot) => {
+        const list: Resident[] = snapshot.docs.map((d) => {
+          const data = d.data() as Resident;
+          return {
+            ...data,
+            id: data.id || d.id,
+            permanentId:
+              data.permanentId || `PF-${String(data.serialNumber || d.id).padStart(3, '0')}`,
+            students: data.students || [],
+            months: data.months || {},
+          };
         });
-        setIsAuthenticated(true);
-        return true;
+        list.sort((a, b) => (a.serialNumber || 0) - (b.serialNumber || 0));
+        setResidents(list);
+        if (list.length > 0) {
+          setSelectedResidentId((prev) =>
+            prev && list.some((r) => r.id === prev) ? prev : list[0].id
+          );
+        }
+        setCloudStatus('synced');
+        setLastSaved(new Date());
+      },
+      (err) => {
+        console.error('Residents listener error:', err);
+        setCloudStatus('error');
+        setCloudError(err.message);
       }
-      return false;
-    }
+    );
 
-    // Check Usthad Collectors
-    const col = collectors.find((c) => c.username.toLowerCase() === cleanUser);
-    if (col) {
-      const expectedPass = col.password || '123';
-      if (cleanPass === expectedPass) {
-        const usthadUser: AuthUser = {
-          id: col.id,
-          name: col.name,
-          role: 'usthad',
-          username: col.username,
-          assignedBook: col.receiptBook,
-          collectorId: col.id,
-        };
-        setCurrentUser(usthadUser);
-        setIsAuthenticated(true);
-        return true;
-      }
-    }
+    const unsubCollectors = onSnapshot(
+      query(collection(db, 'collectors')),
+      (snapshot) => {
+        const list: CollectorUsthad[] = snapshot.docs.map((d) => {
+          const data = d.data() as CollectorUsthad;
+          return { ...data, id: data.id || d.id };
+        });
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        setCollectors(list);
+      },
+      (err) => console.error('Collectors listener error:', err)
+    );
 
-    return false;
+    const unsubSettings = onSnapshot(
+      doc(db, 'settings', 'madrasa_config'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data.years) && data.years.length > 0) {
+            setYears(data.years);
+          }
+          if (Array.isArray(data.feeRules) && data.feeRules.length > 0) {
+            setFeeRules(data.feeRules);
+          }
+        }
+      },
+      (err) => console.error('Settings listener error:', err)
+    );
+
+    const unsubLedger = onSnapshot(
+      query(collection(db, 'ledgerEntries')),
+      (snapshot) => {
+        const list: LedgerEntry[] = snapshot.docs.map((d) => {
+          const data = d.data() as LedgerEntry;
+          return { ...data, id: data.id || d.id };
+        });
+        list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        setLedgerEntries(list);
+      },
+      (err) => console.error('Ledger listener error:', err)
+    );
+
+    return () => {
+      unsubResidents();
+      unsubCollectors();
+      unsubSettings();
+      unsubLedger();
+    };
+  }, [firebaseUser, staffProfile, needsBootstrapSetup]);
+
+  // Auth Actions
+  const loginWithEmail = async (email: string, password: string) => {
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
   };
 
-  const logout = () => {
-    setIsAuthenticated(false);
-    setCurrentUser(ADMIN_USER);
+  const completeBootstrapForSignedInUser = async ({
+    adminName,
+    importLocalBackup,
+  }: {
+    adminName: string;
+    importLocalBackup: boolean;
+  }) => {
+    const user = auth.currentUser;
+    if (!user) return { success: false, message: 'No active signed-in session.' };
+
     try {
-      localStorage.removeItem(`${STORAGE_KEY}_is_auth`);
-    } catch {}
+      const backup = importLocalBackup ? readLegacyLocalBackup() : null;
+      const profile = await bootstrapCloudDatabase({
+        uid: user.uid,
+        email: user.email || '',
+        adminName,
+        years: backup?.years || INITIAL_YEARS,
+        feeRules: backup?.feeRules || INITIAL_FEE_RULES,
+        residents: backup?.residents || INITIAL_RESIDENTS,
+        collectors: backup?.collectors || INITIAL_COLLECTORS,
+        ledgerEntries: backup?.ledgerEntries || INITIAL_LEDGER_ENTRIES,
+      });
+
+      setStaffProfile(profile);
+      setNeedsBootstrapSetup(false);
+      setCurrentUser({
+        id: profile.uid,
+        name: profile.name,
+        role: 'admin',
+        username: profile.email,
+        email: profile.email,
+        uid: profile.uid,
+      });
+      if (backup) {
+        setLegacyBackup(backup);
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to initialize cloud database.' };
+    }
+  };
+
+  const setupCloudAdmin = async ({
+    email,
+    password,
+    adminName,
+    importLocalBackup,
+  }: {
+    email: string;
+    password: string;
+    adminName: string;
+    importLocalBackup: boolean;
+  }) => {
+    const cleanEmail = email.trim();
+    try {
+      try {
+        await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      } catch (createErr: any) {
+        if (createErr?.code === 'auth/email-already-in-use') {
+          await signInWithEmailAndPassword(auth, cleanEmail, password);
+        } else {
+          throw createErr;
+        }
+      }
+
+      const signedUser = auth.currentUser;
+      if (!signedUser) {
+        return { success: false, message: 'Failed to authenticate admin account.' };
+      }
+
+      const { isInitialized, profile } = await fetchBootstrapAndUserProfile(signedUser.uid);
+      if (isInitialized) {
+        if (profile) {
+          setStaffProfile(profile);
+          setNeedsBootstrapSetup(false);
+          return { success: true };
+        }
+        await signOut(auth);
+        return {
+          success: false,
+          message:
+            'Cloud database is already initialized by an Admin. Please use "Sign In" with an authorized account.',
+        };
+      }
+
+      return await completeBootstrapForSignedInUser({ adminName, importLocalBackup });
+    } catch (err: any) {
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return {
+        success: true,
+        message: `Password reset email sent to ${email.trim()}. Check inbox/spam.`,
+      };
+    } catch (err: any) {
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
+  const changeMyCloudPassword = async (currentPassword: string, newPassword: string) => {
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      return { success: false, message: 'No signed-in email account found.' };
+    }
+    try {
+      const cred = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, cred);
+      await updatePassword(user, newPassword);
+      return { success: true, message: 'Your cloud password has been updated!' };
+    } catch (err: any) {
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+    setStaffProfile(null);
+    setCurrentUser(ADMIN_USER);
   };
 
   const switchUser = (user: AuthUser) => {
     setCurrentUser(user);
-    setIsAuthenticated(true);
   };
 
-  const updateAdminCredentials = (creds: {
-    username: string;
-    password: string;
-    recoveryCode?: string;
-  }) => {
-    const updated: AdminCredentials = {
-      username: creds.username.trim() || adminCredentials.username,
-      password: creds.password.trim() || adminCredentials.password,
-      recoveryCode: creds.recoveryCode?.trim() || adminCredentials.recoveryCode,
-    };
-    setAdminCredentials(updated);
-    try {
-      localStorage.setItem(`${STORAGE_KEY}_admin_cred`, JSON.stringify(updated));
-    } catch {}
-    return { success: true, message: 'Admin credentials updated successfully!' };
+  const restoreAdminDeskView = () => {
+    if (!staffProfile) return;
+    setCurrentUser({
+      id: staffProfile.collectorId || staffProfile.uid,
+      name: staffProfile.name,
+      role: staffProfile.role,
+      username: staffProfile.email,
+      email: staffProfile.email,
+      uid: staffProfile.uid,
+      assignedBook: staffProfile.receiptBook || undefined,
+      collectorId: staffProfile.collectorId || undefined,
+    });
   };
 
-  const resetAdminPasswordWithRecovery = (recoveryCode: string, newPassword: string) => {
-    const code = recoveryCode.trim();
-    if (code === adminCredentials.recoveryCode.trim() || code === '3774') {
-      const updated: AdminCredentials = {
-        ...adminCredentials,
-        password: newPassword.trim(),
-      };
-      setAdminCredentials(updated);
-      try {
-        localStorage.setItem(`${STORAGE_KEY}_admin_cred`, JSON.stringify(updated));
-      } catch {}
-      return { success: true, message: 'Password has been reset successfully!' };
+  const uploadLocalBackupToCloud = async () => {
+    if (!isCloudAdmin || !firebaseUser) {
+      return { success: false, count: 0, message: 'Only Admin can upload local device data to cloud.' };
     }
-    return {
-      success: false,
-      message: 'Invalid Master Recovery Code. The institutional master code is 3774.',
-    };
+    const backup = readLegacyLocalBackup();
+    if (!backup || backup.residents.length === 0) {
+      return { success: false, count: 0, message: 'No saved local member data found on this browser.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      await syncSnapshotToCloud({
+        uid: firebaseUser.uid,
+        residents: backup.residents,
+        collectors: backup.collectors,
+        feeRules: backup.feeRules,
+        years: backup.years,
+        ledgerEntries: backup.ledgerEntries,
+        replaceAllResidents: true,
+      });
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return {
+        success: true,
+        count: backup.residents.length,
+        message: `Uploaded ${backup.residents.length} members from this device to Cloud Firestore!`,
+      };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, count: 0, message: err?.message || 'Upload failed.' };
+    }
   };
 
   // Helper: Retrieve member's serial number for a specific year
@@ -400,6 +714,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       prev.map((r) => (r.id === residentId ? { ...r, months: updatedMonths } : r))
     );
 
+    let updatedCollectorToSync: { id: string; nextReceipt: number } | null = null;
     setCollectors((prev) =>
       prev.map((col) => {
         if (col.name === collectorName || col.receiptBook === receiptBook) {
@@ -407,6 +722,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const nextReceipt = !isNaN(sheetNum)
             ? Math.max(col.currentReceiptNo, sheetNum + 1)
             : col.currentReceiptNo + 1;
+          updatedCollectorToSync = { id: col.id, nextReceipt };
           return { ...col, currentReceiptNo: nextReceipt };
         }
         return col;
@@ -445,6 +761,17 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     setLedgerEntries((prev) => [newEntry, ...prev]);
 
+    runCloudWrite(async () => {
+      await saveResidentMonthsOnly(residentId, updatedMonths);
+      await saveLedgerEntryCloud(newEntry, activeUidRef.current || undefined);
+      if (updatedCollectorToSync) {
+        await incrementCollectorReceiptCloud(
+          updatedCollectorToSync.id,
+          updatedCollectorToSync.nextReceipt
+        ).catch(() => undefined);
+      }
+    });
+
     return {
       paymentGroupId,
       receiptSheet,
@@ -455,6 +782,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Delete payment
   const deletePayment = (residentId: string, monthKey: string, paymentGroupId?: string) => {
+    let nextMonthsForCloud: Resident['months'] | null = null;
     setResidents((prev) =>
       prev.map((r) => {
         if (r.id !== residentId) return r;
@@ -470,16 +798,36 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           delete newMonths[monthKey];
         }
 
+        nextMonthsForCloud = newMonths;
         return { ...r, months: newMonths };
       })
     );
 
+    const removedIds = ledgerEntries
+      .filter(
+        (entry) =>
+          entry.residentId === residentId && entry.monthsCovered.includes(monthKey.split(' ')[0])
+      )
+      .map((e) => e.id);
+
     setLedgerEntries((prev) =>
-      prev.filter((entry) => entry.residentId !== residentId || !entry.monthsCovered.includes(monthKey.split(' ')[0]))
+      prev.filter(
+        (entry) =>
+          entry.residentId !== residentId || !entry.monthsCovered.includes(monthKey.split(' ')[0])
+      )
     );
+
+    runCloudWrite(async () => {
+      if (nextMonthsForCloud) {
+        await saveResidentMonthsOnly(residentId, nextMonthsForCloud);
+      }
+      if (removedIds.length > 0) {
+        await deleteLedgerEntriesCloud(removedIds);
+      }
+    });
   };
 
-  // Direct 1-Click Month Toggle (for quick physical ledger entry & previous years checkoff)
+  // Direct 1-Click Month Toggle
   const toggleMonthPaymentDirect = ({
     residentId,
     year,
@@ -497,7 +845,6 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const isCurrentlyPaid = !!resident.months[monthKey]?.paid;
 
     if (isCurrentlyPaid) {
-      // Toggle to UNPAID
       const updatedMonths = { ...resident.months };
       delete updatedMonths[monthKey];
 
@@ -505,21 +852,28 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         prev.map((r) => (r.id === residentId ? { ...r, months: updatedMonths } : r))
       );
 
-      // Clean up any direct register ledger entry
-      setLedgerEntries((prev) =>
-        prev.filter(
+      const toDeleteIds = ledgerEntries
+        .filter(
           (entry) =>
-            !(
-              entry.residentId === residentId &&
-              entry.collectionMonth === monthKey &&
-              (entry.receiptBook === 'Hard Copy' || entry.receiptNo === 'Checked')
-            )
+            entry.residentId === residentId &&
+            entry.collectionMonth === monthKey &&
+            (entry.receiptBook === 'Hard Copy' || entry.receiptNo === 'Checked')
         )
+        .map((e) => e.id);
+
+      setLedgerEntries((prev) =>
+        prev.filter((entry) => !toDeleteIds.includes(entry.id))
       );
 
-      return false; // Now unpaid
+      runCloudWrite(async () => {
+        await saveResidentMonthsOnly(residentId, updatedMonths);
+        if (toDeleteIds.length > 0) {
+          await deleteLedgerEntriesCloud(toDeleteIds);
+        }
+      });
+
+      return false;
     } else {
-      // Toggle to PAID
       const { fee } = calculateMonthlyFee(resident, year, monthIdx, feeRules);
       const paymentDate = `${year}-${String(monthIdx + 1).padStart(2, '0')}-01`;
       const collectorStaff = currentUser.name || 'Admin';
@@ -542,7 +896,6 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         prev.map((r) => (r.id === residentId ? { ...r, months: updatedMonths } : r))
       );
 
-      // Add corresponding ledger entry
       const activeStudents = getActiveStudentsInMonth(resident.students, year, monthIdx);
       const studentDetails =
         activeStudents.length > 0
@@ -570,11 +923,16 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setLedgerEntries((prev) => [newEntry, ...prev]);
 
-      return true; // Now paid
+      runCloudWrite(async () => {
+        await saveResidentMonthsOnly(residentId, updatedMonths);
+        await saveLedgerEntryCloud(newEntry, activeUidRef.current || undefined);
+      });
+
+      return true;
     }
   };
 
-  // Batch mark months paid (e.g. mark Jan through Sep, or a custom selection like Feb through Jun)
+  // Batch mark months paid
   const batchSetMonthsPaidDirect = ({
     residentId,
     year,
@@ -595,7 +953,6 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const newEntries: LedgerEntry[] = [];
 
     if (upToMonthIdx === -1) {
-      // Clear all 12 months for this year
       for (let m = 0; m < 12; m++) {
         const mKey = `${MONTH_NAMES[m]} ${year}`;
         delete updatedMonths[mKey];
@@ -603,25 +960,34 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setResidents((prev) =>
         prev.map((r) => (r.id === residentId ? { ...r, months: updatedMonths } : r))
       );
-      setLedgerEntries((prev) =>
-        prev.filter(
+
+      const toDeleteIds = ledgerEntries
+        .filter(
           (entry) =>
-            !(
-              entry.residentId === residentId &&
-              entry.year === year &&
-              (entry.receiptBook === 'Hard Copy' || entry.receiptNo === 'Checked')
-            )
+            entry.residentId === residentId &&
+            entry.year === year &&
+            (entry.receiptBook === 'Hard Copy' || entry.receiptNo === 'Checked')
         )
-      );
+        .map((e) => e.id);
+
+      setLedgerEntries((prev) => prev.filter((e) => !toDeleteIds.includes(e.id)));
+
+      runCloudWrite(async () => {
+        await saveResidentMonthsOnly(residentId, updatedMonths);
+        if (toDeleteIds.length > 0) {
+          await deleteLedgerEntriesCloud(toDeleteIds);
+        }
+      });
       return;
     }
 
     const targetIndices =
       monthIndices && monthIndices.length > 0
-        ? Array.from(new Set(monthIndices)).filter((m) => m >= 0 && m <= 11).sort((a, b) => a - b)
+        ? Array.from(new Set(monthIndices))
+            .filter((m) => m >= 0 && m <= 11)
+            .sort((a, b) => a - b)
         : Array.from({ length: upToMonthIdx + 1 }, (_, idx) => idx);
 
-    // Mark selected months as paid
     for (const m of targetIndices) {
       const monthName = MONTH_NAMES[m];
       const monthKey = `${monthName} ${year}`;
@@ -671,9 +1037,16 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (newEntries.length > 0) {
       setLedgerEntries((prev) => [...newEntries, ...prev]);
     }
+
+    runCloudWrite(async () => {
+      await saveResidentMonthsOnly(residentId, updatedMonths);
+      for (const entry of newEntries) {
+        await saveLedgerEntryCloud(entry, activeUidRef.current || undefined);
+      }
+    });
   };
 
-  // Add resident with order preservation
+  // Add resident
   const addResident = (data: {
     name: string;
     englishName?: string;
@@ -684,28 +1057,33 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     insertAtSerial?: number;
   }) => {
     const maxSerial = residents.reduce((max, r) => Math.max(max, r.serialNumber || 0), 0);
-    const nextSerial = data.insertAtSerial && data.insertAtSerial > 0 ? data.insertAtSerial : maxSerial + 1;
-    const newId = (maxSerial + 1).toString();
-    const permanentId = `PF-${String(maxSerial + 1).padStart(3, '0')}`;
+    const maxNumericId = residents.reduce((max, r) => Math.max(max, parseInt(r.id, 10) || 0), 0);
+    const nextSerial =
+      data.insertAtSerial && data.insertAtSerial > 0 ? data.insertAtSerial : maxSerial + 1;
+    const newId = String(Math.max(maxSerial, maxNumericId) + 1);
+    const permanentId = `PF-${String(Math.max(maxSerial, maxNumericId) + 1).padStart(3, '0')}`;
 
     const createdStudents: Student[] = (data.students || []).map((s, idx) => ({
       ...s,
       id: `std_${newId}_${idx + 1}`,
     }));
 
+    const shiftedResidents: Resident[] = [];
     let updatedResidents = residents;
     if (data.insertAtSerial && data.insertAtSerial <= maxSerial) {
       updatedResidents = residents.map((r) => {
         const curSerial = r.yearlySerials?.[selectedYear] || r.serialNumber;
         if (curSerial >= data.insertAtSerial!) {
           const nextVal = curSerial + 1;
-          return {
+          const shifted = {
             ...r,
             yearlySerials: {
               ...(r.yearlySerials || {}),
               [selectedYear]: nextVal,
             },
           };
+          shiftedResidents.push(shifted);
+          return shifted;
         }
         return r;
       });
@@ -728,32 +1106,59 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     setResidents([...updatedResidents, newResident]);
     setSelectedResidentId(newId);
+
+    runCloudWrite(async () => {
+      await saveResidentFull(newResident, true);
+      for (const shifted of shiftedResidents) {
+        await saveResidentFull(shifted, false);
+      }
+    });
+
     return newResident;
   };
 
   const updateResident = (id: string, updates: Partial<Resident>) => {
-    setResidents((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, ...updates } : r))
-    );
+    const existing = residents.find((r) => r.id === id);
+    if (!existing) return;
+    const updated = { ...existing, ...updates };
+    setResidents((prev) => prev.map((r) => (r.id === id ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const deleteResident = (id: string) => {
+    const removedEntryIds = ledgerEntries.filter((e) => e.residentId === id).map((e) => e.id);
     setResidents((prev) => prev.filter((r) => r.id !== id));
     setLedgerEntries((prev) => prev.filter((entry) => entry.residentId !== id));
     if (selectedResidentId === id) {
       setSelectedResidentId(null);
     }
+
+    runCloudWrite(async () => {
+      await deleteResidentCloud(id);
+      if (removedEntryIds.length > 0) {
+        await deleteLedgerEntriesCloud(removedEntryIds);
+      }
+    });
   };
 
-  const bulkImportResidents = (
-    importedList: Resident[],
-    mode: 'append' | 'replace'
-  ) => {
+  const bulkImportResidents = (importedList: Resident[], mode: 'append' | 'replace') => {
     if (mode === 'replace') {
       setResidents(importedList);
       if (importedList.length > 0) {
         setSelectedResidentId(importedList[0].id);
       }
+      runCloudWrite(async () => {
+        if (activeUidRef.current) {
+          await syncSnapshotToCloud({
+            uid: activeUidRef.current,
+            residents: importedList,
+            replaceAllResidents: true,
+          });
+        }
+      });
       return { count: importedList.length, success: true };
     } else {
       const existingMaxId = residents.reduce(
@@ -783,6 +1188,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
 
       setResidents((prev) => [...prev, ...adjusted]);
+      runCloudWrite(async () => {
+        if (activeUidRef.current) {
+          await syncSnapshotToCloud({
+            uid: activeUidRef.current,
+            residents: adjusted,
+            replaceAllResidents: false,
+          });
+        }
+      });
       return { count: adjusted.length, success: true };
     }
   };
@@ -791,24 +1205,30 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const addStudent = (residentId: string, studentData: Omit<Student, 'id'>) => {
     const newStudentId = `std_${residentId}_${Date.now()}`;
     const newStudent: Student = { ...studentData, id: newStudentId };
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
 
-    setResidents((prev) =>
-      prev.map((r) =>
-        r.id === residentId ? { ...r, students: [...r.students, newStudent] } : r
-      )
-    );
+    const updated = { ...existing, students: [...existing.students, newStudent] };
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const updateStudent = (residentId: string, studentId: string, updates: Partial<Student>) => {
-    setResidents((prev) =>
-      prev.map((r) => {
-        if (r.id !== residentId) return r;
-        return {
-          ...r,
-          students: r.students.map((s) => (s.id === studentId ? { ...s, ...updates } : s)),
-        };
-      })
-    );
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const updated: Resident = {
+      ...existing,
+      students: existing.students.map((s) => (s.id === studentId ? { ...s, ...updates } : s)),
+    };
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const toggleStudentStatus = (
@@ -817,46 +1237,59 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     stoppedYear?: number | null,
     stoppedMonthIdx?: number | null
   ) => {
-    setResidents((prev) =>
-      prev.map((r) => {
-        if (r.id !== residentId) return r;
-        return {
-          ...r,
-          students: r.students.map((s) => {
-            if (s.id !== studentId) return s;
-            if (s.stoppedYear !== null) {
-              return { ...s, stoppedYear: null, stoppedMonthIdx: null };
-            } else {
-              return {
-                ...s,
-                stoppedYear: stoppedYear !== undefined ? stoppedYear : selectedYear,
-                stoppedMonthIdx: stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx,
-              };
-            }
-          }),
-        };
-      })
-    );
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const updated: Resident = {
+      ...existing,
+      students: existing.students.map((s) => {
+        if (s.id !== studentId) return s;
+        if (s.stoppedYear !== null) {
+          return { ...s, stoppedYear: null, stoppedMonthIdx: null };
+        } else {
+          return {
+            ...s,
+            stoppedYear: stoppedYear !== undefined ? stoppedYear : selectedYear,
+            stoppedMonthIdx: stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx,
+          };
+        }
+      }),
+    };
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const deleteStudent = (residentId: string, studentId: string) => {
-    setResidents((prev) =>
-      prev.map((r) =>
-        r.id === residentId
-          ? { ...r, students: r.students.filter((s) => s.id !== studentId) }
-          : r
-      )
-    );
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const updated: Resident = {
+      ...existing,
+      students: existing.students.filter((s) => s.id !== studentId),
+    };
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const addSuccession = (residentId: string, succession: Succession) => {
-    setResidents((prev) =>
-      prev.map((r) =>
-        r.id === residentId
-          ? { ...r, successions: [...(r.successions || []), succession] }
-          : r
-      )
-    );
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const updated: Resident = {
+      ...existing,
+      successions: [...(existing.successions || []), succession],
+    };
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
   };
 
   const promoteStudentsClassWise = (
@@ -875,6 +1308,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
     });
 
+    const changedResidents: Resident[] = [];
     setResidents((prev) =>
       prev.map((r) => {
         let hasChanges = false;
@@ -895,51 +1329,197 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
         });
 
-        return hasChanges ? { ...r, students: updatedStudents } : r;
+        if (hasChanges) {
+          const updated = { ...r, students: updatedStudents };
+          changedResidents.push(updated);
+          return updated;
+        }
+        return r;
       })
     );
+
+    if (changedResidents.length > 0 && activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await syncSnapshotToCloud({
+          uid,
+          residents: changedResidents,
+          replaceAllResidents: false,
+        });
+      });
+    }
 
     return { count: promotions.length, success: true };
   };
 
   // Fee Rules
   const updateFeeRule = (year: number, studentFee: number, mahalluFee: number) => {
+    let nextRules: FeeRuleYear[] = [];
     setFeeRules((prev) => {
       const idx = prev.findIndex((r) => r.year === year);
       if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { year, studentFee, mahalluFee };
-        return next;
+        nextRules = [...prev];
+        nextRules[idx] = { year, studentFee, mahalluFee };
+      } else {
+        nextRules = [...prev, { year, studentFee, mahalluFee }].sort((a, b) => a.year - b.year);
       }
-      return [...prev, { year, studentFee, mahalluFee }].sort((a, b) => a.year - b.year);
+      return nextRules;
     });
+
+    if (activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await saveSettingsCloud({ uid, feeRules: nextRules });
+      });
+    }
   };
 
-  // Collectors
+  // Collectors + Firebase Auth Provisioning
+  const createCollectorWithLogin = async (
+    data: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
+  ) => {
+    if (!isCloudAdmin) {
+      return { success: false, message: 'Only Admin can create staff accounts.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      const { uid, email } = await provisionStaffAuthAccount(data.email, data.password);
+      const collectorId = `col_${Date.now()}`;
+      const nowIso = new Date().toISOString();
+
+      const newCollector: CollectorUsthad = {
+        id: collectorId,
+        name: data.name.trim(),
+        username: data.username.trim().toLowerCase() || email.split('@')[0],
+        email,
+        uid,
+        receiptBook: data.receiptBook.trim(),
+        currentReceiptNo: Math.max(0, Number(data.currentReceiptNo) || 1),
+        phone: data.phone?.trim() || undefined,
+      };
+
+      const profile: StaffProfileDoc = {
+        uid,
+        email,
+        name: newCollector.name,
+        role: 'usthad',
+        collectorId,
+        receiptBook: newCollector.receiptBook,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      await saveStaffProfileCloud(profile);
+      await saveCollectorCloud(newCollector, true);
+
+      setCollectors((prev) => [...prev, newCollector]);
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return {
+        success: true,
+        message: `Created collector ${newCollector.name} with cloud login (${email}).`,
+      };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
+  const linkCollectorLogin = async (collectorId: string, email: string, password: string) => {
+    if (!isCloudAdmin) {
+      return { success: false, message: 'Only Admin can create staff logins.' };
+    }
+    const col = collectors.find((c) => c.id === collectorId);
+    if (!col) {
+      return { success: false, message: 'Collector not found.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      const { uid, email: createdEmail } = await provisionStaffAuthAccount(email, password);
+      const nowIso = new Date().toISOString();
+
+      const updatedCollector: CollectorUsthad = {
+        ...col,
+        email: createdEmail,
+        uid,
+      };
+
+      const profile: StaffProfileDoc = {
+        uid,
+        email: createdEmail,
+        name: col.name,
+        role: 'usthad',
+        collectorId: col.id,
+        receiptBook: col.receiptBook,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      await saveStaffProfileCloud(profile);
+      await saveCollectorCloud(updatedCollector, false);
+
+      setCollectors((prev) =>
+        prev.map((c) => (c.id === collectorId ? updatedCollector : c))
+      );
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return {
+        success: true,
+        message: `Cloud login created (${createdEmail}) for ${col.name}! They can now sign in on their phone.`,
+      };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
   const addCollector = (data: Omit<CollectorUsthad, 'id'>) => {
     const newCollector: CollectorUsthad = {
       ...data,
       id: `col_${Date.now()}`,
     };
     setCollectors((prev) => [...prev, newCollector]);
+    runCloudWrite(async () => {
+      await saveCollectorCloud(newCollector, true);
+    });
   };
 
   const updateCollector = (id: string, updates: Partial<CollectorUsthad>) => {
-    setCollectors((prev) =>
-      prev.map((col) => (col.id === id ? { ...col, ...updates } : col))
-    );
+    const existing = collectors.find((c) => c.id === id);
+    if (!existing) return;
+    const updated = { ...existing, ...updates };
+    setCollectors((prev) => prev.map((col) => (col.id === id ? updated : col)));
+    runCloudWrite(async () => {
+      await saveCollectorCloud(updated, false);
+    });
   };
 
   const deleteCollector = (id: string) => {
     setCollectors((prev) => prev.filter((col) => col.id !== id));
+    runCloudWrite(async () => {
+      await deleteCollectorCloud(id);
+    });
   };
 
   // Year Management
   const addNewYear = (newYear: number) => {
     if (!years.includes(newYear)) {
-      setYears((prev) => [...prev, newYear].sort((a, b) => a - b));
-      updateFeeRule(newYear, 150, 100);
+      const nextYears = [...years, newYear].sort((a, b) => a - b);
+      const nextRules = feeRules.some((r) => r.year === newYear)
+        ? feeRules
+        : [...feeRules, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
+            (a, b) => a.year - b.year
+          );
+      setYears(nextYears);
+      setFeeRules(nextRules);
       setSelectedYear(newYear);
+
+      if (activeUidRef.current) {
+        const uid = activeUidRef.current;
+        runCloudWrite(async () => {
+          await saveSettingsCloud({ uid, years: nextYears, feeRules: nextRules });
+        });
+      }
     }
   };
 
@@ -947,11 +1527,18 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (years.length <= 1) {
       return { success: false, message: 'Cannot delete the only remaining calendar year.' };
     }
-    const updated = years.filter((y) => y !== yearToDelete);
-    setYears(updated);
-    setFeeRules((prev) => prev.filter((r) => r.year !== yearToDelete));
+    const updatedYears = years.filter((y) => y !== yearToDelete);
+    const updatedRules = feeRules.filter((r) => r.year !== yearToDelete);
+    setYears(updatedYears);
+    setFeeRules(updatedRules);
     if (selectedYear === yearToDelete) {
-      setSelectedYear(updated[updated.length - 1]);
+      setSelectedYear(updatedYears[updatedYears.length - 1]);
+    }
+    if (activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await saveSettingsCloud({ uid, years: updatedYears, feeRules: updatedRules });
+      });
     }
     return { success: true };
   };
@@ -966,50 +1553,69 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     memberOrder: { residentId: string; newSerial: number }[];
     promoteStudents: boolean;
   }) => {
-    if (!years.includes(newYear)) {
-      setYears((prev) => [...prev, newYear].sort((a, b) => a - b));
-      updateFeeRule(newYear, 150, 100);
-    }
+    const nextYears = years.includes(newYear)
+      ? years
+      : [...years, newYear].sort((a, b) => a - b);
+    const nextRules = feeRules.some((r) => r.year === newYear)
+      ? feeRules
+      : [...feeRules, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
+          (a, b) => a.year - b.year
+        );
 
-    setResidents((prev) =>
-      prev.map((r) => {
-        const orderEntry = memberOrder.find((m) => m.residentId === r.id);
-        const newSerial = orderEntry ? orderEntry.newSerial : r.serialNumber;
+    setYears(nextYears);
+    setFeeRules(nextRules);
 
-        let updatedStudents = r.students;
-        if (promoteStudents) {
-          updatedStudents = r.students.map((s) => {
-            if (s.stoppedYear !== null) return s;
-            const classIdx = CLASSES_LIST.indexOf(s.class as any);
-            if (classIdx >= 0 && classIdx < CLASSES_LIST.length - 1) {
-              return { ...s, class: CLASSES_LIST[classIdx + 1] };
-            }
-            return s;
-          });
-        }
+    const updatedResidentsList = residents.map((r) => {
+      const orderEntry = memberOrder.find((m) => m.residentId === r.id);
+      const newSerial = orderEntry ? orderEntry.newSerial : r.serialNumber;
 
-        return {
-          ...r,
-          students: updatedStudents,
-          yearlySerials: {
-            ...(r.yearlySerials || {}),
-            [newYear]: newSerial,
-          },
-        };
-      })
-    );
+      let updatedStudents = r.students;
+      if (promoteStudents) {
+        updatedStudents = r.students.map((s) => {
+          if (s.stoppedYear !== null) return s;
+          const classIdx = CLASSES_LIST.indexOf(s.class as any);
+          if (classIdx >= 0 && classIdx < CLASSES_LIST.length - 1) {
+            return { ...s, class: CLASSES_LIST[classIdx + 1] };
+          }
+          return s;
+        });
+      }
 
+      return {
+        ...r,
+        students: updatedStudents,
+        yearlySerials: {
+          ...(r.yearlySerials || {}),
+          [newYear]: newSerial,
+        },
+      };
+    });
+
+    setResidents(updatedResidentsList);
     setSelectedYear(newYear);
+
+    if (activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await syncSnapshotToCloud({
+          uid,
+          residents: updatedResidentsList,
+          years: nextYears,
+          feeRules: nextRules,
+          replaceAllResidents: false,
+        });
+      });
+    }
   };
 
   // Backup & Restore
   const exportDataJSON = () => {
     const data = {
-      version: '3.0.0',
+      version: '4.0.0',
       exportedAt: new Date().toISOString(),
       institution: 'IRSHADUSWIBYAN MADRASA THEKKUMURI-3774',
       residents,
-      collectors,
+      collectors: collectors.map(({ password: _p, ...rest }) => rest),
       feeRules,
       years,
       ledgerEntries,
@@ -1027,11 +1633,32 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const importDataJSON = (jsonString: string): boolean => {
     try {
       const parsed = JSON.parse(jsonString);
-      if (Array.isArray(parsed.residents)) setResidents(parsed.residents);
-      if (Array.isArray(parsed.collectors)) setCollectors(parsed.collectors);
-      if (Array.isArray(parsed.feeRules)) setFeeRules(parsed.feeRules);
-      if (Array.isArray(parsed.years)) setYears(parsed.years);
-      if (Array.isArray(parsed.ledgerEntries)) setLedgerEntries(parsed.ledgerEntries);
+      const nextResidents = Array.isArray(parsed.residents) ? parsed.residents : residents;
+      const nextCollectors = Array.isArray(parsed.collectors) ? parsed.collectors : collectors;
+      const nextFeeRules = Array.isArray(parsed.feeRules) ? parsed.feeRules : feeRules;
+      const nextYears = Array.isArray(parsed.years) ? parsed.years : years;
+      const nextLedger = Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : ledgerEntries;
+
+      setResidents(nextResidents);
+      setCollectors(nextCollectors);
+      setFeeRules(nextFeeRules);
+      setYears(nextYears);
+      setLedgerEntries(nextLedger);
+
+      if (activeUidRef.current) {
+        const uid = activeUidRef.current;
+        runCloudWrite(async () => {
+          await syncSnapshotToCloud({
+            uid,
+            residents: nextResidents,
+            collectors: nextCollectors,
+            feeRules: nextFeeRules,
+            years: nextYears,
+            ledgerEntries: nextLedger,
+            replaceAllResidents: true,
+          });
+        });
+      }
       return true;
     } catch (e) {
       console.error('Import error', e);
@@ -1048,7 +1675,21 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSelectedYear(2026);
     setSelectedMonthIdx(10);
     setSelectedResidentId('57');
-    setCurrentUser(ADMIN_USER);
+
+    if (activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await syncSnapshotToCloud({
+          uid,
+          residents: INITIAL_RESIDENTS,
+          collectors: INITIAL_COLLECTORS,
+          feeRules: INITIAL_FEE_RULES,
+          years: INITIAL_YEARS,
+          ledgerEntries: INITIAL_LEDGER_ENTRIES,
+          replaceAllResidents: true,
+        });
+      });
+    }
   };
 
   return (
@@ -1064,19 +1705,31 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         selectedResidentId,
         isUsthadMobileMode,
         currentUser,
+        staffProfile,
+        isCloudAdmin,
         isAuthenticated,
+        authLoading,
+        needsBootstrapSetup,
+        unregisteredEmailNotice,
+        firebaseUserEmail: firebaseUser?.email || null,
+        cloudStatus,
+        cloudError,
         lastSaved,
+        localBackupCount: legacyBackup?.residents?.length || 0,
         setSelectedYear,
         setSelectedMonthIdx,
         setSelectedResidentId,
         setIsUsthadMobileMode,
-        setIsAuthenticated,
-        login,
+        loginWithEmail,
+        setupCloudAdmin,
+        completeBootstrapForSignedInUser,
+        sendPasswordReset,
+        changeMyCloudPassword,
         logout,
         switchUser,
-        adminCredentials,
-        updateAdminCredentials,
-        resetAdminPasswordWithRecovery,
+        restoreAdminDeskView,
+        uploadLocalBackupToCloud,
+        dismissCloudError: () => setCloudError(null),
         getMemberSerialForYear,
         recordPayment,
         deletePayment,
@@ -1093,6 +1746,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addSuccession,
         promoteStudentsClassWise,
         updateFeeRule,
+        createCollectorWithLogin,
+        linkCollectorLogin,
         addCollector,
         updateCollector,
         deleteCollector,
@@ -1109,7 +1764,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 };
 
-export const useMadrasa = (): MadrasaContextType => {
+export const useMadrasa = () => {
   const context = useContext(MadrasaContext);
   if (!context) {
     throw new Error('useMadrasa must be used within a MadrasaProvider');

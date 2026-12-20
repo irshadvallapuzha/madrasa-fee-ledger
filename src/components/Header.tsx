@@ -16,6 +16,8 @@ import {
   UserCheck,
   ChevronRight,
   ChevronDown,
+  Cloud,
+  Shield,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -47,6 +49,9 @@ export const Header: React.FC<HeaderProps> = ({
     setSelectedMonthIdx,
     residents,
     currentUser,
+    isCloudAdmin,
+    cloudStatus,
+    restoreAdminDeskView,
     logout,
   } = useMadrasa();
 
@@ -122,6 +127,26 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="tracking-wider uppercase font-medium text-[10px] sm:text-[11px] text-emerald-300">
                   Monthly Fee Register & Ledger System
                 </span>
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    cloudStatus === 'synced'
+                      ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+                      : cloudStatus === 'error'
+                      ? 'bg-rose-950/70 text-rose-300 border-rose-500/40'
+                      : 'bg-blue-950/70 text-blue-300 border-blue-500/40'
+                  }`}
+                >
+                  <Cloud className="w-3 h-3" />
+                  <span>
+                    {cloudStatus === 'synced'
+                      ? 'Cloud Synced'
+                      : cloudStatus === 'syncing'
+                      ? 'Syncing...'
+                      : cloudStatus === 'error'
+                      ? 'Sync Error'
+                      : 'Connecting...'}
+                  </span>
+                </span>
               </div>
             </div>
           </div>
@@ -140,16 +165,27 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Usthad-only: Print Collection Report */}
+            {/* Usthad-only: Print Collection Report (+ Return to Admin if Admin previewing Usthad) */}
             {!isAdmin && (
-              <button
-                onClick={onOpenUsthadReport}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-900/80 hover:bg-blue-800 text-blue-100 font-semibold text-xs border border-blue-700/60 shadow-sm transition cursor-pointer whitespace-nowrap flex-shrink-0"
-                title="Print current collection report"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-blue-300" />
-                <span>My Collection Report</span>
-              </button>
+              <>
+                <button
+                  onClick={onOpenUsthadReport}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-900/80 hover:bg-blue-800 text-blue-100 font-semibold text-xs border border-blue-700/60 shadow-sm transition cursor-pointer whitespace-nowrap flex-shrink-0"
+                  title="Print current collection report"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-300" />
+                  <span>My Collection Report</span>
+                </button>
+                {isCloudAdmin && (
+                  <button
+                    onClick={restoreAdminDeskView}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs border border-emerald-500 shadow-sm transition cursor-pointer whitespace-nowrap flex-shrink-0"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>Return to Admin</span>
+                  </button>
+                )}
+              </>
             )}
 
             {/* Admin-only buttons */}
@@ -465,18 +501,32 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                {/* Usthad Report */}
+                {/* Usthad Report (+ Return to Admin if Admin previewing Usthad) */}
                 {!isAdmin && (
-                  <button
-                    onClick={() => handleAction(onOpenUsthadReport)}
-                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-900/60 text-blue-100 text-xs font-semibold flex items-center justify-between transition cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <FileSpreadsheet className="w-4 h-4 text-blue-300" />
-                      <span>My Collection Report (UCR)</span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-blue-400/60" />
-                  </button>
+                  <>
+                    <button
+                      onClick={() => handleAction(onOpenUsthadReport)}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-900/60 text-blue-100 text-xs font-semibold flex items-center justify-between transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <FileSpreadsheet className="w-4 h-4 text-blue-300" />
+                        <span>My Collection Report (UCR)</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-blue-400/60" />
+                    </button>
+                    {isCloudAdmin && (
+                      <button
+                        onClick={() => handleAction(restoreAdminDeskView)}
+                        className="w-full text-left px-3 py-2.5 rounded-xl bg-emerald-700/40 hover:bg-emerald-700/60 text-emerald-200 border border-emerald-500/40 text-xs font-bold flex items-center justify-between transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Shield className="w-4 h-4 text-emerald-300" />
+                          <span>Return to Admin Desk</span>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-emerald-300" />
+                      </button>
+                    )}
+                  </>
                 )}
 
                 {/* Pay Directly */}
