@@ -75,6 +75,7 @@ interface MadrasaContextType {
     residentId: string;
     year: number;
     upToMonthIdx: number;
+    monthIndices?: number[];
   }) => void;
   addResident: (resident: {
     name: string;
@@ -573,15 +574,17 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  // Batch mark months paid (e.g. mark Jan through Sep in one click)
+  // Batch mark months paid (e.g. mark Jan through Sep, or a custom selection like Feb through Jun)
   const batchSetMonthsPaidDirect = ({
     residentId,
     year,
     upToMonthIdx,
+    monthIndices,
   }: {
     residentId: string;
     year: number;
     upToMonthIdx: number;
+    monthIndices?: number[];
   }) => {
     const resident = residents.find((r) => r.id === residentId);
     if (!resident) return;
@@ -613,8 +616,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
-    // Mark months 0 through upToMonthIdx as paid
-    for (let m = 0; m <= upToMonthIdx; m++) {
+    const targetIndices =
+      monthIndices && monthIndices.length > 0
+        ? Array.from(new Set(monthIndices)).filter((m) => m >= 0 && m <= 11).sort((a, b) => a - b)
+        : Array.from({ length: upToMonthIdx + 1 }, (_, idx) => idx);
+
+    // Mark selected months as paid
+    for (const m of targetIndices) {
       const monthName = MONTH_NAMES[m];
       const monthKey = `${monthName} ${year}`;
       if (!updatedMonths[monthKey]?.paid) {

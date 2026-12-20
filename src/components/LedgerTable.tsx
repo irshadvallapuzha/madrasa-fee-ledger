@@ -22,6 +22,7 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
+import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
 
 const MADRASA_CLASSES = [
   'Class 1',
@@ -60,6 +61,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     getMemberSerialForYear,
     setSelectedResidentId,
     toggleMonthPaymentDirect,
+    batchSetMonthsPaidDirect,
     updateResident,
   } = useMadrasa();
 
@@ -67,6 +69,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const [tableTab, setTableTab] = useState<'all' | 'entered' | 'pending' | 'matrix'>('all');
   const [tableSearch, setTableSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
+  const [pendingMatrixPrompt, setPendingMatrixPrompt] = useState<{
+    residentId: string;
+    targetMonthIdx: number;
+    serialNumber: number;
+  } | null>(null);
 
   // Update students count in 12-month matrix (Assign names A, B, C... and random classes)
   const handleUpdateStudentCount = (resident: Resident, targetCount: number) => {
@@ -80,7 +87,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       const existing = currentStudents[i];
       updatedActive.push({
         id: existing?.id || `std_${resident.id}_${i + 1}_${Date.now()}`,
-        name: letter,
+        name: existing?.name || letter,
         class: existing?.class && existing.class !== 'Class' ? existing.class : getRandomClass(),
         joinedYear: existing?.joinedYear || selectedYear,
         joinedMonthIdx: existing?.joinedMonthIdx ?? 0,
@@ -642,14 +649,25 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  toggleMonthPaymentDirect({
-                                    residentId: resident.id,
-                                    year: selectedYear,
-                                    monthIdx: m.monthIdx,
-                                  });
+                                  const hasPriorUnpaid = yearSummary.months.some(
+                                    (prevM) => prevM.monthIdx < m.monthIdx && !prevM.paid
+                                  );
+                                  if (hasPriorUnpaid) {
+                                    setPendingMatrixPrompt({
+                                      residentId: resident.id,
+                                      targetMonthIdx: m.monthIdx,
+                                      serialNumber: slNumber,
+                                    });
+                                  } else {
+                                    toggleMonthPaymentDirect({
+                                      residentId: resident.id,
+                                      year: selectedYear,
+                                      monthIdx: m.monthIdx,
+                                    });
+                                  }
                                 }}
                                 className="w-full py-1.5 px-0.5 rounded bg-slate-100 hover:bg-emerald-600 text-slate-400 hover:text-white font-semibold text-[11px] border border-dashed border-slate-300 hover:border-emerald-600 cursor-pointer transition shadow-2xs group flex items-center justify-center active:scale-95"
-                                title={`Due ₹${m.expectedFee}. 1-Click to check off as PAID`}
+                                title={`Due ₹${m.expectedFee}. Click to mark paid (prompts if earlier months are unpaid)`}
                               >
                                 <span className="md:group-hover:hidden">-</span>
                                 <span className="hidden md:group-hover:inline font-bold text-[9px]">
@@ -676,6 +694,40 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           </div>
         </div>
       )}
+
+      {/* Smart Permission Prompt for Marking Prior Unpaid Months in 12-Month Matrix */}
+      <MatrixBatchConfirmModal
+        isOpen={pendingMatrixPrompt !== null}
+        resident={
+          pendingMatrixPrompt
+            ? residents.find((r) => r.id === pendingMatrixPrompt.residentId) || null
+            : null
+        }
+        year={selectedYear}
+        targetMonthIdx={pendingMatrixPrompt?.targetMonthIdx ?? 0}
+        serialNumber={pendingMatrixPrompt?.serialNumber ?? 1}
+        feeRules={feeRules}
+        onConfirmSelected={(monthIndices) => {
+          if (!pendingMatrixPrompt) return;
+          batchSetMonthsPaidDirect({
+            residentId: pendingMatrixPrompt.residentId,
+            year: selectedYear,
+            upToMonthIdx: pendingMatrixPrompt.targetMonthIdx,
+            monthIndices,
+          });
+          setPendingMatrixPrompt(null);
+        }}
+        onConfirmSingle={() => {
+          if (!pendingMatrixPrompt) return;
+          toggleMonthPaymentDirect({
+            residentId: pendingMatrixPrompt.residentId,
+            year: selectedYear,
+            monthIdx: pendingMatrixPrompt.targetMonthIdx,
+          });
+          setPendingMatrixPrompt(null);
+        }}
+        onClose={() => setPendingMatrixPrompt(null)}
+      />
     </div>
   );
 };
