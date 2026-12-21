@@ -203,7 +203,8 @@ interface MadrasaContextType {
   linkCollectorLogin: (
     collectorId: string,
     email: string,
-    password: string
+    password: string,
+    currentPassword?: string
   ) => Promise<{ success: boolean; message: string }>;
   addCollector: (collector: Omit<CollectorUsthad, 'id'>) => void;
   updateCollector: (id: string, updates: Partial<CollectorUsthad>) => void;
@@ -592,7 +593,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await sendPasswordResetEmail(auth, email.trim());
       return {
         success: true,
-        message: `Password reset email sent to ${email.trim()}. Check inbox/spam.`,
+        message: `Password reset email sent to ${email.trim()} (from noreply@madrasa-3774-ledger.firebaseapp.com). Check Spam / Updates / All Mail if not in Primary Inbox.`,
       };
     } catch (err: any) {
       return { success: false, message: formatFirebaseAuthError(err) };
@@ -1548,11 +1549,19 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const resolveCollectorAuthAccount = async (
     email: string,
     password: string,
-    targetCollectorId?: string
-  ): Promise<{ uid: string; email: string } | { errorMessage: string }> => {
-    const { uid, email: resolvedEmail } = await provisionStaffAuthAccount(email, password, {
-      allowExisting: true,
-    });
+    targetCollectorId?: string,
+    currentPassword?: string
+  ): Promise<
+    { uid: string; email: string; passwordUpdated?: boolean } | { errorMessage: string }
+  > => {
+    const { uid, email: resolvedEmail, passwordUpdated } = await provisionStaffAuthAccount(
+      email,
+      password,
+      {
+        allowExisting: true,
+        currentPassword,
+      }
+    );
 
     if (uid === firebaseUser?.uid) {
       return {
@@ -1578,7 +1587,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
     }
 
-    return { uid, email: resolvedEmail };
+    return { uid, email: resolvedEmail, passwordUpdated };
   };
 
   // Collectors + Firebase Auth Provisioning
@@ -1637,7 +1646,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const linkCollectorLogin = async (collectorId: string, email: string, password: string) => {
+  const linkCollectorLogin = async (
+    collectorId: string,
+    email: string,
+    password: string,
+    currentPassword?: string
+  ) => {
     if (!isCloudAdmin) {
       return { success: false, message: 'Only Admin can create staff logins.' };
     }
@@ -1647,12 +1661,17 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     try {
       setCloudStatus('syncing');
-      const authRes = await resolveCollectorAuthAccount(email, password, col.id);
+      const authRes = await resolveCollectorAuthAccount(
+        email,
+        password,
+        col.id,
+        currentPassword
+      );
       if ('errorMessage' in authRes) {
         setCloudStatus('synced');
         return { success: false, message: authRes.errorMessage };
       }
-      const { uid, email: createdEmail } = authRes;
+      const { uid, email: createdEmail, passwordUpdated } = authRes;
       const oldUid = col.uid;
       const nowIso = new Date().toISOString();
 
@@ -1690,10 +1709,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLastSaved(new Date());
       return {
         success: true,
-        message:
-          oldUid && oldUid !== uid
-            ? `Updated cloud login for ${col.name} to ${createdEmail}. Previous email login removed.`
-            : `Cloud login created (${createdEmail}) for ${col.name}! They can now sign in on their phone.`,
+        message: passwordUpdated
+          ? `Password updated for ${col.name} (${createdEmail})!`
+          : oldUid && oldUid !== uid
+          ? `Updated cloud login for ${col.name} to ${createdEmail}. Previous email login removed.`
+          : `Cloud login linked (${createdEmail}) for ${col.name}! They can now sign in on their phone.`,
       };
     } catch (err: any) {
       setCloudStatus('error');

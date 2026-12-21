@@ -100,7 +100,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   // Per-collector cloud login linking state
   const [colLoginInputs, setColLoginInputs] = useState<
-    Record<string, { email: string; password: string }>
+    Record<string, { email: string; password: string; currentPassword?: string }>
   >({});
   const [collectorBusyId, setCollectorBusyId] = useState<string | null>(null);
   const [editingCollectorId, setEditingCollectorId] = useState<string | null>(null);
@@ -321,7 +321,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       return;
     }
     setCollectorBusyId(colId);
-    const res = await linkCollectorLogin(colId, entry.email.trim(), entry.password);
+    const res = await linkCollectorLogin(
+      colId,
+      entry.email.trim(),
+      entry.password,
+      entry.currentPassword?.trim() || undefined
+    );
     setCollectorBusyId(null);
     setCollectorStatusMsg({
       type: res.success ? 'success' : 'error',
@@ -331,7 +336,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setEditingCollectorId(null);
       setColLoginInputs((prev) => ({
         ...prev,
-        [colId]: { email: entry.email.trim(), password: '' },
+        [colId]: { email: entry.email.trim(), password: '', currentPassword: '' },
       }));
     }
   };
@@ -633,44 +638,65 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       </div>
 
                       {(!hasCloud || isEditingLogin) && (
-                        <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                          <input
-                            type="email"
-                            placeholder={
-                              hasCloud
-                                ? 'New login email (or same email with existing pass)'
-                                : 'Phone login email (e.g. jafar@madrasa3774.com)'
-                            }
-                            value={loginInput.email}
-                            onChange={(e) =>
-                              setColLoginInputs((prev) => ({
-                                ...prev,
-                                [col.id]: { ...loginInput, email: e.target.value },
-                              }))
-                            }
-                            className="flex-1 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
-                          />
-                          <input
-                            type="password"
-                            placeholder="New Password (6+ chars)"
-                            value={loginInput.password}
-                            onChange={(e) =>
-                              setColLoginInputs((prev) => ({
-                                ...prev,
-                                [col.id]: { ...loginInput, password: e.target.value },
-                              }))
-                            }
-                            className="w-full sm:w-40 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
-                          />
-                          <button
-                            type="button"
-                            disabled={collectorBusyId === col.id}
-                            onClick={() => handleLinkCollectorCloudLogin(col.id)}
-                            className="px-3 py-1 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded text-[11px] cursor-pointer flex items-center justify-center gap-1 flex-shrink-0"
-                          >
-                            {collectorBusyId === col.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>{hasCloud ? 'Save New Login' : 'Create Cloud Login'}</span>
-                          </button>
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <input
+                              type="email"
+                              placeholder={
+                                hasCloud
+                                  ? 'Email (same email or new alias e.g. name+usthad@gmail.com)'
+                                  : 'Phone login email (e.g. jafar@madrasa3774.com)'
+                              }
+                              value={loginInput.email}
+                              onChange={(e) =>
+                                setColLoginInputs((prev) => ({
+                                  ...prev,
+                                  [col.id]: { ...loginInput, email: e.target.value },
+                                }))
+                              }
+                              className="flex-1 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                            />
+                            {hasCloud && (
+                              <input
+                                type="password"
+                                placeholder="Current Pass (only to change same email)"
+                                value={loginInput.currentPassword || ''}
+                                onChange={(e) =>
+                                  setColLoginInputs((prev) => ({
+                                    ...prev,
+                                    [col.id]: { ...loginInput, currentPassword: e.target.value },
+                                  }))
+                                }
+                                className="w-full sm:w-44 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                              />
+                            )}
+                            <input
+                              type="password"
+                              placeholder="New Password (6+ chars)"
+                              value={loginInput.password}
+                              onChange={(e) =>
+                                setColLoginInputs((prev) => ({
+                                  ...prev,
+                                  [col.id]: { ...loginInput, password: e.target.value },
+                                }))
+                              }
+                              className="w-full sm:w-36 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={collectorBusyId === col.id}
+                              onClick={() => handleLinkCollectorCloudLogin(col.id)}
+                              className="px-3 py-1 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded text-[11px] cursor-pointer flex items-center justify-center gap-1 flex-shrink-0"
+                            >
+                              {collectorBusyId === col.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                              <span>{hasCloud ? 'Save Login / Pass' : 'Create Cloud Login'}</span>
+                            </button>
+                          </div>
+                          {hasCloud && (
+                            <p className="text-[10px] text-slate-600 leading-snug">
+                              Reset link comes from <span className="font-mono">noreply@madrasa-3774-ledger.firebaseapp.com</span> — check <strong>Spam / All Mail</strong>. Forgot current password? Use a Gmail alias like <span className="font-mono">irshadirshu094+usthad@gmail.com</span> (delivers to same Gmail) or reset/delete user in Firebase Console.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

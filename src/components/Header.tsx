@@ -275,6 +275,20 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </div>
 
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          onOpenLogin();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
+                      >
+                        <KeyRound className="w-4 h-4 text-emerald-700" />
+                        <span>Change My Password</span>
+                      </button>
+                    )}
+
                     {/* Logout Button */}
                     <button
                       type="button"
@@ -329,6 +343,20 @@ export const Header: React.FC<HeaderProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          onOpenLogin();
+                        }}
+                        className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
+                      >
+                        <KeyRound className="w-4 h-4 text-emerald-700" />
+                        <span>Change My Password</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"

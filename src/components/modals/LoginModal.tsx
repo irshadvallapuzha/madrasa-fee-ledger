@@ -28,6 +28,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     restoreAdminDeskView,
     linkCollectorLogin,
     sendPasswordReset,
+    changeMyCloudPassword,
+    firebaseUserEmail,
   } = useMadrasa();
 
   const isAdminView = currentUser.role === 'admin';
@@ -41,6 +43,35 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+
+  // Self-service password change for signed-in Usthad/Collector
+  const [selfCurPass, setSelfCurPass] = useState('');
+  const [selfNewPass, setSelfNewPass] = useState('');
+  const [selfConfirmPass, setSelfConfirmPass] = useState('');
+  const [showSelfPass, setShowSelfPass] = useState(false);
+  const [selfBusy, setSelfBusy] = useState(false);
+
+  const handleSelfPasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (!selfCurPass || selfNewPass.length < 6) {
+      setFeedback({ type: 'error', text: 'Current password and a 6+ character new password are required.' });
+      return;
+    }
+    if (selfNewPass !== selfConfirmPass) {
+      setFeedback({ type: 'error', text: 'New password and confirmation do not match.' });
+      return;
+    }
+    setSelfBusy(true);
+    const res = await changeMyCloudPassword(selfCurPass, selfNewPass);
+    setSelfBusy(false);
+    setFeedback({ type: res.success ? 'success' : 'error', text: res.message });
+    if (res.success) {
+      setSelfCurPass('');
+      setSelfNewPass('');
+      setSelfConfirmPass('');
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -287,12 +318,87 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-                <span className="font-bold text-emerald-950 block text-xs">Active Usthad Desk:</span>
-                <span className="text-emerald-800 text-[11px]">
-                  {currentUser.name} • {currentUser.assignedBook || 'Book'}
-                </span>
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="font-bold text-emerald-950 block text-xs">Active Usthad Desk:</span>
+                  <span className="text-emerald-800 text-[11px] block">
+                    {currentUser.name} • {currentUser.assignedBook || 'Book'}
+                  </span>
+                  {firebaseUserEmail && (
+                    <span className="font-mono text-[10px] text-emerald-900 block mt-0.5">
+                      Signed-In Email: {firebaseUserEmail}
+                    </span>
+                  )}
+                </div>
+                {firebaseUserEmail && (
+                  <button
+                    type="button"
+                    disabled={selfBusy}
+                    onClick={() => handleSendResetEmail('self', firebaseUserEmail)}
+                    className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-lg font-bold text-[10px] cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <Mail className="w-3 h-3" />
+                    <span>Send Reset Link</span>
+                  </button>
+                )}
               </div>
+
+              {!isCloudAdmin && firebaseUserEmail && (
+                <form
+                  onSubmit={handleSelfPasswordUpdate}
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5"
+                >
+                  <div className="font-bold text-slate-900 text-xs flex items-center gap-1.5 border-b border-slate-200 pb-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Change My Cloud Password</span>
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Current Password"
+                    value={selfCurPass}
+                    onChange={(e) => setSelfCurPass(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="relative">
+                      <input
+                        type={showSelfPass ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        placeholder="New Password (6+ chars)"
+                        value={selfNewPass}
+                        onChange={(e) => setSelfNewPass(e.target.value)}
+                        className="w-full pl-2.5 pr-8 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSelfPass(!showSelfPass)}
+                        className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                      >
+                        {showSelfPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <input
+                      type={showSelfPass ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      placeholder="Confirm New Password"
+                      value={selfConfirmPass}
+                      onChange={(e) => setSelfConfirmPass(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={selfBusy}
+                    className="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    {selfBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Update My Password</span>
+                  </button>
+                </form>
+              )}
 
               {isCloudAdmin && (
                 <button
