@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { CLASSES_LIST, MONTH_NAMES, Student, Succession } from '../../types';
 import {
@@ -73,12 +73,23 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 
   // Delete confirm state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [reorderOnDelete, setReorderOnDelete] = useState(true);
+  const deleteConfirmRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (showDeleteConfirm) {
+      setTimeout(() => {
+        deleteConfirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 40);
+    }
+  }, [showDeleteConfirm]);
 
   useEffect(() => {
     setEditingStudentId(null);
     setPendingStudentDraft(null);
     setEditingStopStudentId(null);
     setShowDeleteConfirm(false);
+    setReorderOnDelete(true);
   }, [residentId, isOpen]);
 
   useEffect(() => {
@@ -157,7 +168,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
   };
 
   const handleDeleteResidentAction = () => {
-    deleteResident(resident.id);
+    deleteResident(resident.id, reorderOnDelete);
     setShowDeleteConfirm(false);
     onClose();
   };
@@ -509,7 +520,10 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 
           {/* Delete Confirm Prompt */}
           {showDeleteConfirm && isAdmin && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-2 animate-fadeIn">
+            <div
+              ref={deleteConfirmRef}
+              className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-3 animate-fadeIn"
+            >
               <div className="flex items-center gap-2 text-red-800 font-bold text-xs">
                 <AlertTriangle className="w-4 h-4 text-red-600" />
                 <span>Are you sure you want to delete this record?</span>
@@ -517,11 +531,66 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
               <p className="text-xs text-red-700">
                 This will delete member #{yearlySerial} ({resident.name}, {resident.permanentId}) and all attached payment history.
               </p>
+
+              {/* Serial Order Permission Option */}
+              <div className="space-y-1.5 pt-1">
+                <span className="text-[11px] font-bold text-slate-800 block">
+                  After removing, how should Sl numbers ({selectedYear}) be arranged?
+                </span>
+                <label
+                  className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition ${
+                    reorderOnDelete
+                      ? 'bg-white border-emerald-500 ring-1 ring-emerald-400'
+                      : 'bg-white/80 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="deleteReorderMode"
+                    checked={reorderOnDelete}
+                    onChange={() => setReorderOnDelete(true)}
+                    className="mt-0.5 text-emerald-700"
+                  />
+                  <div>
+                    <span className="font-bold text-slate-900 block text-[11px]">
+                      Set remaining members in order (1, 2, 3...) for {selectedYear}
+                    </span>
+                    <span className="text-[10px] text-slate-600 block">
+                      Shifts following members up by 1 to remove the gap (best when deleting a repeated/duplicate entry).
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition ${
+                    !reorderOnDelete
+                      ? 'bg-white border-blue-500 ring-1 ring-blue-400'
+                      : 'bg-white/80 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="deleteReorderMode"
+                    checked={!reorderOnDelete}
+                    onChange={() => setReorderOnDelete(false)}
+                    className="mt-0.5 text-blue-700"
+                  />
+                  <div>
+                    <span className="font-bold text-slate-900 block text-[11px]">
+                      Keep existing Sl numbers unchanged (leave a gap)
+                    </span>
+                    <span className="text-[10px] text-slate-600 block">
+                      Removes only this entry without changing any other member&apos;s Sl #.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleDeleteResidentAction}
-                  className="px-3 py-1.5 bg-red-600 text-white font-bold rounded-lg text-xs hover:bg-red-700 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-red-600 text-white font-bold rounded-lg text-xs hover:bg-red-700 cursor-pointer shadow-sm"
                 >
                   Yes, Delete Permanently
                 </button>

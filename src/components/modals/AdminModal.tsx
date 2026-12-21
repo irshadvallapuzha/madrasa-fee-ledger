@@ -51,8 +51,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     linkCollectorLogin,
     updateCollector,
     deleteCollector,
-    years,
     deleteYear,
+    years,
+    selectedYear,
+    residents,
+    reorderYearSerialNumbers,
     exportDataJSON,
     importDataJSON,
     resetToDefaultData,
@@ -100,6 +103,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     Record<string, { email: string; password: string }>
   >({});
   const [collectorBusyId, setCollectorBusyId] = useState<string | null>(null);
+  const [editingCollectorId, setEditingCollectorId] = useState<string | null>(null);
+  const [reorderStatusMsg, setReorderStatusMsg] = useState<string | null>(null);
   const [collectorStatusMsg, setCollectorStatusMsg] = useState<{
     type: 'success' | 'error';
     msg: string;
@@ -322,6 +327,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       type: res.success ? 'success' : 'error',
       msg: res.message,
     });
+    if (res.success) {
+      setEditingCollectorId(null);
+      setColLoginInputs((prev) => ({
+        ...prev,
+        [colId]: { email: entry.email.trim(), password: '' },
+      }));
+    }
+  };
+
+  const handleSendCollectorResetEmail = async (colId: string, email: string) => {
+    setCollectorStatusMsg(null);
+    setCollectorBusyId(colId);
+    const res = await sendPasswordReset(email);
+    setCollectorBusyId(null);
+    setCollectorStatusMsg({
+      type: res.success ? 'success' : 'error',
+      msg: res.message,
+    });
   };
 
   return (
@@ -510,10 +533,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
+              <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl text-[11px] text-blue-950 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-blue-700" />
+                  <span>If a Collector forgets their Email or Password:</span>
+                </div>
+                <p className="text-slate-700 leading-relaxed">
+                  Their active login email is always shown on their card below. Click <strong>Reset Password Email</strong> to send a reset link to their inbox, or click <strong>Change Login</strong> to assign a new Email &amp; Password directly (revoking the old login).
+                </p>
+              </div>
+
               <div className="space-y-2">
                 <span className="font-bold text-slate-700 block">Staff Collectors, Books & Cloud Logins:</span>
                 {collectors.map((col) => {
                   const hasCloud = Boolean(col.email && col.uid);
+                  const isEditingLogin = editingCollectorId === col.id;
                   const loginInput = colLoginInputs[col.id] || { email: col.email || '', password: '' };
 
                   return (
@@ -524,12 +558,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div>
                           <div className="font-bold text-slate-900 text-xs">{col.name}</div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
                             {hasCloud ? (
-                              <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
-                                <Cloud className="w-3 h-3 text-emerald-700" />
-                                <span>Login: {col.email}</span>
-                              </span>
+                              <>
+                                <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
+                                  <Cloud className="w-3 h-3 text-emerald-700" />
+                                  <span>Login: {col.email}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={collectorBusyId === col.id}
+                                  onClick={() => handleSendCollectorResetEmail(col.id, col.email!)}
+                                  className="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded font-bold text-[10px] cursor-pointer inline-flex items-center gap-1"
+                                  title="Send password reset link to this collector's inbox"
+                                >
+                                  <Mail className="w-3 h-3" />
+                                  <span>Reset Password Email</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={collectorBusyId === col.id}
+                                  onClick={() =>
+                                    setEditingCollectorId(isEditingLogin ? null : col.id)
+                                  }
+                                  className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded font-bold text-[10px] cursor-pointer inline-flex items-center gap-1"
+                                  title="Assign a new email and password if collector cannot access old email"
+                                >
+                                  <KeyRound className="w-3 h-3" />
+                                  <span>{isEditingLogin ? 'Cancel' : 'Change Login'}</span>
+                                </button>
+                              </>
                             ) : (
                               <span className="bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-semibold">
                                 No Phone Cloud Login Yet
@@ -574,11 +632,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         </div>
                       </div>
 
-                      {!hasCloud && (
+                      {(!hasCloud || isEditingLogin) && (
                         <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                           <input
                             type="email"
-                            placeholder="Phone login email (e.g. jafar@madrasa3774.com)"
+                            placeholder={
+                              hasCloud
+                                ? 'New login email (or same email with existing pass)'
+                                : 'Phone login email (e.g. jafar@madrasa3774.com)'
+                            }
                             value={loginInput.email}
                             onChange={(e) =>
                               setColLoginInputs((prev) => ({
@@ -590,7 +652,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           />
                           <input
                             type="password"
-                            placeholder="Password (6+ chars)"
+                            placeholder="New Password (6+ chars)"
                             value={loginInput.password}
                             onChange={(e) =>
                               setColLoginInputs((prev) => ({
@@ -598,7 +660,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                                 [col.id]: { ...loginInput, password: e.target.value },
                               }))
                             }
-                            className="w-full sm:w-36 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                            className="w-full sm:w-40 px-2.5 py-1 bg-white border border-slate-300 rounded text-xs"
                           />
                           <button
                             type="button"
@@ -607,7 +669,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             className="px-3 py-1 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded text-[11px] cursor-pointer flex items-center justify-center gap-1 flex-shrink-0"
                           >
                             {collectorBusyId === col.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>Create Cloud Login</span>
+                            <span>{hasCloud ? 'Save New Login' : 'Create Cloud Login'}</span>
                           </button>
                         </div>
                       )}
@@ -741,6 +803,47 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Fix Serial Gaps / Re-order Sl # */}
+              <div className="bg-blue-50/70 border border-blue-200 p-3 rounded-xl text-slate-900 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-xs text-slate-900">
+                      Re-order Register Serial Numbers ({selectedYear})
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Fix skipped Sl numbers (for example after removing repeated/duplicate members) so all {residents.length} members run sequentially 1, 2, 3...
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Re-number all ${residents.length} members smoothly as 1, 2, 3... for Year ${selectedYear}?`
+                        )
+                      ) {
+                        return;
+                      }
+                      const res = reorderYearSerialNumbers(selectedYear);
+                      setReorderStatusMsg(
+                        res.updatedCount > 0
+                          ? `Re-ordered ${res.updatedCount} member Sl numbers cleanly (1 to ${residents.length}) for ${selectedYear}.`
+                          : `All ${residents.length} members are already in sequential order (1 to ${residents.length}).`
+                      );
+                    }}
+                    className="px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-lg shadow text-xs flex-shrink-0 cursor-pointer"
+                  >
+                    Re-order Sl # (1, 2, 3...)
+                  </button>
+                </div>
+                {reorderStatusMsg && (
+                  <div className="px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <span>{reorderStatusMsg}</span>
+                  </div>
+                )}
+              </div>
 
               {/* Registered Years List */}
               <div className="space-y-2">

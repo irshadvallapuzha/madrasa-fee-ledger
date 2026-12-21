@@ -21,12 +21,13 @@ import {
   bootstrapCloudDatabase,
   deleteCollectorCloud,
   deleteLedgerEntriesCloud,
-  deleteResidentCloud,
+  deleteResidentWithOptionalReorderCloud,
   deleteStaffProfileCloud,
   fetchAdminProfilesCloud,
   fetchBootstrapAndUserProfile,
   fetchStaffProfileCloud,
   incrementCollectorReceiptCloud,
+  reorderResidentsBatchCloud,
   saveCollectorCloud,
   saveLedgerEntryCloud,
   saveResidentFull,
@@ -159,7 +160,8 @@ interface MadrasaContextType {
     insertAtSerial?: number;
   }) => Resident;
   updateResident: (id: string, updates: Partial<Resident>) => void;
-  deleteResident: (id: string) => void;
+  deleteResident: (id: string, reorderSerials?: boolean) => void;
+  reorderYearSerialNumbers: (year?: number) => { updatedCount: number };
   bulkImportResidents: (
     newResidents: Resident[],
     mode: 'append' | 'replace'
@@ -1142,20 +1144,82 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const deleteResident = (id: string) => {
+  const buildSequentialResidentOrder = (list: Resident[], targetYear: number) => {
+    const latestYear = years.length > 0 ? Math.max(...years, targetYear) : targetYear;
+    const updateBaseSerial = targetYear >= latestYear;
+
+    const sorted = [...list].sort((a, b) => {
+      const diff = getMemberSerialForYear(a, targetYear) - getMemberSerialForYear(b, targetYear);
+      if (diff !== 0) return diff;
+      const baseDiff = (a.serialNumber || 0) - (b.serialNumber || 0);
+      if (baseDiff !== 0) return baseDiff;
+      return a.id.localeCompare(b.id);
+    });
+
+    const changedResidents: Resident[] = [];
+    const nextResidents = sorted.map((r, idx) => {
+      const nextSl = idx + 1;
+      const currentYearSl = r.yearlySerials?.[targetYear];
+      const nextBaseSl = updateBaseSerial ? nextSl : r.serialNumber;
+      const nextFormatted = updateBaseSerial
+        ? `${targetYear}/${nextSl}`
+        : r.formattedSerial;
+
+      const needsChange =
+        currentYearSl !== nextSl ||
+        r.serialNumber !== nextBaseSl ||
+        r.formattedSerial !== nextFormatted;
+
+      if (!needsChange) return r;
+
+      const updated: Resident = {
+        ...r,
+        serialNumber: nextBaseSl,
+        formattedSerial: nextFormatted,
+        yearlySerials: {
+          ...(r.yearlySerials || {}),
+          [targetYear]: nextSl,
+        },
+      };
+      changedResidents.push(updated);
+      return updated;
+    });
+
+    return { nextResidents, changedResidents };
+  };
+
+  const deleteResident = (id: string, reorderSerials = false) => {
     const removedEntryIds = ledgerEntries.filter((e) => e.residentId === id).map((e) => e.id);
-    setResidents((prev) => prev.filter((r) => r.id !== id));
+    const remaining = residents.filter((r) => r.id !== id);
+    const { nextResidents, changedResidents } = reorderSerials
+      ? buildSequentialResidentOrder(remaining, selectedYear)
+      : { nextResidents: remaining, changedResidents: [] as Resident[] };
+
+    setResidents(nextResidents);
     setLedgerEntries((prev) => prev.filter((entry) => entry.residentId !== id));
     if (selectedResidentId === id) {
-      setSelectedResidentId(null);
+      setSelectedResidentId(nextResidents[0]?.id || null);
     }
 
     runCloudWrite(async () => {
-      await deleteResidentCloud(id);
-      if (removedEntryIds.length > 0) {
-        await deleteLedgerEntriesCloud(removedEntryIds);
-      }
+      await deleteResidentWithOptionalReorderCloud({
+        residentId: id,
+        removedLedgerEntryIds: removedEntryIds,
+        reorderedResidents: changedResidents,
+      });
     });
+  };
+
+  const reorderYearSerialNumbers = (year = selectedYear): { updatedCount: number } => {
+    const { nextResidents, changedResidents } = buildSequentialResidentOrder(residents, year);
+    if (changedResidents.length === 0) {
+      return { updatedCount: 0 };
+    }
+    setResidents(nextResidents);
+    runCloudWrite(async () => {
+      await reorderResidentsBatchCloud(changedResidents);
+    });
+    return { updatedCount: changedResidents.length };
   };
 
   const bulkImportResidents = (importedList: Resident[], mode: 'append' | 'replace') => {
@@ -1589,6 +1653,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return { success: false, message: authRes.errorMessage };
       }
       const { uid, email: createdEmail } = authRes;
+      const oldUid = col.uid;
       const nowIso = new Date().toISOString();
 
       const updatedCollector: CollectorUsthad = {
@@ -1611,6 +1676,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await saveStaffProfileCloud(profile);
       await saveCollectorCloud(updatedCollector, false);
 
+      if (oldUid && oldUid !== uid && oldUid !== firebaseUser?.uid) {
+        const oldProfile = await fetchStaffProfileCloud(oldUid);
+        if (oldProfile?.role === 'usthad') {
+          await deleteStaffProfileCloud(oldUid);
+        }
+      }
+
       setCollectors((prev) =>
         prev.map((c) => (c.id === collectorId ? updatedCollector : c))
       );
@@ -1618,7 +1690,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLastSaved(new Date());
       return {
         success: true,
-        message: `Cloud login created (${createdEmail}) for ${col.name}! They can now sign in on their phone.`,
+        message:
+          oldUid && oldUid !== uid
+            ? `Updated cloud login for ${col.name} to ${createdEmail}. Previous email login removed.`
+            : `Cloud login created (${createdEmail}) for ${col.name}! They can now sign in on their phone.`,
       };
     } catch (err: any) {
       setCloudStatus('error');
@@ -1891,6 +1966,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addResident,
         updateResident,
         deleteResident,
+        reorderYearSerialNumbers,
         bulkImportResidents,
         addStudent,
         updateStudent,

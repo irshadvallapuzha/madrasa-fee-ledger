@@ -467,6 +467,48 @@ export async function deleteResidentCloud(residentId: string): Promise<void> {
   await deleteDoc(doc(db, 'residents', residentId));
 }
 
+function buildResidentSerialUpdateOp(
+  res: Resident,
+  nowIso: string
+): (batch: WriteBatch) => void {
+  const updatePayload: Record<string, unknown> = {
+    serialNumber: Math.min(1000000, Math.max(0, Math.trunc(Number(res.serialNumber) || 0))),
+    formattedSerial: clampString(res.formattedSerial, 32, `2026/${res.serialNumber || 1}`),
+    updatedAt: nowIso,
+  };
+  if (res.yearlySerials && Object.keys(res.yearlySerials).length > 0) {
+    updatePayload.yearlySerials = stripUndefined(res.yearlySerials);
+  }
+  return (b) => b.update(doc(db, 'residents', res.id), updatePayload);
+}
+
+export async function reorderResidentsBatchCloud(updatedResidents: Resident[]): Promise<void> {
+  if (updatedResidents.length === 0) return;
+  const nowIso = new Date().toISOString();
+  await commitInChunks(updatedResidents.map((res) => buildResidentSerialUpdateOp(res, nowIso)));
+}
+
+export async function deleteResidentWithOptionalReorderCloud(params: {
+  residentId: string;
+  removedLedgerEntryIds: string[];
+  reorderedResidents: Resident[];
+}): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const ops: ((batch: WriteBatch) => void)[] = [];
+
+  ops.push((b) => b.delete(doc(db, 'residents', params.residentId)));
+  params.removedLedgerEntryIds.forEach((entryId) => {
+    ops.push((b) => b.delete(doc(db, 'ledgerEntries', entryId)));
+  });
+  params.reorderedResidents.forEach((res) => {
+    ops.push(buildResidentSerialUpdateOp(res, nowIso));
+  });
+
+  if (ops.length > 0) {
+    await commitInChunks(ops);
+  }
+}
+
 export async function saveLedgerEntryCloud(
   entry: LedgerEntry,
   uid?: string

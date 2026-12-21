@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Loader2,
+  Mail,
 } from 'lucide-react';
 
 interface LoginModalProps {
@@ -26,14 +27,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     switchUser,
     restoreAdminDeskView,
     linkCollectorLogin,
+    sendPasswordReset,
   } = useMadrasa();
 
   const isAdminView = currentUser.role === 'admin';
 
-  // Inline cloud credential provisioning state per collector
+  // Inline cloud credential provisioning / replacement state per collector
   const [credInputs, setCredInputs] = useState<
     Record<string, { email: string; password: string; showPass: boolean }>
   >({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
@@ -72,9 +75,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
     if (res.success) {
       setFeedback({ type: 'success', text: res.message });
+      setEditingId(null);
+      setCredInputs((prev) => ({
+        ...prev,
+        [colId]: { email: input.email.trim(), password: '', showPass: false },
+      }));
     } else {
       setFeedback({ type: 'error', text: res.message });
     }
+  };
+
+  const handleSendResetEmail = async (colId: string, email: string) => {
+    setFeedback(null);
+    setBusyId(colId);
+    const res = await sendPasswordReset(email);
+    setBusyId(null);
+    setFeedback({ type: res.success ? 'success' : 'error', text: res.message });
   };
 
   return (
@@ -140,6 +156,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
                 {collectors.map((col) => {
                   const hasCloudLogin = Boolean(col.email && col.uid);
+                  const isEditing = editingId === col.id;
                   const state = credInputs[col.id] || {
                     email: col.email || '',
                     password: '',
@@ -169,20 +186,40 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                         </button>
                       </div>
 
-                      {hasCloudLogin ? (
-                        <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between text-[11px]">
+                      {hasCloudLogin && (
+                        <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap text-[11px]">
                           <span className="text-emerald-800 font-semibold flex items-center gap-1">
                             <Cloud className="w-3.5 h-3.5 text-emerald-600" />
                             <span>Phone Login: {col.email}</span>
                           </span>
-                          <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
-                            Active
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyId === col.id}
+                              onClick={() => handleSendResetEmail(col.id, col.email!)}
+                              className="px-2 py-0.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded font-bold text-[10px] cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <Mail className="w-3 h-3" />
+                              <span>Reset Email</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === col.id}
+                              onClick={() => setEditingId(isEditing ? null : col.id)}
+                              className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded font-bold text-[10px] cursor-pointer"
+                            >
+                              {isEditing ? 'Cancel' : 'Change Login'}
+                            </button>
+                          </div>
                         </div>
-                      ) : (
+                      )}
+
+                      {(!hasCloudLogin || isEditing) && (
                         <div className="pt-2 border-t border-slate-200 space-y-2">
                           <span className="text-[10px] font-bold text-blue-800 block">
-                            Assign Email & Password for Phone Sign-In:
+                            {hasCloudLogin
+                              ? 'Assign New Email & Password (replaces old login):'
+                              : 'Assign Email & Password for Phone Sign-In:'}
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
@@ -200,7 +237,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                             <div className="relative">
                               <input
                                 type={state.showPass ? 'text' : 'password'}
-                                placeholder="Password (6+ chars)"
+                                placeholder="New Password (6+ chars)"
                                 value={state.password}
                                 onChange={(e) =>
                                   setCredInputs((prev) => ({
@@ -236,7 +273,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                               className="px-3 py-1 rounded bg-blue-700 hover:bg-blue-600 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-60"
                             >
                               {busyId === col.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                              <span>Create Phone Cloud Login</span>
+                              <span>
+                                {hasCloudLogin ? 'Save New Phone Login' : 'Create Phone Cloud Login'}
+                              </span>
                             </button>
                           </div>
                         </div>
