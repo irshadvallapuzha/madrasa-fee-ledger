@@ -345,9 +345,18 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     () => legacyBackup?.ledgerEntries || INITIAL_LEDGER_ENTRIES
   );
 
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10);
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    const currentYr = new Date().getFullYear();
+    const initYrs = legacyBackup?.years || INITIAL_YEARS;
+    return initYrs.includes(currentYr)
+      ? currentYr
+      : initYrs[initYrs.length - 1] || 2026;
+  });
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(() =>
+    new Date().getMonth()
+  );
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
+  const hasSyncedInitialYearRef = useRef<boolean>(false);
   const [isUsthadMobileMode, setIsUsthadMobileMode] = useState<boolean>(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
 
@@ -536,6 +545,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const data = snap.data();
           if (Array.isArray(data.years) && data.years.length > 0) {
             setYears(data.years);
+            if (!hasSyncedInitialYearRef.current) {
+              hasSyncedInitialYearRef.current = true;
+              const currentYr = new Date().getFullYear();
+              if (data.years.includes(currentYr)) {
+                setSelectedYear(currentYr);
+              }
+            }
           }
           if (Array.isArray(data.feeRules) && data.feeRules.length > 0) {
             setFeeRules(data.feeRules);
@@ -2147,8 +2163,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setFeeRules(INITIAL_FEE_RULES);
     setYears(INITIAL_YEARS);
     setLedgerEntries(INITIAL_LEDGER_ENTRIES);
-    setSelectedYear(2026);
-    setSelectedMonthIdx(10);
+    const currentYr = new Date().getFullYear();
+    setSelectedYear(INITIAL_YEARS.includes(currentYr) ? currentYr : 2026);
+    setSelectedMonthIdx(new Date().getMonth());
     setSelectedResidentId(null);
 
     if (activeUidRef.current) {
