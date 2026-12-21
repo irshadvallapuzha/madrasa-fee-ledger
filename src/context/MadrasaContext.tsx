@@ -22,6 +22,8 @@ import {
   deleteCollectorCloud,
   deleteLedgerEntriesCloud,
   deleteResidentCloud,
+  deleteStaffProfileCloud,
+  fetchAdminProfilesCloud,
   fetchBootstrapAndUserProfile,
   incrementCollectorReceiptCloud,
   saveCollectorCloud,
@@ -188,7 +190,10 @@ interface MadrasaContextType {
     name: string;
     email: string;
     password: string;
-  }) => Promise<{ success: boolean; message: string }>;
+    switchImmediately?: boolean;
+  }) => Promise<{ success: boolean; message: string; switched?: boolean }>;
+  listAdminProfiles: () => Promise<StaffProfileDoc[]>;
+  removeAdminProfile: (uid: string) => Promise<{ success: boolean; message: string }>;
   createCollectorWithLogin: (
     collector: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
   ) => Promise<{ success: boolean; message: string }>;
@@ -1384,17 +1389,21 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     name,
     email,
     password,
+    switchImmediately = true,
   }: {
     name: string;
     email: string;
     password: string;
+    switchImmediately?: boolean;
   }) => {
     if (!isCloudAdmin) {
       return { success: false, message: 'Only an existing Admin can add another Admin email.' };
     }
     try {
       setCloudStatus('syncing');
-      const { uid, email: createdEmail } = await provisionStaffAuthAccount(email, password);
+      const { uid, email: createdEmail } = await provisionStaffAuthAccount(email, password, {
+        allowExisting: true,
+      });
       const nowIso = new Date().toISOString();
 
       const profile: StaffProfileDoc = {
@@ -1409,15 +1418,61 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
 
       await saveStaffProfileCloud(profile);
+
+      if (switchImmediately && firebaseUser?.uid !== uid) {
+        await signInWithEmailAndPassword(auth, createdEmail, password);
+        setCloudStatus('synced');
+        setLastSaved(new Date());
+        return {
+          success: true,
+          switched: true,
+          message: `Admin & Cloud Admin email switched to ${createdEmail}!`,
+        };
+      }
+
       setCloudStatus('synced');
       setLastSaved(new Date());
       return {
         success: true,
+        switched: false,
         message: `Admin access granted to ${createdEmail}! You can now sign out and sign in with that email.`,
       };
     } catch (err: any) {
       setCloudStatus('error');
       return { success: false, message: formatFirebaseAuthError(err) };
+    }
+  };
+
+  const listAdminProfiles = async (): Promise<StaffProfileDoc[]> => {
+    if (!isCloudAdmin) return [];
+    try {
+      return await fetchAdminProfilesCloud();
+    } catch {
+      return [];
+    }
+  };
+
+  const removeAdminProfile = async (
+    uid: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (!isCloudAdmin) {
+      return { success: false, message: 'Only an existing Admin can remove Admin access.' };
+    }
+    if (firebaseUser?.uid === uid) {
+      return {
+        success: false,
+        message: 'Switch to your new official Admin email first before removing this account.',
+      };
+    }
+    try {
+      setCloudStatus('syncing');
+      await deleteStaffProfileCloud(uid);
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return { success: true, message: 'Removed old Admin access from the cloud ledger.' };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, message: err?.message || 'Could not remove Admin access.' };
     }
   };
 
@@ -1794,6 +1849,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         promoteStudentsClassWise,
         updateFeeRule,
         createAdminWithLogin,
+        listAdminProfiles,
+        removeAdminProfile,
         createCollectorWithLogin,
         linkCollectorLogin,
         addCollector,

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
+import { StaffProfileDoc } from '../../types';
 import {
   X,
   Settings,
@@ -56,13 +57,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     importDataJSON,
     resetToDefaultData,
     firebaseUserEmail,
+    staffProfile,
     changeMyCloudPassword,
     sendPasswordReset,
     createAdminWithLogin,
+    listAdminProfiles,
+    removeAdminProfile,
     localBackupCount,
     uploadLocalBackupToCloud,
   } = useMadrasa();
 
+  const OFFICIAL_EMAIL_SUGGESTION = 'irshaduswibyan3774@gmail.com';
   const [activeTab, setActiveTab] = useState<'fees' | 'collectors' | 'years' | 'backup' | 'security'>('fees');
 
   // Admin Cloud Security tab state
@@ -75,6 +80,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [extraAdminName, setExtraAdminName] = useState('Irshaduswibyan Madrasa Admin');
   const [extraAdminEmail, setExtraAdminEmail] = useState('');
   const [extraAdminPass, setExtraAdminPass] = useState('');
+  const [switchImmediately, setSwitchImmediately] = useState(true);
+  const [adminProfiles, setAdminProfiles] = useState<StaffProfileDoc[]>([]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'security') return;
+    const isUsingOfficial =
+      (firebaseUserEmail || '').trim().toLowerCase() === OFFICIAL_EMAIL_SUGGESTION;
+    setExtraAdminEmail((prev) => {
+      if (isUsingOfficial && prev.toLowerCase() === OFFICIAL_EMAIL_SUGGESTION) return '';
+      if (!isUsingOfficial && !prev) return OFFICIAL_EMAIL_SUGGESTION;
+      return prev;
+    });
+    listAdminProfiles().then((list) => setAdminProfiles(list));
+  }, [isOpen, activeTab, firebaseUserEmail]);
 
   // Per-collector cloud login linking state
   const [colLoginInputs, setColLoginInputs] = useState<
@@ -251,6 +270,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       name: extraAdminName,
       email: extraAdminEmail,
       password: extraAdminPass,
+      switchImmediately,
     });
     setSecurityBusy(false);
     setSecurityStatus({
@@ -260,6 +280,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     if (res.success) {
       setExtraAdminEmail('');
       setExtraAdminPass('');
+      listAdminProfiles().then((list) => setAdminProfiles(list));
+    }
+  };
+
+  const handleRemoveOldAdmin = async (uid: string, emailToRemove: string) => {
+    if (
+      !window.confirm(
+        `Remove Cloud Admin login access for ${emailToRemove}? Keep at least your official Admin login active.`
+      )
+    ) {
+      return;
+    }
+    setSecurityBusy(true);
+    setSecurityStatus(null);
+    const res = await removeAdminProfile(uid);
+    setSecurityBusy(false);
+    setSecurityStatus({
+      type: res.success ? 'success' : 'error',
+      msg: res.message,
+    });
+    if (res.success) {
+      listAdminProfiles().then((list) => setAdminProfiles(list));
     }
   };
 
@@ -870,7 +912,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
           {/* TAB 5: SECURITY & CREDENTIALS */}
           {activeTab === 'security' && (
-            <div className="space-y-5">
+            <div className="space-y-3.5">
               {securityStatus && (
                 <div
                   className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
@@ -888,7 +930,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
               )}
 
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="font-bold text-emerald-950 text-xs block">
                     Signed-In Cloud Admin Email:
@@ -908,8 +950,123 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </button>
               </div>
 
-              <form onSubmit={handleUpdateAdminSecurity} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3.5">
-                <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
+              {/* Add / Switch Official Institution Admin Login (Prominent at top) */}
+              <form
+                onSubmit={handleAddOfficialAdmin}
+                className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2.5"
+              >
+                <div className="flex items-center gap-2 pb-1.5 border-b border-blue-200">
+                  <Plus className="w-4 h-4 text-blue-700" />
+                  <div>
+                    <span className="font-bold text-slate-900 text-sm block">
+                      Add / Switch Official Admin Email Login
+                    </span>
+                    <span className="text-[10px] text-slate-600">
+                      Switch your Master Admin &amp; Cloud Admin email (for example, to your official Madrasa email)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Admin Name"
+                    value={extraAdminName}
+                    onChange={(e) => setExtraAdminName(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="email"
+                    required
+                    placeholder="irshaduswibyan3774@gmail.com"
+                    value={extraAdminEmail}
+                    onChange={(e) => setExtraAdminEmail(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Password (6+ chars)"
+                    value={extraAdminPass}
+                    onChange={(e) => setExtraAdminPass(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={switchImmediately}
+                      onChange={(e) => setSwitchImmediately(e.target.checked)}
+                      className="rounded text-blue-700"
+                    />
+                    <span>Switch session to this official Admin email immediately</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={securityBusy}
+                    className="px-4 py-1.5 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center justify-center gap-1.5"
+                  >
+                    {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Switch Official Admin Email</span>
+                  </button>
+                </div>
+              </form>
+
+              {adminProfiles.length > 0 && (
+                <div className="p-3 bg-white border border-slate-200 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span className="font-bold text-slate-800 text-xs">
+                      Registered Cloud Admin Emails ({adminProfiles.length})
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Switch first, then remove old personal email if desired
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {adminProfiles.map((adm) => {
+                      const isCurrent = adm.uid === staffProfile?.uid;
+                      return (
+                        <div
+                          key={adm.uid}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-mono font-bold text-slate-900 truncate block">
+                              {adm.email}
+                            </span>
+                            <span className="text-[10px] text-slate-500 block truncate">
+                              {adm.name}
+                            </span>
+                          </div>
+                          {isCurrent ? (
+                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold text-[10px] rounded flex-shrink-0">
+                              Active Now
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={securityBusy}
+                              onClick={() => handleRemoveOldAdmin(adm.uid, adm.email)}
+                              className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[10px] rounded cursor-pointer flex items-center gap-1 flex-shrink-0"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Remove Access</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleUpdateAdminSecurity} className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200">
                   <ShieldCheck className="w-4 h-4 text-emerald-700" />
                   <span className="font-bold text-slate-900 text-sm">
                     Change Admin Cloud Password
@@ -974,65 +1131,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <button
                   type="submit"
                   disabled={securityBusy}
-                  className="px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center gap-1.5"
+                  className="px-4 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center gap-1.5"
                 >
                   {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Update Cloud Password</span>
-                </button>
-              </form>
-
-              {/* Add / Switch Official Institution Admin Login */}
-              <form
-                onSubmit={handleAddOfficialAdmin}
-                className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-3"
-              >
-                <div className="flex items-center gap-2 pb-2 border-b border-blue-200">
-                  <Plus className="w-4 h-4 text-blue-700" />
-                  <div>
-                    <span className="font-bold text-slate-900 text-sm block">
-                      Add / Switch Official Admin Email Login
-                    </span>
-                    <span className="text-[10px] text-slate-600">
-                      Create another full Admin login (for example, your official Madrasa email)
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Admin Name"
-                    value={extraAdminName}
-                    onChange={(e) => setExtraAdminName(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
-                  />
-                  <input
-                    type="email"
-                    required
-                    placeholder="irshaduswibyan3774@gmail.com"
-                    value={extraAdminEmail}
-                    onChange={(e) => setExtraAdminEmail(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Password (6+ chars)"
-                    value={extraAdminPass}
-                    onChange={(e) => setExtraAdminPass(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={securityBusy}
-                  className="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-lg text-xs cursor-pointer shadow transition flex items-center gap-1.5"
-                >
-                  {securityBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Create Official Admin Login</span>
                 </button>
               </form>
             </div>

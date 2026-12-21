@@ -2,6 +2,7 @@ import { initializeApp, deleteApp, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
 import {
@@ -44,11 +45,15 @@ export const db: Firestore = firestoreInstance;
 /**
  * Provisions a new Firebase Auth Email/Password user using a temporary
  * secondary FirebaseApp instance so the active Admin session stays signed in.
+ * If `allowExisting` is true and the email already exists in Firebase Auth,
+ * authenticates against the secondary instance to retrieve its UID.
  */
 export async function provisionStaffAuthAccount(
   email: string,
-  password: string
+  password: string,
+  options: { allowExisting?: boolean } = {}
 ): Promise<{ uid: string; email: string }> {
+  const cleanEmail = email.trim();
   const secondaryApp = initializeApp(
     firebaseConfig,
     `staff_provision_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
@@ -56,12 +61,17 @@ export async function provisionStaffAuthAccount(
   const secondaryAuth = getAuth(secondaryApp);
 
   try {
-    const credential = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      email.trim(),
-      password
-    );
-    const createdEmail = credential.user.email || email.trim();
+    let credential;
+    try {
+      credential = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+    } catch (createErr: any) {
+      if (options.allowExisting && createErr?.code === 'auth/email-already-in-use') {
+        credential = await signInWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+      } else {
+        throw createErr;
+      }
+    }
+    const createdEmail = credential.user.email || cleanEmail;
     const createdUid = credential.user.uid;
     await signOut(secondaryAuth);
     return { uid: createdUid, email: createdEmail };

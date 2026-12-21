@@ -6,6 +6,8 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  query,
+  where,
   writeBatch,
   WriteBatch,
 } from 'firebase/firestore';
@@ -510,9 +512,33 @@ export async function deleteCollectorCloud(collectorId: string): Promise<void> {
 }
 
 export async function saveStaffProfileCloud(profile: StaffProfileDoc): Promise<void> {
-  await setDoc(doc(db, 'users', profile.uid), stripUndefined(profile), {
-    merge: true,
+  const userRef = doc(db, 'users', profile.uid);
+  const existing = await getDoc(userRef);
+  if (existing.exists()) {
+    const existingData = existing.data() as Partial<StaffProfileDoc>;
+    const payload = stripUndefined({
+      ...profile,
+      createdAt: existingData.createdAt || profile.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(userRef, payload, { merge: true });
+    return;
+  }
+  await setDoc(userRef, stripUndefined(profile));
+}
+
+export async function fetchAdminProfilesCloud(): Promise<StaffProfileDoc[]> {
+  const q = query(collection(db, 'users'), where('role', '==', 'admin'));
+  const snap = await getDocs(q);
+  const admins: StaffProfileDoc[] = [];
+  snap.forEach((d) => {
+    admins.push(d.data() as StaffProfileDoc);
   });
+  return admins.sort((a, b) => a.email.localeCompare(b.email));
+}
+
+export async function deleteStaffProfileCloud(uid: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid));
 }
 
 export async function saveSettingsCloud(params: {

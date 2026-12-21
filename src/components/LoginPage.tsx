@@ -282,10 +282,22 @@ export const LoginPage: React.FC = () => {
 
             {!unregisteredEmailNotice && mode === 'setup' && (
               <form onSubmit={handleSetupSubmit} className="space-y-2.5">
-                <div className="p-2 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900 leading-snug">
-                  {needsBootstrapSetup
-                    ? `Signed in as ${firebaseUserEmail}. Complete setup below to initialize the shared cloud register.`
-                    : 'Use this only once on your very first setup to create the Master Admin email login.'}
+                <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900 leading-snug space-y-1.5">
+                  <div>
+                    {needsBootstrapSetup
+                      ? `Signed in as ${firebaseUserEmail}. Complete setup below to initialize the shared cloud register.`
+                      : 'Use this only once on your very first setup to create the Master Admin email login.'}
+                  </div>
+                  {needsBootstrapSetup && (
+                    <button
+                      type="button"
+                      onClick={() => logout()}
+                      className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>Use another email (e.g. irshaduswibyan3774@gmail.com)</span>
+                    </button>
+                  )}
                 </div>
 
                 <div>
