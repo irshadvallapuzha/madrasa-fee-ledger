@@ -537,6 +537,11 @@ export async function fetchAdminProfilesCloud(): Promise<StaffProfileDoc[]> {
   return admins.sort((a, b) => a.email.localeCompare(b.email));
 }
 
+export async function fetchStaffProfileCloud(uid: string): Promise<StaffProfileDoc | null> {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? (snap.data() as StaffProfileDoc) : null;
+}
+
 export async function deleteStaffProfileCloud(uid: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid));
 }

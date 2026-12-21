@@ -25,6 +25,7 @@ import {
   deleteStaffProfileCloud,
   fetchAdminProfilesCloud,
   fetchBootstrapAndUserProfile,
+  fetchStaffProfileCloud,
   incrementCollectorReceiptCloud,
   saveCollectorCloud,
   saveLedgerEntryCloud,
@@ -260,6 +261,9 @@ function formatFirebaseAuthError(err: any): string {
   const code = err?.code || '';
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
     return 'Invalid email or password.';
+  }
+  if (code === 'auth/existing-email-wrong-password') {
+    return err.message || 'This email already has a Firebase login. Enter its existing password to link it, or use another email.';
   }
   if (code === 'auth/email-already-in-use') {
     return 'This email is already registered.';
@@ -1476,6 +1480,43 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Shared helper for provisioning or safely reusing a non-Admin Firebase Auth account for a Collector
+  const resolveCollectorAuthAccount = async (
+    email: string,
+    password: string,
+    targetCollectorId?: string
+  ): Promise<{ uid: string; email: string } | { errorMessage: string }> => {
+    const { uid, email: resolvedEmail } = await provisionStaffAuthAccount(email, password, {
+      allowExisting: true,
+    });
+
+    if (uid === firebaseUser?.uid) {
+      return {
+        errorMessage:
+          'This email is currently your active Cloud Admin login. First switch Admin to irshaduswibyan3774@gmail.com under Admin → Security (and remove this old email from Admins), or use a different email for this collector.',
+      };
+    }
+
+    const existingProfile = await fetchStaffProfileCloud(uid);
+    if (existingProfile?.role === 'admin') {
+      return {
+        errorMessage:
+          'This email still has Cloud Admin access. First remove it under Admin → Security → Registered Cloud Admin Emails, then assign it to a Collector.',
+      };
+    }
+    if (
+      existingProfile?.role === 'usthad' &&
+      existingProfile.collectorId &&
+      existingProfile.collectorId !== targetCollectorId
+    ) {
+      return {
+        errorMessage: `This email is already assigned to collector ${existingProfile.name}.`,
+      };
+    }
+
+    return { uid, email: resolvedEmail };
+  };
+
   // Collectors + Firebase Auth Provisioning
   const createCollectorWithLogin = async (
     data: Omit<CollectorUsthad, 'id'> & { email: string; password: string }
@@ -1485,8 +1526,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     try {
       setCloudStatus('syncing');
-      const { uid, email } = await provisionStaffAuthAccount(data.email, data.password);
       const collectorId = `col_${Date.now()}`;
+      const authRes = await resolveCollectorAuthAccount(data.email, data.password, collectorId);
+      if ('errorMessage' in authRes) {
+        setCloudStatus('synced');
+        return { success: false, message: authRes.errorMessage };
+      }
+      const { uid, email } = authRes;
       const nowIso = new Date().toISOString();
 
       const newCollector: CollectorUsthad = {
@@ -1537,7 +1583,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     try {
       setCloudStatus('syncing');
-      const { uid, email: createdEmail } = await provisionStaffAuthAccount(email, password);
+      const authRes = await resolveCollectorAuthAccount(email, password, col.id);
+      if ('errorMessage' in authRes) {
+        setCloudStatus('synced');
+        return { success: false, message: authRes.errorMessage };
+      }
+      const { uid, email: createdEmail } = authRes;
       const nowIso = new Date().toISOString();
 
       const updatedCollector: CollectorUsthad = {

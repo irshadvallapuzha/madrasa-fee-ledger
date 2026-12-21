@@ -66,7 +66,21 @@ export async function provisionStaffAuthAccount(
       credential = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
     } catch (createErr: any) {
       if (options.allowExisting && createErr?.code === 'auth/email-already-in-use') {
-        credential = await signInWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+        try {
+          credential = await signInWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+        } catch (signInErr: any) {
+          if (
+            signInErr?.code === 'auth/wrong-password' ||
+            signInErr?.code === 'auth/invalid-credential'
+          ) {
+            const wrapped: any = new Error(
+              'This email already has a Firebase login. Enter its existing password to reuse it, or use a different email address.'
+            );
+            wrapped.code = 'auth/existing-email-wrong-password';
+            throw wrapped;
+          }
+          throw signInErr;
+        }
       } else {
         throw createErr;
       }
