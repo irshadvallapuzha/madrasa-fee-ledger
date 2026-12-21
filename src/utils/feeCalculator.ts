@@ -318,6 +318,80 @@ export function getSelectablePayYears(years: number[]): number[] {
   return Array.from(set).sort((a, b) => a - b);
 }
 
+export function normalizeLookupText(val: string | undefined | null): string {
+  return (val || '').replace(/[.\s]+/g, ' ').trim().toLowerCase();
+}
+
+export interface BulkParsedResidentInput extends Resident {
+  hasExplicitPermanentId?: boolean;
+  hasExplicitSerial?: boolean;
+}
+
+/**
+ * Matches a bulk-imported row to an existing resident without colliding
+ * when serial numbers change across historical years (2020-2024).
+ */
+export function findMatchingResidentForImport(
+  importedRow: BulkParsedResidentInput,
+  existingResidents: Resident[],
+  options: {
+    importYear: number;
+    matchBy: 'name_id' | 'serial';
+  }
+): Resident | null {
+  const { importYear, matchBy } = options;
+
+  if (importedRow.hasExplicitPermanentId && importedRow.permanentId) {
+    const targetPerm = normalizeLookupText(importedRow.permanentId);
+    const byPerm = existingResidents.find(
+      (r) => normalizeLookupText(r.permanentId) === targetPerm
+    );
+    if (byPerm) return byPerm;
+  }
+
+  if (matchBy === 'serial') {
+    const targetSl = importedRow.yearlySerials?.[importYear] || importedRow.serialNumber;
+    const byYearSerial = existingResidents.find(
+      (r) => (r.yearlySerials?.[importYear] || r.serialNumber) === targetSl
+    );
+    if (byYearSerial) return byYearSerial;
+    const byBaseSerial = existingResidents.find((r) => r.serialNumber === targetSl);
+    if (byBaseSerial) return byBaseSerial;
+    return null;
+  }
+
+  // matchBy === 'name_id'
+  const targetName = normalizeLookupText(importedRow.name);
+  if (!targetName) return null;
+
+  const nameMatches = existingResidents.filter(
+    (r) =>
+      normalizeLookupText(r.name) === targetName ||
+      normalizeLookupText(r.englishName) === targetName ||
+      normalizeLookupText(r.yearlyNames?.[importYear]) === targetName
+  );
+  if (nameMatches.length === 1) {
+    return nameMatches[0];
+  }
+  if (nameMatches.length > 1) {
+    const targetHouse = normalizeLookupText(importedRow.houseName);
+    if (targetHouse) {
+      const exactHouse = nameMatches.find(
+        (r) => normalizeLookupText(r.houseName) === targetHouse
+      );
+      if (exactHouse) return exactHouse;
+    }
+    const targetSl = importedRow.yearlySerials?.[importYear] || importedRow.serialNumber;
+    const exactSl = nameMatches.find(
+      (r) => (r.yearlySerials?.[importYear] || r.serialNumber) === targetSl
+    );
+    if (exactSl) return exactSl;
+    return nameMatches[0];
+  }
+
+  return null;
+}
+
 /**
  * Format currency in Indian Rupees format (₹)
  */

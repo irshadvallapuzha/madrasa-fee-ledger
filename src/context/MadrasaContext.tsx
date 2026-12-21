@@ -63,10 +63,13 @@ import {
   ADMIN_USER,
 } from '../data/seedData';
 import {
+  BulkParsedResidentInput,
   YearMonthItem,
   calculateMonthlyFee,
+  findMatchingResidentForImport,
   formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
+  normalizeLookupText,
   normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
 
@@ -181,9 +184,15 @@ interface MadrasaContextType {
   deleteResident: (id: string, reorderSerials?: boolean) => void;
   reorderYearSerialNumbers: (year?: number) => { updatedCount: number };
   bulkImportResidents: (
-    newResidents: Resident[],
-    mode: 'append' | 'replace'
-  ) => { count: number; success: boolean };
+    newResidents: BulkParsedResidentInput[],
+    mode: 'update_year' | 'append' | 'replace',
+    options?: {
+      importYear?: number;
+      matchBy?: 'name_id' | 'serial';
+      addUnmatched?: boolean;
+      updateContactDetails?: boolean;
+    }
+  ) => { count: number; updatedCount?: number; addedCount?: number; success: boolean };
 
   // Student management
   addStudent: (residentId: string, student: Omit<Student, 'id'>) => void;
@@ -1511,59 +1520,237 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { updatedCount: changedResidents.length };
   };
 
-  const bulkImportResidents = (importedList: Resident[], mode: 'append' | 'replace') => {
+  const bulkImportResidents = (
+    importedList: BulkParsedResidentInput[],
+    mode: 'update_year' | 'append' | 'replace',
+    options?: {
+      importYear?: number;
+      matchBy?: 'name_id' | 'serial';
+      addUnmatched?: boolean;
+      updateContactDetails?: boolean;
+    }
+  ) => {
+    const targetYear = options?.importYear || selectedYear;
+    const ensureYearInSettings = !years.includes(targetYear);
+    const nextYears = ensureYearInSettings
+      ? [...years, targetYear].sort((a, b) => a - b)
+      : years;
+    if (ensureYearInSettings) {
+      setYears(nextYears);
+    }
+
+    const sanitizeResident = (raw: BulkParsedResidentInput): Resident => {
+      const { hasExplicitPermanentId: _ignoredPerm, hasExplicitSerial: _ignoredSl, ...rest } = raw;
+      return rest;
+    };
+
     if (mode === 'replace') {
-      setResidents(importedList);
+      const cleanList = importedList.map(sanitizeResident);
+      setResidents(cleanList);
       setSelectedResidentId(null);
       runCloudWrite(async () => {
         if (activeUidRef.current) {
           await syncSnapshotToCloud({
             uid: activeUidRef.current,
-            residents: importedList,
+            residents: cleanList,
+            years: ensureYearInSettings ? nextYears : undefined,
             replaceAllResidents: true,
           });
         }
       });
-      return { count: importedList.length, success: true };
-    } else {
-      const existingMaxId = residents.reduce(
+      return { count: cleanList.length, success: true };
+    }
+
+    if (mode === 'update_year') {
+      const matchBy = options?.matchBy || 'name_id';
+      const addUnmatched = options?.addUnmatched ?? true;
+      const updateContactDetails = options?.updateContactDetails ?? true;
+      const latestYear = nextYears.length > 0 ? Math.max(...nextYears, targetYear) : targetYear;
+
+      let idCounter = residents.reduce(
         (max, r) => Math.max(max, parseInt(r.id, 10) || 0),
         0
       );
-      const existingMaxSerial = residents.reduce(
+      let permCounter = residents.reduce(
         (max, r) => Math.max(max, r.serialNumber || 0),
         0
       );
-      let idCounter = existingMaxId;
-      let serialCounter = existingMaxSerial;
 
-      const adjusted = importedList.map((r) => {
-        idCounter++;
-        serialCounter++;
-        const newId = String(idCounter);
-        const permanentId = `PF-${String(serialCounter).padStart(3, '0')}`;
-        return {
-          ...r,
-          id: newId,
-          permanentId,
-          serialNumber: serialCounter,
-          formattedSerial: `${selectedYear}/${serialCounter}`,
-          yearlySerials: { [selectedYear]: serialCounter },
-        };
+      const nextResidentsMap = new Map<string, Resident>();
+      residents.forEach((r) => nextResidentsMap.set(r.id, r));
+
+      const changedOrAdded: Resident[] = [];
+      let updatedCount = 0;
+      let addedCount = 0;
+
+      importedList.forEach((row) => {
+        const currentListSnapshot = Array.from(nextResidentsMap.values());
+        const matched = findMatchingResidentForImport(row, currentListSnapshot, {
+          importYear: targetYear,
+          matchBy,
+        });
+
+        const hasExplicitSerial = row.hasExplicitSerial !== false;
+        const pastedYearSerial = row.yearlySerials?.[targetYear] || row.serialNumber;
+
+        if (matched) {
+          const latestMatched = nextResidentsMap.get(matched.id) || matched;
+          const mergedMonths = { ...latestMatched.months };
+          Object.entries(row.months || {}).forEach(([mKey, mPay]) => {
+            // Preserve existing real receipts if already recorded for that month
+            if (!mergedMonths[mKey]?.paid) {
+              mergedMonths[mKey] = mPay;
+            }
+          });
+
+          const trimmedName = (row.name || '').trim();
+          const trimmedHouse = (row.houseName || '').trim();
+          const trimmedPhone = (row.phone || '').trim();
+
+          const nextYearlyNames = { ...(latestMatched.yearlyNames || {}) };
+          if (
+            trimmedName &&
+            normalizeLookupText(trimmedName) !== normalizeLookupText(latestMatched.name)
+          ) {
+            nextYearlyNames[targetYear] = trimmedName;
+          }
+
+          const nextYearlySerials = { ...(latestMatched.yearlySerials || {}) };
+          if (hasExplicitSerial) {
+            Object.assign(nextYearlySerials, row.yearlySerials || {}, {
+              [targetYear]: pastedYearSerial,
+            });
+          }
+
+          const updated: Resident = {
+            ...latestMatched,
+            name:
+              updateContactDetails && matchBy === 'serial' && trimmedName && targetYear >= latestYear
+                ? trimmedName
+                : latestMatched.name,
+            houseName:
+              updateContactDetails && trimmedHouse
+                ? trimmedHouse
+                : latestMatched.houseName || trimmedHouse || undefined,
+            phone:
+              updateContactDetails && trimmedPhone
+                ? trimmedPhone
+                : latestMatched.phone || trimmedPhone || undefined,
+            yearlyNames:
+              Object.keys(nextYearlyNames).length > 0
+                ? nextYearlyNames
+                : latestMatched.yearlyNames,
+            yearlySerials: nextYearlySerials,
+            serialNumber:
+              hasExplicitSerial && targetYear >= latestYear
+                ? pastedYearSerial
+                : latestMatched.serialNumber,
+            formattedSerial:
+              hasExplicitSerial && targetYear >= latestYear
+                ? `${targetYear}/${pastedYearSerial}`
+                : latestMatched.formattedSerial,
+            months: mergedMonths,
+          };
+
+          nextResidentsMap.set(matched.id, updated);
+          if (!changedOrAdded.some((c) => c.id === updated.id)) {
+            changedOrAdded.push(updated);
+          } else {
+            const idx = changedOrAdded.findIndex((c) => c.id === updated.id);
+            changedOrAdded[idx] = updated;
+          }
+          updatedCount++;
+        } else if (addUnmatched) {
+          idCounter++;
+          permCounter++;
+          const clean = sanitizeResident(row);
+          const newId = String(idCounter);
+          const newPermId =
+            row.hasExplicitPermanentId && row.permanentId
+              ? row.permanentId
+              : `PF-${String(permCounter).padStart(3, '0')}`;
+          const newMember: Resident = {
+            ...clean,
+            id: newId,
+            permanentId: newPermId,
+            serialNumber: pastedYearSerial,
+            formattedSerial: `${targetYear}/${pastedYearSerial}`,
+            yearlySerials: {
+              ...(clean.yearlySerials || {}),
+              [targetYear]: pastedYearSerial,
+            },
+          };
+          nextResidentsMap.set(newId, newMember);
+          changedOrAdded.push(newMember);
+          addedCount++;
+        }
       });
 
-      setResidents((prev) => [...prev, ...adjusted]);
+      const finalList = Array.from(nextResidentsMap.values());
+      setResidents(finalList);
       runCloudWrite(async () => {
         if (activeUidRef.current) {
           await syncSnapshotToCloud({
             uid: activeUidRef.current,
-            residents: adjusted,
+            residents: changedOrAdded,
+            years: ensureYearInSettings ? nextYears : undefined,
             replaceAllResidents: false,
           });
         }
       });
-      return { count: adjusted.length, success: true };
+
+      return {
+        count: updatedCount + addedCount,
+        updatedCount,
+        addedCount,
+        success: true,
+      };
     }
+
+    // mode === 'append'
+    const existingMaxId = residents.reduce(
+      (max, r) => Math.max(max, parseInt(r.id, 10) || 0),
+      0
+    );
+    const existingMaxSerial = residents.reduce(
+      (max, r) => Math.max(max, r.serialNumber || 0),
+      0
+    );
+    let idCounter = existingMaxId;
+    let serialCounter = existingMaxSerial;
+
+    const adjusted = importedList.map((raw) => {
+      const r = sanitizeResident(raw);
+      idCounter++;
+      serialCounter++;
+      const newId = String(idCounter);
+      const permanentId = `PF-${String(serialCounter).padStart(3, '0')}`;
+      const pastedSl = r.yearlySerials?.[targetYear] || r.serialNumber || serialCounter;
+      return {
+        ...r,
+        id: newId,
+        permanentId,
+        serialNumber: serialCounter,
+        formattedSerial: `${targetYear}/${pastedSl}`,
+        yearlySerials: {
+          ...(r.yearlySerials || {}),
+          [targetYear]: pastedSl,
+        },
+      };
+    });
+
+    setResidents((prev) => [...prev, ...adjusted]);
+    runCloudWrite(async () => {
+      if (activeUidRef.current) {
+        await syncSnapshotToCloud({
+          uid: activeUidRef.current,
+          residents: adjusted,
+          years: ensureYearInSettings ? nextYears : undefined,
+          replaceAllResidents: false,
+        });
+      }
+    });
+    return { count: adjusted.length, addedCount: adjusted.length, updatedCount: 0, success: true };
   };
 
   // Student operations
