@@ -5,6 +5,7 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  isEntryForCollector,
 } from '../utils/feeCalculator';
 import { exportYearRegisterToCSV } from '../utils/exportUtils';
 import {
@@ -21,6 +22,8 @@ import {
   GraduationCap,
   Lock,
   Unlock,
+  UserCheck,
+  Calendar,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
 
@@ -54,6 +57,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 }) => {
   const {
     residents,
+    ledgerEntries,
     selectedYear,
     selectedMonthIdx,
     feeRules,
@@ -66,7 +70,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
-  const [tableTab, setTableTab] = useState<'all' | 'entered' | 'pending' | 'matrix'>('all');
+  const [tableTab, setTableTab] = useState<'all' | 'collected' | 'pending' | 'matrix'>('all');
+  const [collectorScope, setCollectorScope] = useState<'month' | 'year'>('month');
+  const [adminPaidMode, setAdminPaidMode] = useState<'fee_month' | 'cash_date'>('fee_month');
   const [tableSearch, setTableSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
   const [pendingMatrixPrompt, setPendingMatrixPrompt] = useState<{
@@ -144,7 +150,188 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   };
 
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
+  const activeMonthShort = MONTH_SHORT_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
+
+  const matchesPaymentCollector = (staff?: string, receiptBook?: string): boolean => {
+    if (currentUser.assignedBook && receiptBook === currentUser.assignedBook) {
+      return true;
+    }
+    return Boolean(
+      currentUser.name &&
+        staff &&
+        staff.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+    );
+  };
+
+  // Details map of members collected by the active Collector
+  const collectorDetailsByResident = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        totalAmount: number;
+        receiptCount: number;
+        latestDate: string;
+        receiptBook: string;
+        receiptNo: string;
+        monthsLabels: string[];
+        samplePayment: any;
+      }
+    >();
+    if (isAdmin) return map;
+
+    const addDetail = (
+      residentId: string,
+      amount: number,
+      date: string,
+      receiptBook: string,
+      receiptNo: string,
+      monthsLabel: string,
+      samplePayment?: any
+    ) => {
+      const existing = map.get(residentId);
+      if (!existing) {
+        map.set(residentId, {
+          totalAmount: amount,
+          receiptCount: 1,
+          latestDate: date,
+          receiptBook,
+          receiptNo,
+          monthsLabels: monthsLabel ? [monthsLabel] : [],
+          samplePayment: samplePayment || {
+            paid: true,
+            amount,
+            date,
+            staff: currentUser.name,
+            receiptBook,
+            receiptSheet: receiptNo,
+          },
+        });
+        return;
+      }
+      existing.totalAmount += amount;
+      existing.receiptCount += 1;
+      if (date >= existing.latestDate) {
+        existing.latestDate = date;
+        existing.receiptBook = receiptBook;
+        existing.receiptNo = receiptNo;
+        if (samplePayment) existing.samplePayment = samplePayment;
+      }
+      if (monthsLabel && !existing.monthsLabels.includes(monthsLabel)) {
+        existing.monthsLabels.push(monthsLabel);
+      }
+    };
+
+    const matchedResidentViaLedger = new Set<string>();
+    ledgerEntries.forEach((entry) => {
+      if (!isEntryForCollector(entry, currentUser)) return;
+      const d = entry.date ? new Date(entry.date) : null;
+      const dateInYear = d && !isNaN(d.getTime()) && d.getFullYear() === selectedYear;
+      const dateInMonth = dateInYear && d!.getMonth() === selectedMonthIdx;
+
+      const inScope =
+        collectorScope === 'year'
+          ? entry.year === selectedYear || Boolean(dateInYear)
+          : (entry.year === selectedYear && entry.collectionMonth.startsWith(activeMonthName)) ||
+            Boolean(dateInMonth);
+
+      if (!inScope) return;
+      matchedResidentViaLedger.add(entry.residentId);
+      addDetail(
+        entry.residentId,
+        entry.amount,
+        entry.date || '',
+        entry.receiptBook,
+        entry.receiptNo,
+        entry.monthsCovered || entry.collectionMonth
+      );
+    });
+
+    // Fallback: include residents whose month records attribute collection to this collector without duplicate ledger inflation
+    residents.forEach((res) => {
+      if (matchedResidentViaLedger.has(res.id)) return;
+      const keysToCheck =
+        collectorScope === 'year'
+          ? MONTH_NAMES.map((m) => `${m} ${selectedYear}`)
+          : [activeMonthKey];
+
+      keysToCheck.forEach((k) => {
+        const p = res.months[k];
+        if (p?.paid && matchesPaymentCollector(p.staff, p.receiptBook)) {
+          addDetail(
+            res.id,
+            p.amount,
+            p.date || '',
+            p.receiptBook,
+            p.receiptSheet,
+            p.monthsPaidSpan || k,
+            p
+          );
+        }
+      });
+    });
+
+    return map;
+  }, [
+    isAdmin,
+    ledgerEntries,
+    residents,
+    currentUser,
+    selectedYear,
+    selectedMonthIdx,
+    activeMonthName,
+    activeMonthKey,
+    collectorScope,
+  ]);
+
+  // Cash payments made during activeMonthName selectedYear (used by Admin "Paid on Date" option)
+  const adminCashDateByResident = useMemo(() => {
+    const map = new Map<
+      string,
+      { totalAmount: number; entriesCount: number; latestDate: string; staff: string; receiptBook: string; receiptNo: string }
+    >();
+    if (!isAdmin) return map;
+
+    residents.forEach((res) => {
+      Object.entries(res.months).forEach(([_, p]) => {
+        if (!p?.paid || !p.date) return;
+        const d = new Date(p.date);
+        if (
+          !isNaN(d.getTime()) &&
+          d.getFullYear() === selectedYear &&
+          d.getMonth() === selectedMonthIdx
+        ) {
+          const prev = map.get(res.id);
+          if (!prev) {
+            map.set(res.id, {
+              totalAmount: p.amount,
+              entriesCount: 1,
+              latestDate: p.date,
+              staff: p.staff,
+              receiptBook: p.receiptBook,
+              receiptNo: p.receiptSheet,
+            });
+          } else {
+            prev.totalAmount += p.amount;
+            prev.entriesCount += 1;
+            if (p.date >= prev.latestDate) {
+              prev.latestDate = p.date;
+              prev.staff = p.staff;
+              prev.receiptBook = p.receiptBook;
+              prev.receiptNo = p.receiptSheet;
+            }
+          }
+        }
+      });
+    });
+
+    return map;
+  }, [isAdmin, residents, selectedYear, selectedMonthIdx]);
+
+  const adminFeePaidCount = useMemo(
+    () => residents.filter((r) => !!r.months[activeMonthKey]?.paid).length,
+    [residents, activeMonthKey]
+  );
 
   // Filtered residents list
   const filteredData = useMemo(() => {
@@ -156,9 +343,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
         return slA - slB;
       })
       .filter((resident) => {
-        // Tab filter (All, Entered Only, Pending Dues)
         const isPaidThisMonth = !!resident.months[activeMonthKey]?.paid;
-        if (tableTab === 'entered' && !isPaidThisMonth) return false;
+
+        if (tableTab === 'collected') {
+          if (!isAdmin) {
+            if (!collectorDetailsByResident.has(resident.id)) return false;
+          } else if (adminPaidMode === 'cash_date') {
+            if (!adminCashDateByResident.has(resident.id)) return false;
+          } else {
+            if (!isPaidThisMonth) return false;
+          }
+        }
         if (tableTab === 'pending' && isPaidThisMonth) return false;
 
         // Tier filter
@@ -186,6 +381,10 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   }, [
     residents,
     tableTab,
+    isAdmin,
+    adminPaidMode,
+    collectorDetailsByResident,
+    adminCashDateByResident,
     tierFilter,
     tableSearch,
     selectedYear,
@@ -193,6 +392,34 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     activeMonthKey,
     feeRules,
     getMemberSerialForYear,
+  ]);
+
+  const tabCollectionTotal = useMemo(() => {
+    if (tableTab !== 'collected') return 0;
+    if (!isAdmin) {
+      return filteredData.reduce(
+        (sum, r) => sum + (collectorDetailsByResident.get(r.id)?.totalAmount || 0),
+        0
+      );
+    }
+    if (adminPaidMode === 'cash_date') {
+      return filteredData.reduce(
+        (sum, r) => sum + (adminCashDateByResident.get(r.id)?.totalAmount || 0),
+        0
+      );
+    }
+    return filteredData.reduce(
+      (sum, r) => sum + (r.months[activeMonthKey]?.amount || 0),
+      0
+    );
+  }, [
+    tableTab,
+    isAdmin,
+    adminPaidMode,
+    filteredData,
+    collectorDetailsByResident,
+    adminCashDateByResident,
+    activeMonthKey,
   ]);
 
   return (
@@ -216,14 +443,30 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTableTab('entered')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
-                  tableTab === 'entered'
+                onClick={() => setTableTab('collected')}
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer inline-flex items-center gap-1 ${
+                  tableTab === 'collected'
                     ? 'bg-emerald-700 text-white shadow-sm font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Entered Only
+                {!isAdmin ? (
+                  <>
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>Collected ({collectorDetailsByResident.size})</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      Paid in {activeMonthShort} (
+                      {adminPaidMode === 'cash_date'
+                        ? adminCashDateByResident.size
+                        : adminFeePaidCount}
+                      )
+                    </span>
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -297,6 +540,85 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Sub-bar for Collector "Collected" details or Admin "Paid in Month" filter */}
+        {tableTab === 'collected' && (
+          <div className="mt-3 pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            {!isAdmin ? (
+              <>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-emerald-700" />
+                    <span>Members Collected by {currentUser.name}:</span>
+                  </span>
+                  <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
+                    {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
+                  </span>
+                </div>
+                <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setCollectorScope('month')}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      collectorScope === 'month'
+                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {activeMonthShort} {selectedYear}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCollectorScope('year')}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      collectorScope === 'year'
+                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All {selectedYear}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-emerald-700" />
+                    <span>Members Paid in {activeMonthName} {selectedYear}:</span>
+                  </span>
+                  <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
+                    {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
+                  </span>
+                </div>
+                <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setAdminPaidMode('fee_month')}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      adminPaidMode === 'fee_month'
+                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {activeMonthShort} Fee Paid ({adminFeePaidCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdminPaidMode('cash_date')}
+                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      adminPaidMode === 'cash_date'
+                        ? 'bg-white text-blue-800 font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Paid on {activeMonthShort} Date ({adminCashDateByResident.size})
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Render based on selected Tab: Standard Table vs 12-Month Matrix */}
@@ -312,7 +634,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Active Count</th>
                 <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Debit (Due ₹)</th>
                 <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Credit (Paid ₹)</th>
-                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Status ({activeMonthName})</th>
+                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">
+                  {tableTab === 'collected' && !isAdmin
+                    ? `Collected Details (${collectorScope === 'year' ? selectedYear : activeMonthShort})`
+                    : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date'
+                    ? `Paid During ${activeMonthShort}`
+                    : `Status (${activeMonthName})`}
+                </th>
                 <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Actions</th>
               </tr>
             </thead>
@@ -332,6 +660,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   const dueAmount = isPaid
                     ? Math.max(0, monthlyCalc.fee - paidAmount)
                     : monthlyCalc.fee;
+                  const collectorDetail = collectorDetailsByResident.get(resident.id);
+                  const cashDetail = adminCashDateByResident.get(resident.id);
 
                   return (
                     <tr
@@ -460,16 +790,62 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         {formatCurrency(paidAmount)}
                       </td>
 
-                      {/* Status Badge */}
+                      {/* Status Badge / Collector or Paid-in-Month Details */}
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {isPaid ? (
+                        {tableTab === 'collected' && !isAdmin && collectorDetail ? (
+                          <div className="inline-flex flex-col items-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenReceipt(
+                                  collectorDetail.samplePayment,
+                                  resident,
+                                  collectorDetail.monthsLabels.join(', ') || activeMonthKey
+                                )
+                              }
+                              className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              title="View receipt details"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{formatCurrency(collectorDetail.totalAmount)} Collected</span>
+                            </button>
+                            <div className="text-[10px] text-slate-700 font-semibold mt-1">
+                              {collectorDetail.receiptBook} / #{collectorDetail.receiptNo}
+                              {collectorDetail.latestDate ? ` • ${collectorDetail.latestDate}` : ''}
+                            </div>
+                            {collectorDetail.monthsLabels.length > 0 && (
+                              <div className="text-[9px] text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded mt-0.5 max-w-[190px] truncate">
+                                {collectorDetail.monthsLabels.join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (
+                          <div className="inline-flex flex-col items-center">
+                            <span className="inline-flex items-center gap-1 bg-blue-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{formatCurrency(cashDetail.totalAmount)} PAID</span>
+                            </span>
+                            <div className="text-[10px] text-slate-700 font-semibold mt-1">
+                              {cashDetail.staff.split(' ')[0]} • #{cashDetail.receiptNo} • {cashDetail.latestDate}
+                            </div>
+                            <div className="text-[9px] text-slate-500">
+                              {cashDetail.entriesCount} month{cashDetail.entriesCount > 1 ? 's' : ''} paid
+                            </div>
+                          </div>
+                        ) : isPaid ? (
                           <div>
-                            <span className="inline-flex items-center gap-1 bg-emerald-600 text-white font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => onOpenReceipt(monthPayment, resident, activeMonthKey)}
+                              className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              title="Open receipt"
+                            >
                               <CheckCircle2 className="w-3 h-3" />
                               <span>PAID</span>
-                            </span>
+                            </button>
                             <div className="text-[9px] text-slate-500 mt-0.5">
                               {monthPayment.staff.split(' ')[0]} • #{monthPayment.receiptSheet}
+                              {monthPayment.date ? ` • ${monthPayment.date}` : ''}
                             </div>
                           </div>
                         ) : (
