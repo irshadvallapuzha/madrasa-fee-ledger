@@ -17,7 +17,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { ledgerEntries, collectors, selectedYear } = useMadrasa();
+  const { ledgerEntries, collectors, selectedYear, institutionProfile } = useMadrasa();
 
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
   const [selectedCollector, setSelectedCollector] = useState<string>('ALL');
@@ -141,13 +141,21 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
           {/* Official Letterhead Header */}
           <div className="text-center pb-4 border-b-2 border-emerald-900 mb-6">
             <div className="flex items-center justify-center gap-3 mb-1">
-              <Building2 className="w-8 h-8 text-emerald-800" />
+              {institutionProfile.logoUrl ? (
+                <img
+                  src={institutionProfile.logoUrl}
+                  alt={institutionProfile.institutionName}
+                  className="w-9 h-9 rounded-lg object-cover border border-emerald-300"
+                />
+              ) : (
+                <Building2 className="w-8 h-8 text-emerald-800" />
+              )}
               <h2 className="text-xl sm:text-2xl font-black text-emerald-950 font-serif tracking-wide uppercase">
-                IRSHADUSWIBYAN MADRASA THEKKUMURI
+                {institutionProfile.institutionName}
               </h2>
             </div>
-            <div className="text-xs font-semibold text-slate-600 tracking-wider">
-              REGISTRATION NO: 3774 • THEKKUMURI, MALAPPURAM DT, KERALA
+            <div className="text-xs font-semibold text-slate-600 tracking-wider uppercase">
+              REGISTRATION NO: {institutionProfile.regNo} • {institutionProfile.address || institutionProfile.place}
             </div>
             <div className="mt-2 inline-block bg-emerald-900 text-white font-bold text-xs uppercase px-4 py-1 rounded-full tracking-wider print:bg-emerald-900 print:text-white">
               FORM SCR-2026: STAFF COLLECTION & SETTLEMENT REGISTER

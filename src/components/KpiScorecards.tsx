@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES } from '../types';
 import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  isEntryForCollector,
 } from '../utils/feeCalculator';
 import {
   IndianRupee,
@@ -14,13 +15,243 @@ import {
   TrendingUp,
   Wallet,
   Receipt,
+  BookOpen,
+  UserCheck,
+  FileSpreadsheet,
 } from 'lucide-react';
 
-export const KpiScorecards: React.FC = () => {
-  const { residents, selectedYear, selectedMonthIdx, feeRules } = useMadrasa();
+interface KpiScorecardsProps {
+  onOpenProfile?: () => void;
+  onOpenUsthadReport?: () => void;
+}
 
+export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
+  onOpenProfile,
+  onOpenUsthadReport,
+}) => {
+  const {
+    residents,
+    collectors,
+    ledgerEntries,
+    selectedYear,
+    selectedMonthIdx,
+    feeRules,
+    currentUser,
+  } = useMadrasa();
+
+  const isCollectorDesk = currentUser.role !== 'admin';
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  const collectorSummary = useMemo(() => {
+    if (!isCollectorDesk) return null;
+    const myEntries = ledgerEntries.filter((entry) => isEntryForCollector(entry, currentUser));
+    const yearEntries = myEntries.filter((entry) => entry.year === selectedYear);
+    const monthEntries = yearEntries.filter((entry) =>
+      entry.collectionMonth.startsWith(activeMonthName)
+    );
+    const todayEntries = myEntries.filter((entry) => entry.date === todayStr);
+    const cashMonthEntries = myEntries.filter((entry) => {
+      if (!entry.date) return false;
+      const d = new Date(entry.date);
+      return (
+        !isNaN(d.getTime()) &&
+        d.getFullYear() === selectedYear &&
+        d.getMonth() === selectedMonthIdx
+      );
+    });
+
+    const matchedCollector = collectors.find(
+      (c) =>
+        (currentUser.collectorId && c.id === currentUser.collectorId) ||
+        (currentUser.assignedBook && c.receiptBook === currentUser.assignedBook) ||
+        c.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+    );
+
+    const yearTotal = yearEntries.reduce((s, e) => s + e.amount, 0);
+    const monthTotal = monthEntries.reduce((s, e) => s + e.amount, 0);
+    const cashMonthTotal = cashMonthEntries.reduce((s, e) => s + e.amount, 0);
+    const todayTotal = todayEntries.reduce((s, e) => s + e.amount, 0);
+
+    return {
+      yearTotal,
+      yearReceipts: yearEntries.length,
+      yearFamilies: new Set(yearEntries.map((e) => e.residentId)).size,
+      monthTotal,
+      monthReceipts: monthEntries.length,
+      monthFamilies: new Set(monthEntries.map((e) => e.residentId)).size,
+      cashMonthTotal,
+      cashMonthReceipts: cashMonthEntries.length,
+      todayTotal,
+      todayReceipts: todayEntries.length,
+      bookNo: matchedCollector?.receiptBook || currentUser.assignedBook || 'Book #',
+      nextSheetNo: matchedCollector?.currentReceiptNo,
+      photoUrl: matchedCollector?.photoUrl ?? currentUser.photoUrl ?? null,
+      phone: matchedCollector?.phone || currentUser.phone || '',
+    };
+  }, [
+    isCollectorDesk,
+    ledgerEntries,
+    collectors,
+    currentUser,
+    selectedYear,
+    activeMonthName,
+    selectedMonthIdx,
+    todayStr,
+  ]);
+
+  if (isCollectorDesk && collectorSummary) {
+    const initials = (currentUser.name || 'US')
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0] || '')
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {/* 1. Collector's Yearly Collection */}
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700" />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>My {selectedYear} Collection</span>
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+              <IndianRupee className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900">
+              {formatCurrency(collectorSummary.yearTotal)}
+            </span>
+            <span className="text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded font-semibold">
+              {selectedYear} Total
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-600 font-medium">
+            <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
+              <Receipt className="w-3 h-3 text-emerald-600" />
+              {collectorSummary.yearReceipts} receipts
+            </span>
+            <span>{collectorSummary.yearFamilies} families covered</span>
+          </div>
+        </div>
+
+        {/* 2. Collector's Monthly Collection */}
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 to-indigo-600" />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <CheckCircle className="w-3.5 h-3.5 text-blue-600" />
+              <span>My {activeMonthName} Collection</span>
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900">
+              {formatCurrency(collectorSummary.monthTotal)}
+            </span>
+            <span className="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-semibold">
+              {activeMonthName} Fee
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-600 font-medium">
+            <span className="text-blue-800 font-semibold">
+              {collectorSummary.monthReceipts} receipts • {collectorSummary.monthFamilies} families
+            </span>
+            <span>
+              Cash in month: {formatCurrency(collectorSummary.cashMonthTotal)}
+            </span>
+          </div>
+        </div>
+
+        {/* 3. Today's Collection & Receipt Book */}
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600" />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <Coins className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Today &amp; Receipt Book</span>
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+              <BookOpen className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900">
+              {formatCurrency(collectorSummary.todayTotal)}
+            </span>
+            <span className="text-[11px] text-slate-500 font-medium">
+              Today ({collectorSummary.todayReceipts} receipts)
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold">
+            <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-mono">
+              {collectorSummary.bookNo}
+            </span>
+            {collectorSummary.nextSheetNo !== undefined && (
+              <span className="text-emerald-800 font-mono">
+                Current Sheet #{collectorSummary.nextSheetNo}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 4. Collector Profile Card & Actions */}
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden flex flex-col justify-between">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-800 via-blue-900 to-emerald-700" />
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center overflow-hidden border border-emerald-300 flex-shrink-0">
+              {collectorSummary.photoUrl ? (
+                <img
+                  src={collectorSummary.photoUrl}
+                  alt={currentUser.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{initials}</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-slate-900 text-xs truncate">{currentUser.name}</div>
+              <div className="text-[10px] text-slate-500 truncate">
+                {collectorSummary.phone || currentUser.email || 'Authorized Collector'}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            {onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="flex-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>My Profile</span>
+              </button>
+            )}
+            {onOpenUsthadReport && (
+              <button
+                type="button"
+                onClick={onOpenUsthadReport}
+                className="flex-1 px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>My Report</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   let totalYearIncome = 0;
   let totalYearExpected = 0;

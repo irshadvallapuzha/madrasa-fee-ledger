@@ -54,6 +54,7 @@ export interface CollectorUsthad {
   receiptBook: string; // Assigned receipt book e.g. "Book #1"
   currentReceiptNo: number;
   phone?: string;
+  photoUrl?: string | null;
 }
 
 export interface LedgerEntry {
@@ -71,7 +72,26 @@ export interface LedgerEntry {
   collectorUsthad: string;
   collectionMonth: string; // e.g. "November 2026"
   year: number;
+  createdByUid?: string;
 }
+
+export interface InstitutionProfile {
+  institutionName: string;
+  regNo: string;
+  place: string;
+  address: string;
+  subtitle?: string;
+  logoUrl?: string | null;
+}
+
+export const DEFAULT_INSTITUTION_PROFILE: InstitutionProfile = {
+  institutionName: 'IRSHADUSWIBYAN MADRASA',
+  regNo: '3774',
+  place: 'Thekkumuri, Malappuram Dt, Kerala',
+  address: 'Thekkumuri, Malappuram District, Kerala',
+  subtitle: 'Monthly Fee Register & Ledger System',
+  logoUrl: null,
+};
 
 export interface FeeRuleYear {
   year: number;
@@ -96,6 +116,8 @@ export interface AuthUser {
   uid?: string;
   assignedBook?: string;
   collectorId?: string;
+  phone?: string;
+  photoUrl?: string | null;
 }
 
 export interface StaffProfileDoc {
@@ -105,6 +127,8 @@ export interface StaffProfileDoc {
   role: UserRole;
   collectorId?: string | null;
   receiptBook?: string | null;
+  phone?: string | null;
+  photoUrl?: string | null;
   createdAt: string;
   updatedAt?: string | null;
 }

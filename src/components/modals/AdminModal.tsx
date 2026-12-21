@@ -24,7 +24,10 @@ import {
   Cloud,
   Loader2,
   Mail,
+  Building2,
 } from 'lucide-react';
+import { InstitutionProfileForm } from '../InstitutionProfileForm';
+import { StaffProfileForm } from '../StaffProfileForm';
 
 interface AdminModalProps {
   isOpen: boolean;
@@ -71,7 +74,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   } = useMadrasa();
 
   const OFFICIAL_EMAIL_SUGGESTION = 'irshaduswibyan3774@gmail.com';
-  const [activeTab, setActiveTab] = useState<'fees' | 'collectors' | 'years' | 'backup' | 'security'>('fees');
+  const [activeTab, setActiveTab] = useState<'fees' | 'collectors' | 'years' | 'backup' | 'security' | 'profile'>('fees');
 
   // Admin Cloud Security tab state
   const [currentAdminPass, setCurrentAdminPass] = useState('');
@@ -379,60 +382,71 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         </div>
 
         {/* Tab Navigation (Always visible) */}
-        <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-semibold flex-shrink-0">
+        <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-semibold flex-shrink-0 overflow-x-auto">
           <button
             onClick={() => setActiveTab('fees')}
-            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'fees'
                 ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <DollarSign className="w-4 h-4" />
+            <DollarSign className="w-3.5 h-3.5" />
             <span>Fee Rules</span>
           </button>
           <button
             onClick={() => setActiveTab('collectors')}
-            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'collectors'
                 ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-3.5 h-3.5" />
             <span>Collectors</span>
           </button>
           <button
             onClick={() => setActiveTab('years')}
-            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'years'
                 ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="w-3.5 h-3.5" />
             <span>Years</span>
           </button>
           <button
             onClick={() => setActiveTab('backup')}
-            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'backup'
                 ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Database className="w-4 h-4" />
+            <Database className="w-3.5 h-3.5" />
             <span>Backup</span>
           </button>
           <button
+            onClick={() => setActiveTab('profile')}
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+              activeTab === 'profile'
+                ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Profile</span>
+          </button>
+          <button
             onClick={() => setActiveTab('security')}
-            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'security'
                 ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <ShieldCheck className="w-4 h-4" />
+            <ShieldCheck className="w-3.5 h-3.5" />
             <span>Security</span>
           </button>
         </div>
@@ -1036,6 +1050,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <span>Reset to Original Seed Data</span>
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* TAB 6: INSTITUTION & ADMIN PROFILE */}
+          {activeTab === 'profile' && (
+            <div className="space-y-4">
+              <InstitutionProfileForm />
+              <StaffProfileForm />
             </div>
           )}
 

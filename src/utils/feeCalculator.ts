@@ -1,4 +1,12 @@
-import { Student, Resident, FeeRuleYear, MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
+import {
+  Student,
+  Resident,
+  FeeRuleYear,
+  LedgerEntry,
+  AuthUser,
+  MONTH_NAMES,
+  MONTH_SHORT_NAMES,
+} from '../types';
 
 export const DEFAULT_FEE_RULES: FeeRuleYear[] = [
   { year: 2020, studentFee: 100, mahalluFee: 50 },
@@ -247,4 +255,21 @@ export function formatCurrency(amount: number): string {
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+/**
+ * Checks whether a ledger entry belongs to a given signed-in Collector/Usthad.
+ */
+export function isEntryForCollector(entry: LedgerEntry, user: AuthUser): boolean {
+  if (user.uid && entry.createdByUid && entry.createdByUid === user.uid) {
+    return true;
+  }
+  if (user.assignedBook && entry.receiptBook === user.assignedBook) {
+    return true;
+  }
+  return Boolean(
+    user.name &&
+      entry.collectorUsthad &&
+      entry.collectorUsthad.trim().toLowerCase() === user.name.trim().toLowerCase()
+  );
 }

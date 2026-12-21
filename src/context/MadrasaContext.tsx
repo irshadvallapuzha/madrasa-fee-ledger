@@ -32,6 +32,7 @@ import {
   saveLedgerEntryCloud,
   saveResidentFull,
   saveResidentMonthsOnly,
+  saveMyProfileCloud,
   saveSettingsCloud,
   saveStaffProfileCloud,
   syncSnapshotToCloud,
@@ -45,6 +46,8 @@ import {
   Succession,
   AuthUser,
   StaffProfileDoc,
+  InstitutionProfile,
+  DEFAULT_INSTITUTION_PROFILE,
   MONTH_NAMES,
   CLASSES_LIST,
 } from '../types';
@@ -84,6 +87,7 @@ interface MadrasaContextType {
   isUsthadMobileMode: boolean;
   currentUser: AuthUser;
   staffProfile: StaffProfileDoc | null;
+  institutionProfile: InstitutionProfile;
   isCloudAdmin: boolean;
   isAuthenticated: boolean;
   authLoading: boolean;
@@ -120,6 +124,14 @@ interface MadrasaContextType {
   changeMyCloudPassword: (
     currentPassword: string,
     newPassword: string
+  ) => Promise<{ success: boolean; message: string }>;
+  updateMyProfile: (params: {
+    name: string;
+    phone?: string;
+    photoUrl?: string | null;
+  }) => Promise<{ success: boolean; message: string }>;
+  updateInstitutionProfile: (
+    updates: Partial<InstitutionProfile>
   ) => Promise<{ success: boolean; message: string }>;
   logout: () => Promise<void>;
   switchUser: (user: AuthUser) => void;
@@ -313,6 +325,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Firebase Auth & Cloud Sync State
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffProfileDoc | null>(null);
+  const [institutionProfile, setInstitutionProfile] = useState<InstitutionProfile>(
+    DEFAULT_INSTITUTION_PROFILE
+  );
   const [currentUser, setCurrentUser] = useState<AuthUser>(ADMIN_USER);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [needsBootstrapSetup, setNeedsBootstrapSetup] = useState<boolean>(false);
@@ -373,6 +388,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         uid: profile.uid,
         assignedBook: profile.receiptBook || undefined,
         collectorId: profile.collectorId || undefined,
+        phone: profile.phone || undefined,
+        photoUrl: profile.photoUrl ?? null,
       });
     } catch (err: any) {
       console.error('Failed loading user profile:', err);
@@ -461,6 +478,33 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (Array.isArray(data.feeRules) && data.feeRules.length > 0) {
             setFeeRules(data.feeRules);
           }
+          setInstitutionProfile((prev) => ({
+            institutionName:
+              typeof data.institutionName === 'string' && data.institutionName.trim()
+                ? data.institutionName.trim()
+                : typeof data.institution === 'string' && data.institution.trim()
+                ? data.institution.trim()
+                : prev.institutionName,
+            regNo:
+              typeof data.regNo === 'string' && data.regNo.trim()
+                ? data.regNo.trim()
+                : prev.regNo,
+            place:
+              typeof data.place === 'string'
+                ? data.place
+                : prev.place,
+            address:
+              typeof data.address === 'string'
+                ? data.address
+                : typeof data.place === 'string'
+                ? data.place
+                : prev.address,
+            subtitle:
+              typeof data.subtitle === 'string' && data.subtitle.trim()
+                ? data.subtitle
+                : prev.subtitle,
+            logoUrl: data.logoUrl !== undefined ? data.logoUrl : prev.logoUrl,
+          }));
         }
       },
       (err) => console.error('Settings listener error:', err)
@@ -615,6 +659,112 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const updateMyProfile = async ({
+    name,
+    phone,
+    photoUrl,
+  }: {
+    name: string;
+    phone?: string;
+    photoUrl?: string | null;
+  }): Promise<{ success: boolean; message: string }> => {
+    if (!firebaseUser || !staffProfile) {
+      return { success: false, message: 'No signed-in user session found.' };
+    }
+    const cleanName = name.trim();
+    if (!cleanName) {
+      return { success: false, message: 'Name is required.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      await saveMyProfileCloud({
+        uid: firebaseUser.uid,
+        collectorId: staffProfile.collectorId || null,
+        name: cleanName,
+        phone,
+        photoUrl,
+      });
+
+      const updatedStaff: StaffProfileDoc = {
+        ...staffProfile,
+        name: cleanName,
+        phone: phone?.trim() || null,
+        photoUrl: photoUrl === undefined ? staffProfile.photoUrl : photoUrl,
+        updatedAt: new Date().toISOString(),
+      };
+      setStaffProfile(updatedStaff);
+      setCurrentUser((prev) => ({
+        ...prev,
+        name: prev.uid === firebaseUser.uid ? cleanName : prev.name,
+        phone: prev.uid === firebaseUser.uid ? phone?.trim() || undefined : prev.phone,
+        photoUrl:
+          prev.uid === firebaseUser.uid
+            ? photoUrl === undefined
+              ? prev.photoUrl
+              : photoUrl
+            : prev.photoUrl,
+      }));
+      if (staffProfile.collectorId) {
+        setCollectors((prev) =>
+          prev.map((c) =>
+            c.id === staffProfile.collectorId
+              ? {
+                  ...c,
+                  name: cleanName,
+                  phone: phone?.trim() || undefined,
+                  photoUrl: photoUrl === undefined ? c.photoUrl : photoUrl,
+                }
+              : c
+          )
+        );
+      }
+
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return { success: true, message: 'Profile updated and synced to cloud!' };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return { success: false, message: err?.message || 'Failed to update profile.' };
+    }
+  };
+
+  const updateInstitutionProfile = async (
+    updates: Partial<InstitutionProfile>
+  ): Promise<{ success: boolean; message: string }> => {
+    if (!isCloudAdmin || !firebaseUser) {
+      return { success: false, message: 'Only Admin can update institution profile.' };
+    }
+    const nextInst: InstitutionProfile = {
+      ...institutionProfile,
+      ...updates,
+      institutionName: (updates.institutionName ?? institutionProfile.institutionName).trim(),
+      regNo: (updates.regNo ?? institutionProfile.regNo).trim() || '3774',
+    };
+    if (!nextInst.institutionName) {
+      return { success: false, message: 'Institution name cannot be empty.' };
+    }
+    try {
+      setCloudStatus('syncing');
+      setInstitutionProfile(nextInst);
+      await saveSettingsCloud({
+        uid: firebaseUser.uid,
+        institutionProfile: nextInst,
+      });
+      setCloudStatus('synced');
+      setLastSaved(new Date());
+      return {
+        success: true,
+        message: 'Institution details & photo updated across all devices!',
+      };
+    } catch (err: any) {
+      setCloudStatus('error');
+      return {
+        success: false,
+        message: err?.message || 'Failed to save institution details.',
+      };
+    }
+  };
+
   const logout = async () => {
     await signOut(auth);
     setStaffProfile(null);
@@ -636,6 +786,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       uid: staffProfile.uid,
       assignedBook: staffProfile.receiptBook || undefined,
       collectorId: staffProfile.collectorId || undefined,
+      phone: staffProfile.phone || undefined,
+      photoUrl: staffProfile.photoUrl ?? null,
     });
   };
 
@@ -1954,6 +2106,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isUsthadMobileMode,
         currentUser,
         staffProfile,
+        institutionProfile,
         isCloudAdmin,
         isAuthenticated,
         authLoading,
@@ -1973,6 +2126,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         completeBootstrapForSignedInUser,
         sendPasswordReset,
         changeMyCloudPassword,
+        updateMyProfile,
+        updateInstitutionProfile,
         logout,
         switchUser,
         restoreAdminDeskView,

@@ -85,6 +85,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
       uid: col.uid,
       assignedBook: col.receiptBook,
       collectorId: col.id,
+      phone: col.phone,
+      photoUrl: col.photoUrl ?? null,
     });
     onClose();
   };

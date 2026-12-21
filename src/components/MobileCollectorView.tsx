@@ -31,6 +31,7 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
     selectedYear,
     selectedMonthIdx,
     currentUser,
+    institutionProfile,
     getMemberSerialForYear,
     recordPayment,
   } = useMadrasa();
@@ -141,7 +142,7 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
             <div>
               <h2 className="font-bold text-sm leading-tight">Field Usthad Mode</h2>
               <span className="text-[10px] text-emerald-300 block">
-                Thekkumuri-3774 • Mobile Collection Desk
+                {institutionProfile.institutionName} ({institutionProfile.regNo}) • Mobile Desk
               </span>
             </div>
           </div>

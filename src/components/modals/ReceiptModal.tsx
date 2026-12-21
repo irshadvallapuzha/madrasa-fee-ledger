@@ -38,7 +38,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   data,
   onClose,
 }) => {
-  const { updateResident } = useMadrasa();
+  const { updateResident, institutionProfile } = useMadrasa();
   const [phoneNumber, setPhoneNumber] = useState<string>('');
   const [phoneSaved, setPhoneSaved] = useState(false);
 
@@ -60,7 +60,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const getReceiptMessage = () => {
     return (
-      `*ഇർഷാദുസ്സിബ്യാൻ മദ്റസ തെക്കുമുറി (Reg No: 3774)*\n` +
+      `*${institutionProfile.institutionName} (Reg No: ${institutionProfile.regNo})*\n` +
       `*മാസാന്ത ഫീസ് രസീത് സ്ഥിരീകരണം*\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `👤 അംഗം: ${data.residentName}\n` +
@@ -192,13 +192,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           {/* Slip Header */}
           <div className="text-center pb-3 border-b border-emerald-900/40 mb-3">
             <div className="flex items-center justify-center gap-2 mb-0.5">
-              <Building2 className="w-5 h-5 text-emerald-800" />
+              {institutionProfile.logoUrl ? (
+                <img
+                  src={institutionProfile.logoUrl}
+                  alt={institutionProfile.institutionName}
+                  className="w-6 h-6 rounded object-cover border border-emerald-300"
+                />
+              ) : (
+                <Building2 className="w-5 h-5 text-emerald-800" />
+              )}
               <h3 className="font-serif font-black text-emerald-950 text-sm tracking-wide uppercase">
-                IRSHADUSWIBYAN MADRASA
+                {institutionProfile.institutionName}
               </h3>
             </div>
-            <div className="text-[11px] font-bold text-emerald-800 font-malayalam">
-              ഇർഷാദുസ്സിബ്യാൻ മദ്റസ തെക്കുമുറി (Reg No: 3774)
+            <div className="text-[11px] font-bold text-emerald-800">
+              {institutionProfile.address || institutionProfile.place} (Reg No: {institutionProfile.regNo})
             </div>
             <div className="text-[10px] text-slate-500 tracking-wider uppercase font-semibold mt-0.5">
               Official Monthly Fee Collection Receipt Slip

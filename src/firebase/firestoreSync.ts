@@ -18,6 +18,7 @@ import {
   LedgerEntry,
   FeeRuleYear,
   StaffProfileDoc,
+  InstitutionProfile,
 } from '../types';
 
 const BATCH_LIMIT = 400;
@@ -160,6 +161,12 @@ export function toFirestoreCollector(
   }
   if (collector.phone && collector.phone.trim()) {
     payload.phone = collector.phone.trim().slice(0, 30);
+  }
+  if (collector.photoUrl !== undefined) {
+    payload.photoUrl =
+      typeof collector.photoUrl === 'string' && collector.photoUrl.trim()
+        ? collector.photoUrl.slice(0, 250000)
+        : null;
   }
 
   // Note: password is NEVER persisted in Firestore (enforced by firestore.rules).
@@ -592,6 +599,7 @@ export async function saveSettingsCloud(params: {
   uid: string;
   years?: number[];
   feeRules?: FeeRuleYear[];
+  institutionProfile?: InstitutionProfile;
 }): Promise<void> {
   const payload: Record<string, unknown> = {
     updatedAt: new Date().toISOString(),
@@ -607,5 +615,46 @@ export async function saveSettingsCloud(params: {
       mahalluFee: Number(r.mahalluFee),
     }));
   }
+  if (params.institutionProfile) {
+    const inst = params.institutionProfile;
+    payload.institutionName = clampString(inst.institutionName, 200, 'IRSHADUSWIBYAN MADRASA');
+    payload.regNo = clampString(inst.regNo, 50, '3774');
+    payload.place = (inst.place || '').trim().slice(0, 200);
+    payload.address = (inst.address || '').trim().slice(0, 250);
+    payload.subtitle = (inst.subtitle || '').trim().slice(0, 200);
+    payload.logoUrl =
+      typeof inst.logoUrl === 'string' && inst.logoUrl.trim()
+        ? inst.logoUrl.slice(0, 250000)
+        : null;
+  }
   await setDoc(doc(db, 'settings', 'madrasa_config'), payload, { merge: true });
+}
+
+export async function saveMyProfileCloud(params: {
+  uid: string;
+  collectorId?: string | null;
+  name: string;
+  phone?: string;
+  photoUrl?: string | null;
+}): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const cleanName = clampString(params.name, 120, 'Staff Member');
+  const cleanPhone = params.phone?.trim() ? params.phone.trim().slice(0, 30) : null;
+  const cleanPhoto =
+    typeof params.photoUrl === 'string' && params.photoUrl.trim()
+      ? params.photoUrl.slice(0, 250000)
+      : null;
+
+  const updates = {
+    name: cleanName,
+    phone: cleanPhone,
+    photoUrl: cleanPhoto,
+    updatedAt: nowIso,
+  };
+
+  await updateDoc(doc(db, 'users', params.uid), updates);
+
+  if (params.collectorId) {
+    await updateDoc(doc(db, 'collectors', params.collectorId), updates);
+  }
 }

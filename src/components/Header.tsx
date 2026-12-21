@@ -26,6 +26,7 @@ interface HeaderProps {
   onOpenStaffReport: () => void;
   onOpenAdmin: () => void;
   onOpenLogin: () => void;
+  onOpenProfile: () => void;
   onOpenUsthadReport: () => void;
   onOpenStudentPromotion?: () => void;
   onExportCSV: () => void;
@@ -37,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenStaffReport,
   onOpenAdmin,
   onOpenLogin,
+  onOpenProfile,
   onOpenUsthadReport,
   onOpenStudentPromotion,
   onExportCSV,
@@ -49,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
     setSelectedMonthIdx,
     residents,
     currentUser,
+    institutionProfile,
     isCloudAdmin,
     cloudStatus,
     restoreAdminDeskView,
@@ -107,25 +110,35 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Institution Brand */}
           <div className="flex items-center space-x-3">
             <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 p-0.5 shadow-lg shadow-emerald-950/40 flex items-center justify-center flex-shrink-0">
-              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center text-emerald-400 font-bold text-lg">
-                <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
+              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center text-emerald-400 font-bold text-lg overflow-hidden">
+                {institutionProfile.logoUrl ? (
+                  <img
+                    src={institutionProfile.logoUrl}
+                    alt={institutionProfile.institutionName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
+                )}
               </div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg lg:text-xl font-bold tracking-tight text-white font-serif uppercase leading-tight">
-                  IRSHADUSWIBYAN MADRASA
+                  {institutionProfile.institutionName}
                 </h1>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-semibold border border-emerald-400/30">
-                  Reg: 3774
+                  Reg: {institutionProfile.regNo}
                 </span>
-                <span className="hidden sm:inline text-xs text-blue-300 font-medium tracking-wide">
-                  THEKKUMURI
-                </span>
+                {institutionProfile.place && (
+                  <span className="hidden sm:inline text-xs text-blue-300 font-medium tracking-wide uppercase">
+                    {institutionProfile.place}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 text-[11px] text-slate-300 mt-0.5">
                 <span className="tracking-wider uppercase font-medium text-[10px] sm:text-[11px] text-emerald-300">
-                  Monthly Fee Register & Ledger System
+                  {institutionProfile.subtitle || 'Monthly Fee Register & Ledger System'}
                 </span>
                 <span
                   className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -235,13 +248,21 @@ export const Header: React.FC<HeaderProps> = ({
                 className="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-slate-900/95 hover:bg-slate-800 text-white border border-slate-700/80 shadow-sm transition cursor-pointer whitespace-nowrap group select-none"
                 title={`${isAdmin ? 'Administrator' : currentUser.name} - Click for profile & logout`}
               >
-                {/* 2-Letter Badge Code: AD for Admin, JA for Jafar, etc. */}
-                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center shadow-xs tracking-wider">
-                  {userCode}
+                {/* 2-Letter Badge Code or Photo */}
+                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center shadow-xs tracking-wider overflow-hidden">
+                  {currentUser.photoUrl ? (
+                    <img
+                      src={currentUser.photoUrl}
+                      alt={currentUser.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    userCode
+                  )}
                 </div>
                 <div className="text-left hidden xl:block">
                   <span className="block text-xs font-bold leading-tight">
-                    {isAdmin ? 'Admin' : currentUser.name}
+                    {isAdmin ? currentUser.name || 'Admin' : currentUser.name}
                   </span>
                   <span className="block text-[9px] text-emerald-300 font-medium leading-none">
                     {isAdmin ? 'Management' : currentUser.assignedBook}
@@ -257,16 +278,24 @@ export const Header: React.FC<HeaderProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setIsProfileMenuOpen(false)}
                   />
-                  <div className="absolute right-0 top-10 z-50 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl p-2 w-56 text-left animate-in fade-in zoom-in-95 duration-100 font-sans">
+                  <div className="absolute right-0 top-10 z-50 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl p-2 w-60 text-left animate-in fade-in zoom-in-95 duration-100 font-sans">
                     {/* Account Header */}
                     <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100 mb-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs flex-shrink-0">
-                          {userCode}
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs flex-shrink-0 overflow-hidden">
+                          {currentUser.photoUrl ? (
+                            <img
+                              src={currentUser.photoUrl}
+                              alt={currentUser.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            userCode
+                          )}
                         </div>
                         <div className="overflow-hidden">
                           <div className="font-bold text-xs text-slate-900 truncate">
-                            {isAdmin ? 'System Administrator' : currentUser.name}
+                            {isAdmin ? currentUser.name || 'System Administrator' : currentUser.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium truncate">
                             {isAdmin ? 'Full Management Authority' : `Collector · ${currentUser.assignedBook}`}
@@ -275,19 +304,19 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </div>
 
-                    {!isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileMenuOpen(false);
-                          onOpenLogin();
-                        }}
-                        className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
-                      >
-                        <KeyRound className="w-4 h-4 text-emerald-700" />
-                        <span>Change My Password</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onOpenProfile();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
+                    >
+                      <UserCheck className="w-4 h-4 text-emerald-700" />
+                      <span>
+                        {isCloudAdmin ? 'My Profile & Institution' : 'My Profile & Password'}
+                      </span>
+                    </button>
 
                     {/* Logout Button */}
                     <button
@@ -314,10 +343,18 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-                className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center shadow-xs tracking-wider border border-emerald-400/40 cursor-pointer active:scale-95 transition"
+                className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center shadow-xs tracking-wider border border-emerald-400/40 cursor-pointer active:scale-95 transition overflow-hidden"
                 title={`${isAdmin ? 'Administrator' : currentUser.name} - Tap for profile & logout`}
               >
-                {userCode}
+                {currentUser.photoUrl ? (
+                  <img
+                    src={currentUser.photoUrl}
+                    alt={currentUser.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  userCode
+                )}
               </button>
 
               {/* Mobile Profile Dropdown Popover */}
@@ -330,12 +367,20 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="absolute right-0 top-10 z-50 bg-white text-slate-800 border border-slate-200 rounded-xl shadow-2xl p-2.5 w-60 text-left animate-in fade-in zoom-in-95 duration-100 font-sans">
                     <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100 mb-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs flex-shrink-0">
-                          {userCode}
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs flex-shrink-0 overflow-hidden">
+                          {currentUser.photoUrl ? (
+                            <img
+                              src={currentUser.photoUrl}
+                              alt={currentUser.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            userCode
+                          )}
                         </div>
                         <div className="overflow-hidden">
                           <div className="font-bold text-xs text-slate-900 truncate">
-                            {isAdmin ? 'System Administrator' : currentUser.name}
+                            {isAdmin ? currentUser.name || 'System Administrator' : currentUser.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium truncate">
                             {isAdmin ? 'Full Management Authority' : `Collector · ${currentUser.assignedBook}`}
@@ -344,19 +389,19 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </div>
 
-                    {!isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileMenuOpen(false);
-                          onOpenLogin();
-                        }}
-                        className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
-                      >
-                        <KeyRound className="w-4 h-4 text-emerald-700" />
-                        <span>Change My Password</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        onOpenProfile();
+                      }}
+                      className="w-full px-3 py-2 rounded-lg text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 flex items-center gap-2 transition cursor-pointer mb-1 border border-transparent hover:border-emerald-200"
+                    >
+                      <UserCheck className="w-4 h-4 text-emerald-700" />
+                      <span>
+                        {isCloudAdmin ? 'My Profile & Institution' : 'My Profile & Password'}
+                      </span>
+                    </button>
 
                     <button
                       type="button"
@@ -472,16 +517,25 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Drawer Top / Header */}
             <div>
               <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shadow">
-                    <Building2 className="w-5 h-5" />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-9 w-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shadow overflow-hidden flex-shrink-0">
+                    {institutionProfile.logoUrl ? (
+                      <img
+                        src={institutionProfile.logoUrl}
+                        alt={institutionProfile.institutionName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Building2 className="w-5 h-5" />
+                    )}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-sm tracking-tight leading-tight">
-                      IRSHADUSWIBYAN
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm tracking-tight leading-tight truncate">
+                      {institutionProfile.institutionName}
                     </h3>
-                    <span className="text-[10px] text-emerald-300 font-semibold">
-                      Reg No: 3774 • Thekkumuri
+                    <span className="text-[10px] text-emerald-300 font-semibold block truncate">
+                      Reg No: {institutionProfile.regNo}
+                      {institutionProfile.place ? ` • ${institutionProfile.place}` : ''}
                     </span>
                   </div>
                 </div>
@@ -489,7 +543,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer flex-shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -497,15 +551,23 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Active User Card */}
               <div className="p-4 bg-slate-900/70 border-b border-slate-800/70 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-md flex-shrink-0 tracking-wider">
-                  {userCode}
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-md flex-shrink-0 tracking-wider overflow-hidden">
+                  {currentUser.photoUrl ? (
+                    <img
+                      src={currentUser.photoUrl}
+                      alt={currentUser.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    userCode
+                  )}
                 </div>
                 <div className="overflow-hidden">
                   <div className="text-[10px] font-bold uppercase text-emerald-300 tracking-wider">
                     {isAdmin ? 'System Administrator' : 'Collector Usthad'}
                   </div>
                   <div className="font-bold text-sm text-white truncate">
-                    {isAdmin ? 'Administrator' : currentUser.name}
+                    {currentUser.name || 'Administrator'}
                   </div>
                   <div className="text-xs text-blue-300 truncate">
                     {isAdmin ? 'Full Management Access' : `Book ${currentUser.assignedBook}`}
@@ -515,6 +577,16 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Action List Items */}
               <div className="p-3 space-y-1 overflow-y-auto max-h-[60vh]">
+                <button
+                  onClick={() => handleAction(onOpenProfile)}
+                  className="w-full text-left px-3 py-2.5 rounded-xl bg-blue-950/60 hover:bg-blue-900/70 text-blue-100 border border-blue-700/40 text-xs font-bold flex items-center justify-between transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <UserCheck className="w-4 h-4 text-blue-300" />
+                    <span>{isCloudAdmin ? 'My Profile & Institution' : 'My Profile & Password'}</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-blue-400/70" />
+                </button>
                 {/* Access / Login - ADMIN ONLY */}
                 {isAdmin && (
                   <button

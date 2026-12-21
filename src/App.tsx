@@ -12,6 +12,7 @@ import { StaffReportModal } from './components/modals/StaffReportModal';
 import { UsthadReportModal } from './components/modals/UsthadReportModal';
 import { AdminModal } from './components/modals/AdminModal';
 import { LoginModal } from './components/modals/LoginModal';
+import { ProfileModal } from './components/modals/ProfileModal';
 import { NewYearWizardModal } from './components/modals/NewYearWizardModal';
 import { StudentPromotionModal } from './components/modals/StudentPromotionModal';
 import { BulkMemberImportModal } from './components/modals/BulkMemberImportModal';
@@ -34,6 +35,7 @@ const MadrasaAppContent: React.FC = () => {
     isAuthenticated,
     authLoading,
     isCloudAdmin,
+    institutionProfile,
     residents,
     feeRules,
     getMemberSerialForYear,
@@ -55,6 +57,7 @@ const MadrasaAppContent: React.FC = () => {
   const [isUsthadReportOpen, setIsUsthadReportOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNewYearWizardOpen, setIsNewYearWizardOpen] = useState(false);
   const [isStudentPromotionOpen, setIsStudentPromotionOpen] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
@@ -138,6 +141,7 @@ const MadrasaAppContent: React.FC = () => {
         onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
         onOpenLogin={() => setIsLoginOpen(true)}
+        onOpenProfile={() => setIsProfileOpen(true)}
         onOpenStudentPromotion={() => setIsStudentPromotionOpen(true)}
         onExportCSV={handleExportCSV}
       />
@@ -222,7 +226,10 @@ const MadrasaAppContent: React.FC = () => {
         )}
 
         {/* KPI Summary Scorecards */}
-        <KpiScorecards />
+        <KpiScorecards
+          onOpenProfile={() => setIsProfileOpen(true)}
+          onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+        />
 
         {/* Quick Lookup & 3-Column Collection Desk */}
         <CollectionDesk
@@ -241,13 +248,27 @@ const MadrasaAppContent: React.FC = () => {
       {/* Institutional Footer */}
       <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-6 text-xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-emerald-400" />
-            <span className="font-serif font-bold text-white tracking-wide">
-              IRSHADUSWIBYAN MADRASA THEKKUMURI-3774
+          <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+            {institutionProfile.logoUrl ? (
+              <img
+                src={institutionProfile.logoUrl}
+                alt={institutionProfile.institutionName}
+                className="w-5 h-5 rounded object-cover border border-emerald-500/40"
+              />
+            ) : (
+              <Building2 className="w-4 h-4 text-emerald-400" />
+            )}
+            <span className="font-serif font-bold text-white tracking-wide uppercase">
+              {institutionProfile.institutionName} • Reg: {institutionProfile.regNo}
             </span>
-            <span>•</span>
-            <span className="text-slate-500">Malappuram Dt, Kerala</span>
+            {(institutionProfile.address || institutionProfile.place) && (
+              <>
+                <span>•</span>
+                <span className="text-slate-400">
+                  {institutionProfile.address || institutionProfile.place}
+                </span>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-4 text-[11px]">
             <span className="flex items-center gap-1 text-teal-300">
@@ -312,6 +333,11 @@ const MadrasaAppContent: React.FC = () => {
       <LoginModal
         isOpen={isLoginOpen}
         onClose={() => setIsLoginOpen(false)}
+      />
+
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
       />
 
       {isStudentPromotionOpen && (

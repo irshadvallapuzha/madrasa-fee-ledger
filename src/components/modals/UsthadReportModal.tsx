@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES } from '../../types';
-import { formatCurrency } from '../../utils/feeCalculator';
+import { formatCurrency, isEntryForCollector } from '../../utils/feeCalculator';
 import {
   X,
   Printer,
@@ -21,7 +21,8 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { ledgerEntries, currentUser, selectedYear, selectedMonthIdx } = useMadrasa();
+  const { ledgerEntries, currentUser, selectedYear, selectedMonthIdx, institutionProfile } =
+    useMadrasa();
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
@@ -36,10 +37,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   // Filter entries for this Usthad
   const usthadEntries = useMemo(() => {
     return ledgerEntries.filter((entry) => {
-      // Must match current Usthad's name or assigned book
-      const nameMatch = entry.collectorUsthad === currentUser.name;
-      const bookMatch = currentUser.assignedBook && entry.receiptBook === currentUser.assignedBook;
-      if (!nameMatch && !bookMatch) return false;
+      if (!isEntryForCollector(entry, currentUser)) return false;
 
       // Period filter
       if (periodFilter === 'today') {
@@ -88,7 +86,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         : `All Collections (${selectedYear})`;
 
     const text = encodeURIComponent(
-      `*IRSHADUSWIBYAN MADRASA THEKKUMURI-3774*\n` +
+      `*${institutionProfile.institutionName} - ${institutionProfile.regNo}*\n` +
       `*USTHAD COLLECTION SETTLEMENT REPORT*\n\n` +
       `Collector: *${currentUser.name}* (${currentUser.assignedBook || 'Book'})\n` +
       `Period: *${periodLabel}*\n` +
@@ -235,13 +233,21 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
           {/* Institutional Header */}
           <div className="border-b-2 border-emerald-950 pb-4 mb-5 text-center">
             <div className="flex items-center justify-center gap-2 mb-1">
-              <Building2 className="w-6 h-6 text-emerald-800 print:text-black" />
+              {institutionProfile.logoUrl ? (
+                <img
+                  src={institutionProfile.logoUrl}
+                  alt={institutionProfile.institutionName}
+                  className="w-8 h-8 rounded-lg object-cover border border-emerald-300"
+                />
+              ) : (
+                <Building2 className="w-6 h-6 text-emerald-800 print:text-black" />
+              )}
               <h1 className="text-xl sm:text-2xl font-black tracking-wide text-emerald-950 print:text-black uppercase">
-                IRSHADUSWIBYAN MADRASA
+                {institutionProfile.institutionName}
               </h1>
             </div>
             <p className="text-xs font-sans text-slate-600 uppercase tracking-widest font-bold">
-              THEKKUMURI-3774 • MALAPPURAM DT, KERALA
+              REG NO: {institutionProfile.regNo} • {institutionProfile.address || institutionProfile.place}
             </p>
             <div className="mt-2 inline-block px-3 py-1 bg-emerald-50 border border-emerald-200 rounded font-sans text-xs font-bold text-emerald-950 uppercase print:border-black">
               USTHAD COLLECTION & SETTLEMENT STATEMENT

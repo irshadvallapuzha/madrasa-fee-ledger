@@ -28,11 +28,15 @@ rules_version = '2';
 //      - role: string (required, 'admin' | 'usthad')
 //      - collectorId: string | null (optional, <= 64 chars)
 //      - receiptBook: string | null (optional, <= 64 chars)
+//      - phone: string | null (optional, <= 30 chars)
+//      - photoUrl: string | null (optional, <= 250000 chars)
 //      - createdAt: timestamp | ISO date string (required, immutable)
 //      - updatedAt: timestamp | ISO date string | null (optional)
 //    Access: Read by owner or Admin; Create by Admin or one-time bootstrap owner
-//            before /settings/madrasa_config exists; Update/Delete by Admin only
-//            (self-deletion and self-downgrade blocked).
+//            before /settings/madrasa_config exists; Update by Admin (self-downgrade
+//            blocked) or by existing staff owner updating ONLY safe profile fields
+//            (name, phone, photoUrl, updatedAt); Delete by Admin only (self-deletion
+//            blocked).
 //
 // 3. Collection: settings
 //    Document ID: {docId} (e.g., madrasa_config)
@@ -40,7 +44,8 @@ rules_version = '2';
 //      - years: list of ints (optional, <= 50 items)
 //      - feeRules: list of maps or map (optional, <= 50 items)
 //      - institution / institutionName / madrasaName / name: string (optional, <= 200 chars)
-//      - regNo / place / address / version: string (optional, <= 200 chars)
+//      - regNo / place / address / subtitle / version: string | null (optional, <= 50..250 chars)
+//      - logoUrl: string | null (optional, <= 250000 chars)
 //      - currentYear / defaultYear / selectedYear: int (optional, 2000..2100)
 //      - initialized: bool (optional)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
@@ -59,11 +64,13 @@ rules_version = '2';
 //      - receiptBook: string (required, 1..64 chars)
 //      - currentReceiptNo: int (required, 0..10000000)
 //      - phone: string | null (optional, <= 30 chars)
+//      - photoUrl: string | null (optional, <= 250000 chars)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
 //      (Password storage is strictly prohibited.)
 //    Access: Read by active Staff; Create/Delete by Admin; Update by Admin, or
 //            by assigned Usthad updating ONLY currentReceiptNo (monotonic >=)
-//            and optional updatedAt.
+//            and optional updatedAt, OR updating ONLY safe profile fields
+//            (name, phone, photoUrl, updatedAt) with currentReceiptNo unchanged.
 //
 // 5. Collection: residents
 //    Document ID: {residentId}
@@ -233,7 +240,8 @@ service cloud.firestore {
       return hasRequiredFields(['uid', 'email', 'name', 'role', 'createdAt']) &&
              hasOnlyAllowedFields([
                'uid', 'email', 'name', 'role',
-               'collectorId', 'receiptBook', 'createdAt', 'updatedAt'
+               'collectorId', 'receiptBook', 'phone', 'photoUrl',
+               'createdAt', 'updatedAt'
              ]) &&
              validStringValue(data.uid, 1, 128) &&
              data.uid == userId &&
@@ -242,6 +250,8 @@ service cloud.firestore {
              data.role in ['admin', 'usthad'] &&
              isValidOptionalString(data, 'collectorId', 0, 64) &&
              isValidOptionalString(data, 'receiptBook', 0, 64) &&
+             isValidOptionalString(data, 'phone', 0, 30) &&
+             isValidOptionalString(data, 'photoUrl', 0, 250000) &&
              isValidTimestampOrDateString(data.createdAt) &&
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
@@ -261,6 +271,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
                'years', 'feeRules', 'institution', 'institutionName',
                'madrasaName', 'name', 'regNo', 'place', 'address',
+               'subtitle', 'logoUrl',
                'currentYear', 'defaultYear', 'selectedYear', 'initialized',
                'version', 'createdAt', 'updatedAt', 'createdByUid', 'updatedByUid'
              ]) &&
@@ -283,6 +294,8 @@ service cloud.firestore {
              isValidOptionalString(data, 'regNo', 1, 50) &&
              isValidOptionalString(data, 'place', 0, 200) &&
              isValidOptionalString(data, 'address', 0, 250) &&
+             isValidOptionalString(data, 'subtitle', 0, 200) &&
+             isValidOptionalString(data, 'logoUrl', 0, 250000) &&
              isValidOptionalString(data, 'version', 1, 30) &&
              (!('currentYear' in data) || (data.currentYear is int && data.currentYear >= 2000 && data.currentYear <= 2100)) &&
              (!('defaultYear' in data) || (data.defaultYear is int && data.defaultYear >= 2000 && data.defaultYear <= 2100)) &&
@@ -299,7 +312,7 @@ service cloud.firestore {
              hasRequiredFields(['name', 'receiptBook', 'currentReceiptNo']) &&
              hasOnlyAllowedFields([
                'id', 'name', 'username', 'email', 'uid',
-               'receiptBook', 'currentReceiptNo', 'phone',
+               'receiptBook', 'currentReceiptNo', 'phone', 'photoUrl',
                'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
@@ -312,6 +325,7 @@ service cloud.firestore {
              data.currentReceiptNo >= 0 &&
              data.currentReceiptNo <= 10000000 &&
              isValidOptionalString(data, 'phone', 0, 30) &&
+             isValidOptionalString(data, 'photoUrl', 0, 250000) &&
              isValidOptionalTimestampOrDate(data, 'createdAt') &&
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
@@ -441,10 +455,20 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isValidUserProfile(request.resource.data, userId) &&
                     (isAdmin() || isBootstrapAdminCreate(userId));
-      allow update: if isAdmin() &&
-                    isValidUserProfile(request.resource.data, userId) &&
-                    areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
-                    !(request.auth.uid == userId && request.resource.data.role != 'admin');
+      allow update: if isValidUserProfile(request.resource.data, userId) && (
+        (
+          isAdmin() &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+          !(request.auth.uid == userId && request.resource.data.role != 'admin')
+        ) ||
+        (
+          isOwner(userId) &&
+          userExists() &&
+          isStaff() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'updatedAt']) &&
+          areImmutableFieldsUnchanged(['uid', 'email', 'role', 'collectorId', 'receiptBook', 'createdAt'])
+        )
+      );
       allow delete: if isAdmin() && request.auth.uid != userId;
     }
 
@@ -481,6 +505,13 @@ service cloud.firestore {
           isAssignedCollector(collectorId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentReceiptNo', 'updatedAt']) &&
           request.resource.data.currentReceiptNo >= resource.data.currentReceiptNo
+        ) ||
+        (
+          isUsthad() &&
+          isAssignedCollector(collectorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'updatedAt']) &&
+          fieldUnchangedIfPresent('createdAt') &&
+          request.resource.data.currentReceiptNo == resource.data.currentReceiptNo
         )
       );
       allow delete: if isAdmin();
