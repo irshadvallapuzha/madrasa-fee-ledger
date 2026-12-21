@@ -1,12 +1,15 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES } from '../types';
 import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  getLocalDateString,
+  getPaymentsForDate,
   isEntryForCollector,
 } from '../utils/feeCalculator';
+import { DatePaymentsModal } from './modals/DatePaymentsModal';
 import {
   IndianRupee,
   CheckCircle,
@@ -15,10 +18,20 @@ import {
   TrendingUp,
   Wallet,
   Receipt,
-  BookOpen,
   UserCheck,
   FileSpreadsheet,
+  Eye,
 } from 'lucide-react';
+
+function formatShortDateLabel(dateStr: string): string {
+  const [y, m, d] = (dateStr || '').split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 interface KpiScorecardsProps {
   onOpenProfile?: () => void;
@@ -37,12 +50,53 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
     selectedMonthIdx,
     feeRules,
     currentUser,
+    getMemberSerialForYear,
   } = useMadrasa();
 
   const isCollectorDesk = currentUser.role !== 'admin';
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => getLocalDateString(), []);
+
+  const [collectorSelectedDate, setCollectorSelectedDate] = useState<string>(todayStr);
+  const [adminSelectedDate, setAdminSelectedDate] = useState<string>('');
+  const [isDateModalOpen, setIsDateModalOpen] = useState<boolean>(false);
+
+  const collectorDateSummary = useMemo(() => {
+    if (!isCollectorDesk) return null;
+    return getPaymentsForDate({
+      ledgerEntries,
+      residents,
+      dateStr: collectorSelectedDate || todayStr,
+      collectorUser: currentUser,
+      getMemberSerialForYear,
+    });
+  }, [
+    isCollectorDesk,
+    ledgerEntries,
+    residents,
+    collectorSelectedDate,
+    todayStr,
+    currentUser,
+    getMemberSerialForYear,
+  ]);
+
+  const adminDateSummary = useMemo(() => {
+    if (isCollectorDesk || !adminSelectedDate) return null;
+    return getPaymentsForDate({
+      ledgerEntries,
+      residents,
+      dateStr: adminSelectedDate,
+      collectorUser: null,
+      getMemberSerialForYear,
+    });
+  }, [
+    isCollectorDesk,
+    adminSelectedDate,
+    ledgerEntries,
+    residents,
+    getMemberSerialForYear,
+  ]);
 
   const collectorSummary = useMemo(() => {
     if (!isCollectorDesk) return null;
@@ -51,7 +105,6 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
     const monthEntries = yearEntries.filter((entry) =>
       entry.collectionMonth.startsWith(activeMonthName)
     );
-    const todayEntries = myEntries.filter((entry) => entry.date === todayStr);
     const cashMonthEntries = myEntries.filter((entry) => {
       if (!entry.date) return false;
       const d = new Date(entry.date);
@@ -72,7 +125,6 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
     const yearTotal = yearEntries.reduce((s, e) => s + e.amount, 0);
     const monthTotal = monthEntries.reduce((s, e) => s + e.amount, 0);
     const cashMonthTotal = cashMonthEntries.reduce((s, e) => s + e.amount, 0);
-    const todayTotal = todayEntries.reduce((s, e) => s + e.amount, 0);
 
     return {
       yearTotal,
@@ -83,8 +135,8 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
       monthFamilies: new Set(monthEntries.map((e) => e.residentId)).size,
       cashMonthTotal,
       cashMonthReceipts: cashMonthEntries.length,
-      todayTotal,
-      todayReceipts: todayEntries.length,
+      todayTotal: collectorDateSummary?.totalAmount || 0,
+      todayReceipts: collectorDateSummary?.receiptCount || 0,
       bookNo: matchedCollector?.receiptBook || currentUser.assignedBook || 'Book #',
       nextSheetNo: matchedCollector?.currentReceiptNo,
       photoUrl: matchedCollector?.photoUrl ?? currentUser.photoUrl ?? null,
@@ -98,7 +150,7 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
     selectedYear,
     activeMonthName,
     selectedMonthIdx,
-    todayStr,
+    collectorDateSummary,
   ]);
 
   if (isCollectorDesk && collectorSummary) {
@@ -171,35 +223,68 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
           </div>
         </div>
 
-        {/* 3. Today's Collection & Receipt Book */}
+        {/* 3. Date Collection & Receipt Book */}
         <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600" />
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
               <Coins className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Today &amp; Receipt Book</span>
+              <span>
+                {collectorSelectedDate === todayStr
+                  ? 'Today Collection'
+                  : 'Date Collection'}
+              </span>
             </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-              <BookOpen className="w-4 h-4" />
+            <div className="flex items-center gap-1">
+              <input
+                type="date"
+                value={collectorSelectedDate}
+                onChange={(e) =>
+                  setCollectorSelectedDate(e.target.value || todayStr)
+                }
+                title="Select date to view collection"
+                className="text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+              />
+              {collectorSelectedDate !== todayStr && (
+                <button
+                  type="button"
+                  onClick={() => setCollectorSelectedDate(todayStr)}
+                  className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded cursor-pointer"
+                >
+                  Today
+                </button>
+              )}
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex items-baseline gap-2 flex-wrap">
             <span className="text-2xl font-black text-slate-900">
               {formatCurrency(collectorSummary.todayTotal)}
             </span>
             <span className="text-[11px] text-slate-500 font-medium">
-              Today ({collectorSummary.todayReceipts} receipts)
+              {collectorSelectedDate === todayStr
+                ? `Today (${collectorSummary.todayReceipts} receipts)`
+                : `${formatShortDateLabel(collectorSelectedDate)} (${collectorSummary.todayReceipts} receipts)`}
             </span>
           </div>
-          <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold">
-            <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-mono">
-              {collectorSummary.bookNo}
-            </span>
-            {collectorSummary.nextSheetNo !== undefined && (
-              <span className="text-emerald-800 font-mono">
-                Current Sheet #{collectorSummary.nextSheetNo}
+          <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-mono truncate">
+                {collectorSummary.bookNo}
               </span>
-            )}
+              {collectorSummary.nextSheetNo !== undefined && (
+                <span className="text-emerald-800 font-mono truncate">
+                  #{collectorSummary.nextSheetNo}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsDateModalOpen(true)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-md cursor-pointer transition shrink-0"
+            >
+              <Eye className="w-3 h-3" />
+              <span>View ({collectorSummary.todayReceipts})</span>
+            </button>
           </div>
         </div>
 
@@ -250,6 +335,13 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
             )}
           </div>
         </div>
+
+        <DatePaymentsModal
+          isOpen={isDateModalOpen}
+          onClose={() => setIsDateModalOpen(false)}
+          selectedDate={collectorSelectedDate}
+          onDateChange={(nextDate) => setCollectorSelectedDate(nextDate || todayStr)}
+        />
       </div>
     );
   }
@@ -397,34 +489,79 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
         </div>
       </div>
 
-      {/* 3. Card 3: Total Collected Amount in that Month (Real-World Cash Inflow) */}
+      {/* 3. Card 3: Total Collected in Month OR Specific Selected Date */}
       <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600" />
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-            <Coins className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Total Collected in {activeMonthName}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5 min-w-0">
+            <Coins className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+            <span className="truncate">
+              {adminSelectedDate
+                ? adminSelectedDate === todayStr
+                  ? 'Today Collection'
+                  : formatShortDateLabel(adminSelectedDate)
+                : `Total in ${activeMonthName}`}
+            </span>
           </span>
-          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-            <TrendingUp className="w-4 h-4" />
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <input
+              type="date"
+              value={adminSelectedDate}
+              onChange={(e) => setAdminSelectedDate(e.target.value)}
+              title="Select a date to view payments (or clear for full month)"
+              className="text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer max-w-[122px]"
+            />
+            {adminSelectedDate ? (
+              <button
+                type="button"
+                onClick={() => setAdminSelectedDate('')}
+                className="text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded cursor-pointer"
+                title="Back to monthly total"
+              >
+                Month
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAdminSelectedDate(todayStr)}
+                className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded cursor-pointer"
+                title="Show Today's Collection"
+              >
+                Today
+              </button>
+            )}
           </div>
         </div>
+
         <div className="mt-2 flex items-baseline gap-2">
           <span className="text-2xl font-black text-slate-900">
-            {formatCurrency(totalCashCollectedInMonth)}
+            {formatCurrency(
+              adminDateSummary ? adminDateSummary.totalAmount : totalCashCollectedInMonth
+            )}
           </span>
-          <span className="text-[11px] text-emerald-800 font-semibold bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-            Cash Inflow
+          <span className="text-[11px] text-emerald-800 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+            {adminSelectedDate ? 'Date Total' : 'Cash Inflow'}
           </span>
         </div>
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
+
+        <div className="mt-2.5 flex items-center justify-between text-xs text-slate-600 gap-2">
           <span className="inline-flex items-center text-emerald-800 font-medium text-[11px]">
-            <Receipt className="w-3 h-3 mr-1 text-emerald-600" />
-            {receiptsCountInMonth} fee entries collected in {activeMonthName}
+            <Receipt className="w-3 h-3 mr-1 text-emerald-600 flex-shrink-0" />
+            {adminDateSummary
+              ? `${adminDateSummary.receiptCount} receipts (${adminDateSummary.familyCount} families)`
+              : `${receiptsCountInMonth} entries in ${activeMonthName}`}
           </span>
-          <span className="text-[10px] text-slate-500 font-medium">
-            (Includes advance/arrears)
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!adminSelectedDate) setAdminSelectedDate(todayStr);
+              setIsDateModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-md cursor-pointer transition shrink-0"
+          >
+            <Eye className="w-3 h-3" />
+            <span>{adminDateSummary ? `View (${adminDateSummary.receiptCount})` : 'By Date'}</span>
+          </button>
         </div>
       </div>
 
@@ -476,6 +613,13 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
           />
         </div>
       </div>
+
+      <DatePaymentsModal
+        isOpen={isDateModalOpen}
+        onClose={() => setIsDateModalOpen(false)}
+        selectedDate={adminSelectedDate || todayStr}
+        onDateChange={(nextDate) => setAdminSelectedDate(nextDate || todayStr)}
+      />
     </div>
   );
 };

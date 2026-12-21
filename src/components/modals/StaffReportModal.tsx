@@ -27,6 +27,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
 
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
   const [selectedCollector, setSelectedCollector] = useState<string>('ALL');
+  const [selectedDate, setSelectedDate] = useState<string>('');
   const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
   const monthOptions = useMemo(() => {
@@ -39,7 +40,10 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
 
   const filteredEntries = useMemo(() => {
     return ledgerEntries.filter((entry) => {
-      if (selectedMonth !== 'ALL' && entry.collectionMonth !== selectedMonth) {
+      if (selectedDate && (entry.date || '').trim().slice(0, 10) !== selectedDate) {
+        return false;
+      }
+      if (!selectedDate && selectedMonth !== 'ALL' && entry.collectionMonth !== selectedMonth) {
         return false;
       }
       if (selectedCollector !== 'ALL' && entry.collectorUsthad !== selectedCollector) {
@@ -47,7 +51,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
       }
       return true;
     });
-  }, [ledgerEntries, selectedMonth, selectedCollector]);
+  }, [ledgerEntries, selectedDate, selectedMonth, selectedCollector]);
 
   const totalAmount = useMemo(() => {
     return filteredEntries.reduce((sum, e) => sum + e.amount, 0);
@@ -62,7 +66,11 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
   };
 
   const handleShareText = async () => {
-    const periodLabel = selectedMonth === 'ALL' ? `All Months (${selectedYear})` : selectedMonth;
+    const periodLabel = selectedDate
+      ? `Date: ${selectedDate}`
+      : selectedMonth === 'ALL'
+      ? `All Months (${selectedYear})`
+      : selectedMonth;
     const text = buildCollectionReportText({
       institutionProfile,
       title: `STAFF COLLECTION REPORT (FORM SCR-${selectedYear})`,
@@ -151,8 +159,9 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               <span className="font-semibold text-slate-700">Filter Month:</span>
               <select
                 value={selectedMonth}
+                disabled={Boolean(selectedDate)}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium"
+                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium disabled:opacity-50"
               >
                 <option value="ALL">All Collection Months</option>
                 {monthOptions.map((m) => (
@@ -161,6 +170,25 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-slate-700">Date:</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-800 font-medium"
+              />
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -213,7 +241,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               FORM SCR-2026: STAFF COLLECTION & SETTLEMENT REGISTER
             </div>
             <div className="text-[11px] text-slate-500 mt-1">
-              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })} • Filter: {selectedMonth === 'ALL' ? 'All Months' : selectedMonth} • Collector: {selectedCollector === 'ALL' ? 'All Staff' : selectedCollector}
+              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })} • Filter: {selectedDate ? `Date: ${selectedDate}` : selectedMonth === 'ALL' ? 'All Months' : selectedMonth} • Collector: {selectedCollector === 'ALL' ? 'All Staff' : selectedCollector}
             </div>
           </div>
 

@@ -302,3 +302,153 @@ export function isMonthPaymentForCollector(payment: MonthPayment, user: AuthUser
       matchesCollectorStaffAndBook(payment.staff, payment.receiptBook, user)
   );
 }
+
+/**
+ * Returns today's date as YYYY-MM-DD in local timezone.
+ */
+export function getLocalDateString(d: Date = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export interface DatePaymentRow {
+  id: string;
+  residentId: string;
+  slNo: number;
+  permanentId: string;
+  residentName: string;
+  monthsCovered: string;
+  receiptBook: string;
+  receiptNo: string;
+  collectorName: string;
+  date: string;
+  amount: number;
+}
+
+/**
+ * Aggregates all receipt / month payment items recorded on a specific YYYY-MM-DD date,
+ * scoped to a collector if provided, without double-counting ledger entries and resident months.
+ */
+export function getPaymentsForDate(params: {
+  ledgerEntries: LedgerEntry[];
+  residents: Resident[];
+  dateStr: string;
+  collectorUser?: AuthUser | null;
+  getMemberSerialForYear?: (resident: Resident, year: number) => number;
+}): {
+  rows: DatePaymentRow[];
+  totalAmount: number;
+  receiptCount: number;
+  familyCount: number;
+} {
+  const targetDate = (params.dateStr || '').trim().slice(0, 10);
+  if (!targetDate) {
+    return { rows: [], totalAmount: 0, receiptCount: 0, familyCount: 0 };
+  }
+
+  const residentMap = new Map<string, Resident>();
+  params.residents.forEach((r) => residentMap.set(r.id, r));
+
+  const targetYearNum = parseInt(targetDate.slice(0, 4), 10) || new Date().getFullYear();
+  const coveredResidents = new Set<string>();
+  const rows: DatePaymentRow[] = [];
+
+  params.ledgerEntries.forEach((entry) => {
+    const entryDate = (entry.date || '').trim().slice(0, 10);
+    if (entryDate !== targetDate) return;
+    if (params.collectorUser && !isEntryForCollector(entry, params.collectorUser)) return;
+
+    const resident = residentMap.get(entry.residentId);
+    const slNo = resident && params.getMemberSerialForYear
+      ? params.getMemberSerialForYear(resident, entry.year || targetYearNum)
+      : entry.slNo || resident?.serialNumber || 0;
+
+    coveredResidents.add(entry.residentId);
+    rows.push({
+      id: entry.id,
+      residentId: entry.residentId,
+      slNo,
+      permanentId: entry.permanentId || resident?.permanentId || '',
+      residentName: entry.residentName || resident?.name || 'Member',
+      monthsCovered: entry.monthsCovered || entry.collectionMonth,
+      receiptBook: entry.receiptBook || 'Book',
+      receiptNo: entry.receiptNo || '',
+      collectorName: entry.collectorUsthad || '',
+      date: targetDate,
+      amount: Number(entry.amount) || 0,
+    });
+  });
+
+  // Fallback for payments stored directly in resident.months without a LedgerEntry
+  params.residents.forEach((res) => {
+    if (coveredResidents.has(res.id)) return;
+    const grouped = new Map<
+      string,
+      {
+        months: string[];
+        amount: number;
+        receiptBook: string;
+        receiptNo: string;
+        collectorName: string;
+      }
+    >();
+
+    Object.entries(res.months || {}).forEach(([monthKey, payment]) => {
+      if (!payment?.paid) return;
+      if ((payment.date || '').trim().slice(0, 10) !== targetDate) return;
+      if (params.collectorUser && !isMonthPaymentForCollector(payment, params.collectorUser)) {
+        return;
+      }
+
+      const groupKey = payment.paymentGroupId || `${payment.receiptBook || ''}_${payment.receiptSheet || ''}_${monthKey}`;
+      const prev = grouped.get(groupKey);
+      if (!prev) {
+        grouped.set(groupKey, {
+          months: [payment.monthsPaidSpan || monthKey],
+          amount: Number(payment.amount) || 0,
+          receiptBook: payment.receiptBook || 'Book',
+          receiptNo: payment.receiptSheet || '',
+          collectorName: payment.staff || '',
+        });
+      } else {
+        if (!prev.months.includes(monthKey)) {
+          prev.months.push(monthKey);
+        }
+        prev.amount += Number(payment.amount) || 0;
+      }
+    });
+
+    grouped.forEach((g, idxKey) => {
+      const slNo = params.getMemberSerialForYear
+        ? params.getMemberSerialForYear(res, targetYearNum)
+        : res.serialNumber;
+      rows.push({
+        id: `res_date_${res.id}_${idxKey}`,
+        residentId: res.id,
+        slNo,
+        permanentId: res.permanentId,
+        residentName: res.name,
+        monthsCovered: g.months.length === 1 ? g.months[0] : g.months.join(', '),
+        receiptBook: g.receiptBook,
+        receiptNo: g.receiptNo,
+        collectorName: g.collectorName,
+        date: targetDate,
+        amount: g.amount,
+      });
+    });
+  });
+
+  rows.sort((a, b) => (a.slNo || 0) - (b.slNo || 0));
+
+  const totalAmount = rows.reduce((sum, r) => sum + r.amount, 0);
+  const familyCount = new Set(rows.map((r) => r.residentId)).size;
+
+  return {
+    rows,
+    totalAmount,
+    receiptCount: rows.length,
+    familyCount,
+  };
+}
