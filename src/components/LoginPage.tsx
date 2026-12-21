@@ -9,8 +9,6 @@ import {
   CheckCircle2,
   Cloud,
   Mail,
-  Lock,
-  UserPlus,
   LogOut,
   Loader2,
 } from 'lucide-react';
@@ -18,7 +16,6 @@ import {
 export const LoginPage: React.FC = () => {
   const {
     loginWithEmail,
-    setupCloudAdmin,
     completeBootstrapForSignedInUser,
     sendPasswordReset,
     logout,
@@ -28,7 +25,6 @@ export const LoginPage: React.FC = () => {
     localBackupCount,
   } = useMadrasa();
 
-  const [mode, setMode] = useState<'signin' | 'setup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [adminName, setAdminName] = useState('Sadar Mudarris / General Secretary');
@@ -37,12 +33,6 @@ export const LoginPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (needsBootstrapSetup) {
-      setMode('setup');
-    }
-  }, [needsBootstrapSetup]);
 
   useEffect(() => {
     if (localBackupCount > 0) {
@@ -72,16 +62,10 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
+    if (!needsBootstrapSetup) return;
     setSubmitting(true);
 
-    const res = needsBootstrapSetup
-      ? await completeBootstrapForSignedInUser({ adminName, importLocalBackup })
-      : await setupCloudAdmin({
-          email,
-          password,
-          adminName,
-          importLocalBackup,
-        });
+    const res = await completeBootstrapForSignedInUser({ adminName, importLocalBackup });
 
     setSubmitting(false);
     if (!res.success) {
@@ -135,60 +119,23 @@ export const LoginPage: React.FC = () => {
           {/* Card Header */}
           <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-3.5 sm:p-4 text-center border-b border-slate-800">
             <div className="w-9 h-9 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-xl flex items-center justify-center mx-auto mb-1.5 shadow-md">
-              {mode === 'setup' ? (
+              {needsBootstrapSetup ? (
                 <Cloud className="w-5 h-5" />
               ) : (
                 <KeyRound className="w-5 h-5" />
               )}
             </div>
             <h2 className="text-base sm:text-lg font-black font-serif uppercase tracking-tight text-white">
-              {mode === 'setup' ? 'Cloud Database Setup' : 'Fee Register Cloud Portal'}
+              {needsBootstrapSetup ? 'Cloud Database Setup' : 'Fee Register Cloud Portal'}
             </h2>
             <p className="text-[11px] text-slate-300 mt-0.5">
-              {mode === 'setup'
-                ? 'Initialize your master Admin account & sync across all devices'
-                : 'Sign in with your Email & Password (synced live on PC & Mobile)'}
+              {needsBootstrapSetup
+                ? 'Complete initial shared cloud register setup for your account'
+                : 'Authorized Staff & Admin Sign In (synced live on PC & Mobile)'}
             </p>
           </div>
 
           <div className="p-4 sm:p-5 space-y-3 text-xs">
-            {/* Switch between Sign In & First-Time Setup */}
-            {!unregisteredEmailNotice && !needsBootstrapSetup && (
-              <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl font-bold text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signin');
-                    setErrorMsg(null);
-                    setInfoMsg(null);
-                  }}
-                  className={`py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                    mode === 'signin'
-                      ? 'bg-slate-900 text-emerald-400 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Staff / Admin Sign In</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('setup');
-                    setErrorMsg(null);
-                    setInfoMsg(null);
-                  }}
-                  className={`py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                    mode === 'setup'
-                      ? 'bg-emerald-700 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>First-Time Cloud Setup</span>
-                </button>
-              </div>
-            )}
 
             {unregisteredEmailNotice && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl space-y-2.5 text-xs">
@@ -221,7 +168,7 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            {!unregisteredEmailNotice && mode === 'signin' && (
+            {!unregisteredEmailNotice && !needsBootstrapSetup && (
               <form onSubmit={handleSignInSubmit} className="space-y-3.5">
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Email Address:</label>
@@ -280,24 +227,20 @@ export const LoginPage: React.FC = () => {
               </form>
             )}
 
-            {!unregisteredEmailNotice && mode === 'setup' && (
+            {!unregisteredEmailNotice && needsBootstrapSetup && (
               <form onSubmit={handleSetupSubmit} className="space-y-2.5">
                 <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900 leading-snug space-y-1.5">
                   <div>
-                    {needsBootstrapSetup
-                      ? `Signed in as ${firebaseUserEmail}. Complete setup below to initialize the shared cloud register.`
-                      : 'Use this only once on your very first setup to create the Master Admin email login.'}
+                    {`Signed in as ${firebaseUserEmail}. Complete setup below to initialize the shared cloud register.`}
                   </div>
-                  {needsBootstrapSetup && (
-                    <button
-                      type="button"
-                      onClick={() => logout()}
-                      className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <LogOut className="w-3 h-3" />
-                      <span>Use another email (e.g. irshaduswibyan3774@gmail.com)</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => logout()}
+                    className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>Use another email (e.g. irshaduswibyan3774@gmail.com)</span>
+                  </button>
                 </div>
 
                 <div>
@@ -310,50 +253,6 @@ export const LoginPage: React.FC = () => {
                     className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   />
                 </div>
-
-                {!needsBootstrapSetup && (
-                  <>
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-0.5">Admin Email:</label>
-                      <input
-                        type="email"
-                        required
-                        placeholder="e.g. irshaduswibyan3774@gmail.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-0.5">
-                        Create Password (min 6 characters):
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          minLength={6}
-                          placeholder="Minimum 6 characters"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          className="w-full pl-3 pr-9 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                        >
-                          {showPassword ? (
-                            <EyeOff className="w-4 h-4" />
-                          ) : (
-                            <Eye className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
 
                 {localBackupCount > 0 && (
                   <label className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2 cursor-pointer">
