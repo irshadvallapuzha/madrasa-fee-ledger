@@ -2209,7 +2209,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const updatedResidentsList = residents.map((r) => {
       const orderEntry = memberOrder.find((m) => m.residentId === r.id);
-      const newSerial = orderEntry ? orderEntry.newSerial : r.serialNumber;
+      const newSerial = orderEntry
+        ? orderEntry.newSerial
+        : getMemberSerialForYear(r, selectedYear);
 
       let updatedStudents = r.students;
       if (promoteStudents) {

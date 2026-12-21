@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import {
   X,
@@ -29,22 +29,40 @@ export const NewYearWizardModal: React.FC<NewYearWizardModalProps> = ({
 
   const [newYearInput, setNewYearInput] = useState<number>(suggestedNextYear);
   const [promoteStudents, setPromoteStudents] = useState<boolean>(true);
+  const [memberSearch, setMemberSearch] = useState<string>('');
+
+  const buildOrderFromResidents = () => {
+    return residents
+      .slice()
+      .sort(
+        (a, b) =>
+          getMemberSerialForYear(a, selectedYear) -
+          getMemberSerialForYear(b, selectedYear)
+      )
+      .map((r, idx) => {
+        const currentSerial = getMemberSerialForYear(r, selectedYear);
+        return {
+          residentId: r.id,
+          name: r.name,
+          permanentId: r.permanentId,
+          currentSerial,
+          newSerial: currentSerial || idx + 1,
+        };
+      });
+  };
 
   // Initialize member order from current year
   const [memberOrder, setMemberOrder] = useState<
     Array<{ residentId: string; name: string; permanentId: string; currentSerial: number; newSerial: number }>
-  >(() => {
-    return residents
-      .slice()
-      .sort((a, b) => getMemberSerialForYear(a, selectedYear) - getMemberSerialForYear(b, selectedYear))
-      .map((r, idx) => ({
-        residentId: r.id,
-        name: r.name,
-        permanentId: r.permanentId,
-        currentSerial: getMemberSerialForYear(r, selectedYear),
-        newSerial: idx + 1,
-      }));
-  });
+  >(() => buildOrderFromResidents());
+
+  // Always refresh full live member list and next year when opening the wizard
+  useEffect(() => {
+    if (!isOpen) return;
+    setNewYearInput(maxYear + 1);
+    setMemberSearch('');
+    setMemberOrder(buildOrderFromResidents());
+  }, [isOpen, residents.length, selectedYear, maxYear]);
 
   if (!isOpen) return null;
 
@@ -159,17 +177,50 @@ export const NewYearWizardModal: React.FC<NewYearWizardModalProps> = ({
 
           {/* Members Ordering List */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
               <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
                 Member Order for Year {newYearInput} ({memberOrder.length} Members):
               </span>
-              <span className="text-[11px] text-slate-500">
-                Use arrows or edit Sl # directly
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMemberOrder((prev) =>
+                      prev.map((m, idx) => ({ ...m, newSerial: idx + 1 }))
+                    )
+                  }
+                  className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded text-[10px] font-bold text-slate-700 cursor-pointer"
+                >
+                  Renumber 1–{memberOrder.length}
+                </button>
+                <span className="text-[11px] text-slate-500">
+                  Arrows or edit Sl #
+                </span>
+              </div>
             </div>
 
+            <input
+              type="text"
+              placeholder="Quick filter list by Name, ID, or Sl #..."
+              value={memberSearch}
+              onChange={(e) => setMemberSearch(e.target.value)}
+              className="w-full mb-2 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+            />
+
             <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1 border border-slate-200 rounded-xl p-2 bg-slate-50/50">
-              {memberOrder.map((m, idx) => (
+              {memberOrder
+                .map((m, idx) => ({ m, idx }))
+                .filter(({ m }) => {
+                  if (!memberSearch.trim()) return true;
+                  const q = memberSearch.toLowerCase().trim();
+                  return (
+                    m.name.toLowerCase().includes(q) ||
+                    m.permanentId.toLowerCase().includes(q) ||
+                    String(m.currentSerial).includes(q) ||
+                    String(m.newSerial).includes(q)
+                  );
+                })
+                .map(({ m, idx }) => (
                 <div
                   key={m.residentId}
                   className="p-2 bg-white rounded-lg border border-slate-200 flex items-center justify-between text-xs hover:border-emerald-300"
