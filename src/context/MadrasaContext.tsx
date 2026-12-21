@@ -318,7 +318,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [selectedYear, setSelectedYear] = useState<number>(2026);
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(10);
-  const [selectedResidentId, setSelectedResidentId] = useState<string | null>('57');
+  const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
   const [isUsthadMobileMode, setIsUsthadMobileMode] = useState<boolean>(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
 
@@ -439,11 +439,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
         list.sort((a, b) => (a.serialNumber || 0) - (b.serialNumber || 0));
         setResidents(list);
-        if (list.length > 0) {
-          setSelectedResidentId((prev) =>
-            prev && list.some((r) => r.id === prev) ? prev : list[0].id
-          );
-        }
+        setSelectedResidentId((prev) =>
+          prev && list.some((r) => r.id === prev) ? prev : null
+        );
         setCloudStatus('synced');
         setLastSaved(new Date());
       },
@@ -1351,7 +1349,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setResidents(nextResidents);
     setLedgerEntries((prev) => prev.filter((entry) => entry.residentId !== id));
     if (selectedResidentId === id) {
-      setSelectedResidentId(nextResidents[0]?.id || null);
+      setSelectedResidentId(null);
     }
 
     runCloudWrite(async () => {
@@ -1378,9 +1376,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const bulkImportResidents = (importedList: Resident[], mode: 'append' | 'replace') => {
     if (mode === 'replace') {
       setResidents(importedList);
-      if (importedList.length > 0) {
-        setSelectedResidentId(importedList[0].id);
-      }
+      setSelectedResidentId(null);
       runCloudWrite(async () => {
         if (activeUidRef.current) {
           await syncSnapshotToCloud({
@@ -2074,7 +2070,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setLedgerEntries(INITIAL_LEDGER_ENTRIES);
     setSelectedYear(2026);
     setSelectedMonthIdx(10);
-    setSelectedResidentId('57');
+    setSelectedResidentId(null);
 
     if (activeUidRef.current) {
       const uid = activeUidRef.current;

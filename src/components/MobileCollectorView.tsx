@@ -54,28 +54,42 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
 
   // Selected Resident for collection
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedResidentId, setSelectedResidentId] = useState<string>(
-    residents[0]?.id || ''
-  );
+  const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([selectedMonthIdx]);
 
   const currentResident = useMemo(() => {
-    return residents.find((r) => r.id === selectedResidentId) || residents[0];
+    if (!selectedResidentId) return null;
+    return residents.find((r) => r.id === selectedResidentId) || null;
   }, [residents, selectedResidentId]);
 
-  // Filtered residents list
+  // Filtered residents list (including active year serial)
   const filteredResidents = useMemo(() => {
     if (!searchQuery.trim()) return residents;
     const q = searchQuery.toLowerCase().trim();
-    return residents.filter(
-      (r) =>
+    const matches = residents.filter((r) => {
+      const yearSerial = getMemberSerialForYear(r, selectedYear).toString();
+      return (
+        yearSerial.includes(q) ||
         r.serialNumber.toString().includes(q) ||
         r.permanentId.toLowerCase().includes(q) ||
         r.formattedSerial.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
-        (r.englishName && r.englishName.toLowerCase().includes(q))
-    );
-  }, [residents, searchQuery]);
+        (r.englishName && r.englishName.toLowerCase().includes(q)) ||
+        (r.houseName && r.houseName.toLowerCase().includes(q))
+      );
+    });
+    return matches.sort((a, b) => {
+      const aExact =
+        getMemberSerialForYear(a, selectedYear).toString() === q ||
+        a.serialNumber.toString() === q;
+      const bExact =
+        getMemberSerialForYear(b, selectedYear).toString() === q ||
+        b.serialNumber.toString() === q;
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+      return getMemberSerialForYear(a, selectedYear) - getMemberSerialForYear(b, selectedYear);
+    });
+  }, [residents, searchQuery, selectedYear]);
 
   // Total fee calculation
   const totalAmount = useMemo(() => {
@@ -127,8 +141,6 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
 
     setSelectedMonths([]);
   };
-
-  if (!currentResident) return null;
 
   return (
     <div className="max-w-md mx-auto bg-slate-100 min-h-[90vh] pb-24 shadow-lg rounded-2xl overflow-hidden border border-slate-300 text-xs">
@@ -187,49 +199,78 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
 
       {/* Quick Search Folio */}
       <div className="p-3 bg-white border-b border-slate-200">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search Sl #, ID, or Name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search Sl #, ID, or Name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim() && filteredResidents.length > 0) {
+                  e.preventDefault();
+                  setSelectedResidentId(filteredResidents[0].id);
+                  setSearchQuery('');
+                  setSelectedMonths([]);
+                }
+              }}
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            />
+          </div>
+          {currentResident && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedResidentId(null);
+                setSelectedMonths([]);
+              }}
+              className="px-2.5 py-2 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-300 hover:border-red-300 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Clear
+            </button>
+          )}
         </div>
 
         {searchQuery.trim() && (
           <div className="mt-1.5 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg">
-            {filteredResidents.map((r) => {
-              const sl = getMemberSerialForYear(r, selectedYear);
-              return (
-                <button
-                  key={r.id}
-                  onClick={() => {
-                    setSelectedResidentId(r.id);
-                    setSearchQuery('');
-                  }}
-                  className="w-full text-left p-2.5 border-b border-slate-100 flex items-center justify-between text-xs hover:bg-emerald-50"
-                >
-                  <div>
-                    <span className="font-extrabold text-emerald-900 mr-1.5 font-mono">
-                      #{sl}
-                    </span>
-                    <span className="text-[10px] bg-slate-100 text-slate-700 px-1 py-0.2 rounded font-mono mr-1">
-                      {r.permanentId}
-                    </span>
-                    <span className="font-bold text-slate-800 font-malayalam">
-                      {r.name}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+            {filteredResidents.length > 0 ? (
+              filteredResidents.map((r) => {
+                const sl = getMemberSerialForYear(r, selectedYear);
+                return (
+                  <button
+                    key={r.id}
+                    onClick={() => {
+                      setSelectedResidentId(r.id);
+                      setSearchQuery('');
+                      setSelectedMonths([]);
+                    }}
+                    className="w-full text-left p-2.5 border-b border-slate-100 flex items-center justify-between text-xs hover:bg-emerald-50"
+                  >
+                    <div>
+                      <span className="font-extrabold text-emerald-900 mr-1.5 font-mono">
+                        #{sl}
+                      </span>
+                      <span className="text-[10px] bg-slate-100 text-slate-700 px-1 py-0.2 rounded font-mono mr-1">
+                        {r.permanentId}
+                      </span>
+                      <span className="font-bold text-slate-800 font-malayalam">
+                        {r.name}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="p-3 text-center text-xs text-slate-500">No members matched</div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Selected Resident Card */}
+      {currentResident ? (
+        <>
+          {/* Selected Resident Card */}
       <div className="p-3">
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
           <div className="flex items-center justify-between mb-1">
@@ -357,6 +398,20 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
           <span>Collect & Issue Receipt</span>
         </button>
       </div>
+        </>
+      ) : (
+        <div className="p-6 text-center">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+            <Search className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+            <p className="font-bold text-slate-800 text-sm mb-1">
+              Search Member to Collect Fees
+            </p>
+            <p className="text-xs text-slate-500">
+              Enter a Serial Number (Sl #), Permanent ID, or Name in the search bar above.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -41,7 +41,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [targetResidentId, setTargetResidentId] = useState<string>(
-    preSelectedResident ? preSelectedResident.id : residents[0]?.id || ''
+    preSelectedResident ? preSelectedResident.id : ''
   );
   const [payYear, setPayYear] = useState<number>(selectedYear);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
@@ -62,11 +62,11 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
 
   React.useEffect(() => {
-    if (preSelectedResident) {
-      setTargetResidentId(preSelectedResident.id);
-      setSelectedMonths([]);
-    }
-  }, [preSelectedResident]);
+    if (!isOpen) return;
+    setTargetResidentId(preSelectedResident ? preSelectedResident.id : '');
+    setSearchQuery('');
+    setSelectedMonths([]);
+  }, [isOpen, preSelectedResident]);
 
   const handleCollectorChange = (colId: string) => {
     setCollectorId(colId);
@@ -78,21 +78,37 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
   };
 
   const selectedResident = useMemo(() => {
-    return residents.find((r) => r.id === targetResidentId) || residents[0];
+    if (!targetResidentId) return null;
+    return residents.find((r) => r.id === targetResidentId) || null;
   }, [residents, targetResidentId]);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase().trim();
-    return residents.filter(
-      (r) =>
+    const matches = residents.filter((r) => {
+      const yearSerial = getMemberSerialForYear(r, payYear).toString();
+      return (
+        yearSerial.includes(q) ||
         r.serialNumber.toString().includes(q) ||
         r.permanentId.toLowerCase().includes(q) ||
         r.formattedSerial.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
-        (r.englishName && r.englishName.toLowerCase().includes(q))
-    );
-  }, [residents, searchQuery]);
+        (r.englishName && r.englishName.toLowerCase().includes(q)) ||
+        (r.houseName && r.houseName.toLowerCase().includes(q))
+      );
+    });
+    return matches.sort((a, b) => {
+      const aExact =
+        getMemberSerialForYear(a, payYear).toString() === q ||
+        a.serialNumber.toString() === q;
+      const bExact =
+        getMemberSerialForYear(b, payYear).toString() === q ||
+        b.serialNumber.toString() === q;
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+      return getMemberSerialForYear(a, payYear) - getMemberSerialForYear(b, payYear);
+    });
+  }, [residents, searchQuery, payYear]);
 
   const totalAmount = useMemo(() => {
     if (!selectedResident) return 0;
@@ -102,7 +118,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     }, 0);
   }, [selectedResident, payYear, selectedMonths, feeRules]);
 
-  if (!isOpen || !selectedResident) return null;
+  if (!isOpen) return null;
 
   const toggleMonth = (mIdx: number) => {
     if (selectedMonths.includes(mIdx)) {
@@ -112,11 +128,13 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     }
   };
 
-  const currentYearSerial = getMemberSerialForYear(selectedResident, payYear);
+  const currentYearSerial = selectedResident
+    ? getMemberSerialForYear(selectedResident, payYear)
+    : null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedMonths.length === 0) return;
+    if (!selectedResident || selectedMonths.length === 0) return;
 
     const col = collectors.find((c) => c.id === collectorId);
     const collectorName = col ? col.name : 'Usthad Collection';
@@ -196,68 +214,87 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 placeholder="Search Sl #, ID, or Name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchQuery.trim() && searchResults.length > 0) {
+                    e.preventDefault();
+                    setTargetResidentId(searchResults[0].id);
+                    setSearchQuery('');
+                    setSelectedMonths([]);
+                  }
+                }}
+                autoFocus={!selectedResident}
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
               />
               <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2" />
-              {searchResults.length > 0 && (
+              {searchQuery.trim() && (
                 <div className="absolute top-full left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg z-30">
-                  {searchResults.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => {
-                        setTargetResidentId(r.id);
-                        setSearchQuery('');
-                        setSelectedMonths([]);
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 border-b border-slate-100 flex items-center justify-between"
-                    >
-                      <span className="font-bold text-emerald-900">
-                        #{getMemberSerialForYear(r, payYear)} ({r.permanentId}) - {r.name}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        {r.students.length} Students
-                      </span>
-                    </button>
-                  ))}
+                  {searchResults.length > 0 ? (
+                    searchResults.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setTargetResidentId(r.id);
+                          setSearchQuery('');
+                          setSelectedMonths([]);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 border-b border-slate-100 flex items-center justify-between"
+                      >
+                        <span className="font-bold text-emerald-900">
+                          #{getMemberSerialForYear(r, payYear)} ({r.permanentId}) - {r.name}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {r.students.length} Students
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="p-3 text-center text-xs text-slate-500">
+                      No members matched
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
             {/* Selected Member Display Card */}
-            <div className="mt-2 p-2.5 bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className="font-mono font-bold text-slate-900 text-xs">
-                    Sl #{currentYearSerial}
+            {selectedResident && (
+              <div className="mt-2 p-2.5 bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className="font-mono font-bold text-slate-900 text-xs">
+                      Sl #{currentYearSerial}
+                    </span>
+                    <span className="font-mono text-[10px] bg-slate-900 text-emerald-400 px-1.5 py-0.2 rounded font-semibold border border-slate-800">
+                      {selectedResident.permanentId}
+                    </span>
+                  </div>
+                  <span className="font-extrabold text-slate-900 font-malayalam text-sm">
+                    {selectedResident.name}
                   </span>
-                  <span className="font-mono text-[10px] bg-slate-900 text-emerald-400 px-1.5 py-0.2 rounded font-semibold border border-slate-800">
-                    {selectedResident.permanentId}
-                  </span>
+                  {selectedResident.englishName && (
+                    <span className="text-xs text-slate-500 ml-1.5">
+                      ({selectedResident.englishName})
+                    </span>
+                  )}
                 </div>
-                <span className="font-extrabold text-slate-900 font-malayalam text-sm">
-                  {selectedResident.name}
-                </span>
-                {selectedResident.englishName && (
-                  <span className="text-xs text-slate-500 ml-1.5">
-                    ({selectedResident.englishName})
+                <div className="text-right">
+                  <span className="text-xs font-bold text-teal-800 block">
+                    {selectedResident.students.length > 0
+                      ? `${selectedResident.students.length} Students`
+                      : 'Mahallu Rate'}
                   </span>
-                )}
+                  {selectedResident.houseName && (
+                    <span className="text-[10px] text-slate-500">{selectedResident.houseName}</span>
+                  )}
+                </div>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-bold text-teal-800 block">
-                  {selectedResident.students.length > 0
-                    ? `${selectedResident.students.length} Students`
-                    : 'Mahallu Rate'}
-                </span>
-                {selectedResident.houseName && (
-                  <span className="text-[10px] text-slate-500">{selectedResident.houseName}</span>
-                )}
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Year Switcher */}
+          {selectedResident ? (
+            <>
+              {/* Year Switcher */}
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-700">Fee Year:</label>
             <select
@@ -466,6 +503,25 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
               Record Payment ({formatCurrency(totalAmount)})
             </button>
           </div>
+            </>
+          ) : (
+            <div className="py-6 px-4 text-center bg-slate-50 border border-slate-200 rounded-xl">
+              <Search className="w-7 h-7 text-emerald-600 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-800 mb-1">
+                Search for a Member Above
+              </p>
+              <p className="text-xs text-slate-500 mb-4">
+                Enter a Serial Number (Sl #), Permanent ID, or Member Name to select months and record payment.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white transition cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

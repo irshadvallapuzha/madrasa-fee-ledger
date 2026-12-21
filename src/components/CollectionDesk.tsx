@@ -31,6 +31,7 @@ import {
   AlertCircle,
   User,
   Edit2,
+  X,
 } from 'lucide-react';
 import { StudentInlineEditor } from './StudentInlineEditor';
 
@@ -132,32 +133,38 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   };
 
   const currentResident = useMemo(() => {
-    if (!selectedResidentId && residents.length > 0) {
-      return residents[0];
-    }
-    return residents.find((r) => r.id === selectedResidentId) || residents[0];
+    if (!selectedResidentId) return null;
+    return residents.find((r) => r.id === selectedResidentId) || null;
   }, [residents, selectedResidentId]);
 
-  useEffect(() => {
-    if (!selectedResidentId && currentResident) {
-      setSelectedResidentId(currentResident.id);
-    }
-  }, [selectedResidentId, currentResident, setSelectedResidentId]);
-
-  // Filter residents for search
+  // Filter residents for search (including active year's serial number)
   const filteredResidents = useMemo(() => {
     if (!searchQuery.trim()) return residents;
     const q = searchQuery.toLowerCase().trim();
-    return residents.filter(
-      (r) =>
+    const matches = residents.filter((r) => {
+      const yearSerial = getMemberSerialForYear(r, selectedYear).toString();
+      return (
+        yearSerial.includes(q) ||
         r.serialNumber.toString().includes(q) ||
         r.permanentId.toLowerCase().includes(q) ||
         r.formattedSerial.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
         (r.englishName && r.englishName.toLowerCase().includes(q)) ||
         (r.houseName && r.houseName.toLowerCase().includes(q))
-    );
-  }, [residents, searchQuery]);
+      );
+    });
+    return matches.sort((a, b) => {
+      const aExact =
+        getMemberSerialForYear(a, selectedYear).toString() === q ||
+        a.serialNumber.toString() === q;
+      const bExact =
+        getMemberSerialForYear(b, selectedYear).toString() === q ||
+        b.serialNumber.toString() === q;
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+      return getMemberSerialForYear(a, selectedYear) - getMemberSerialForYear(b, selectedYear);
+    });
+  }, [residents, searchQuery, selectedYear]);
 
   const handlePrevResident = () => {
     if (!currentResident) return;
@@ -314,15 +321,17 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     }
   };
 
-  if (!currentResident) {
+  if (residents.length === 0) {
     return (
-      <div className="bg-white rounded-xl p-8 text-center border border-slate-200">
+      <div className="bg-white rounded-xl p-8 text-center border border-slate-200 mb-6">
         <p className="text-slate-500">No resident records found. Add a resident to get started.</p>
       </div>
     );
   }
 
-  const currentYearSerial = getMemberSerialForYear(currentResident, selectedYear);
+  const currentYearSerial = currentResident
+    ? getMemberSerialForYear(currentResident, selectedYear)
+    : null;
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-8 overflow-hidden">
@@ -337,6 +346,14 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchQuery.trim() && filteredResidents.length > 0) {
+                e.preventDefault();
+                setSelectedResidentId(filteredResidents[0].id);
+                setSearchQuery('');
+                setSelectedMonthsToPay([]);
+              }
+            }}
             placeholder="Search Serial #, Permanent ID, Name..."
             className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm"
           />
@@ -383,39 +400,58 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         </div>
 
         {/* Quick Navigator with Permanent ID & Current Year Serial */}
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handlePrevResident}
-              className="p-1.5 bg-white border border-slate-300 rounded-md hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-              title="Previous Member"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="px-3 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-              <span>{selectedYear}/#{currentYearSerial}</span>
-              <span className="text-[10px] bg-slate-800 text-teal-300 px-1.5 py-0.2 rounded font-mono border border-slate-700">
-                {currentResident.permanentId}
-              </span>
+        {currentResident ? (
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={handlePrevResident}
+                className="p-1.5 bg-white border border-slate-300 rounded-md hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                title="Previous Member"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="px-3 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                <span>{selectedYear}/#{currentYearSerial}</span>
+                <span className="text-[10px] bg-slate-800 text-teal-300 px-1.5 py-0.2 rounded font-mono border border-slate-700">
+                  {currentResident.permanentId}
+                </span>
+              </div>
+              <button
+                onClick={handleNextResident}
+                className="p-1.5 bg-white border border-slate-300 rounded-md hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                title="Next Member"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedResidentId(null);
+                  setSelectedMonthsToPay([]);
+                }}
+                className="p-1.5 bg-white border border-slate-300 rounded-md hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 transition cursor-pointer"
+                title="Clear Selected Member"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={handleNextResident}
-              className="p-1.5 bg-white border border-slate-300 rounded-md hover:bg-slate-100 text-slate-700 transition cursor-pointer"
-              title="Next Member"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
 
-          {isAdmin && (
-            <button
-              onClick={() => onOpenEditResident(currentResident.id)}
-              className="ml-2 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-md transition cursor-pointer"
-            >
-              Edit Member
-            </button>
-          )}
-        </div>
+            {isAdmin && (
+              <button
+                onClick={() => onOpenEditResident(currentResident.id)}
+                className="ml-2 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-md transition cursor-pointer"
+              >
+                Edit Member
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span className="px-2.5 py-1 bg-white border border-slate-200 rounded-md text-slate-600">
+              {residents.length} Members • Enter Sl # or Name
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Success Banner */}
@@ -434,8 +470,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         </div>
       )}
 
-      {/* 3-Column Quick Collection Desk */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+      {/* 3-Column Quick Collection Desk (only shown after selecting/searching a member) */}
+      {currentResident ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
         {/* COLUMN 1: Resident & Student Manager (4 cols) */}
         <div className="lg:col-span-4 p-5 flex flex-col justify-between">
           <div>
@@ -1184,6 +1221,26 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           </form>
         </div>
       </div>
+      ) : (
+        <div className="px-4 py-4 sm:px-6 bg-white flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+              <Search className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="font-semibold text-slate-800">
+                Enter a Serial Number (Sl #), Permanent ID, or Member Name above
+              </p>
+              <p className="text-[11px] text-slate-500">
+                No member is opened automatically. Search above or click any row in the Master Ledger below.
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md border border-slate-200 shrink-0">
+            {residents.length} Members in Register
+          </span>
+        </div>
+      )}
     </div>
   );
 };
