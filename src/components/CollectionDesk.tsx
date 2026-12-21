@@ -6,11 +6,14 @@ import {
   CLASSES_LIST,
 } from '../types';
 import {
+  YearMonthItem,
   calculateMonthlyFee,
   calculateYearlySummary,
   calculateAllYearsBalance,
   formatCurrency,
-  formatMonthsSpan,
+  formatCrossYearMonthsSpan,
+  getSelectablePayYears,
+  normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
 import { ReceiptData } from './modals/ReceiptModal';
 import {
@@ -92,8 +95,14 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     setStoppingStudentId(null);
   }, [selectedResidentId]);
 
-  // Col 3: Multi-month collection form state
-  const [selectedMonthsToPay, setSelectedMonthsToPay] = useState<number[]>([]);
+  // Col 3: Multi-month collection form state (supports cross-year receipts)
+  const payYears = useMemo(() => getSelectablePayYears(years), [years]);
+  const [deskPayYear, setDeskPayYear] = useState<number>(selectedYear);
+  const [selectedMonthsToPay, setSelectedMonthsToPay] = useState<YearMonthItem[]>([]);
+
+  useEffect(() => {
+    setDeskPayYear(selectedYear);
+  }, [selectedYear]);
 
   // Default collector to current logged-in Usthad or first collector
   const defaultCol = useMemo(() => {
@@ -205,47 +214,60 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     if (!currentResident) return [];
     const indices: number[] = [];
     for (let m = 0; m < 12; m++) {
-      const monthKey = `${MONTH_NAMES[m]} ${selectedYear}`;
+      const monthKey = `${MONTH_NAMES[m]} ${deskPayYear}`;
       if (!currentResident.months[monthKey]?.paid) {
         indices.push(m);
       }
     }
     return indices;
-  }, [currentResident, selectedYear]);
+  }, [currentResident, deskPayYear]);
 
   const multiMonthTotal = useMemo(() => {
     if (!currentResident) return 0;
-    return selectedMonthsToPay.reduce((sum, mIdx) => {
-      const { fee } = calculateMonthlyFee(currentResident, selectedYear, mIdx, feeRules);
+    return selectedMonthsToPay.reduce((sum, item) => {
+      const { fee } = calculateMonthlyFee(currentResident, item.year, item.monthIdx, feeRules);
       return sum + fee;
     }, 0);
-  }, [currentResident, selectedYear, selectedMonthsToPay, feeRules]);
+  }, [currentResident, selectedMonthsToPay, feeRules]);
 
   const toggleMonthSelection = (mIdx: number) => {
-    if (selectedMonthsToPay.includes(mIdx)) {
-      setSelectedMonthsToPay(selectedMonthsToPay.filter((i) => i !== mIdx));
+    const exists = selectedMonthsToPay.some(
+      (i) => i.year === deskPayYear && i.monthIdx === mIdx
+    );
+    if (exists) {
+      setSelectedMonthsToPay(
+        selectedMonthsToPay.filter((i) => !(i.year === deskPayYear && i.monthIdx === mIdx))
+      );
     } else {
-      setSelectedMonthsToPay([...selectedMonthsToPay, mIdx].sort((a, b) => a - b));
+      setSelectedMonthsToPay(
+        normalizeSortedYearMonths([...selectedMonthsToPay, { year: deskPayYear, monthIdx: mIdx }])
+      );
     }
+  };
+
+  const replaceCurrentYearSelections = (indices: number[]) => {
+    const otherYears = selectedMonthsToPay.filter((i) => i.year !== deskPayYear);
+    const next = indices.map((mIdx) => ({ year: deskPayYear, monthIdx: mIdx }));
+    setSelectedMonthsToPay(normalizeSortedYearMonths([...otherYears, ...next]));
   };
 
   const selectUpToCurrent = () => {
     const valid = unpaidMonthIndices.filter((idx) => idx <= selectedMonthIdx);
-    setSelectedMonthsToPay(valid);
+    replaceCurrentYearSelections(valid);
   };
 
   const selectNext3 = () => {
     const valid = unpaidMonthIndices.slice(0, 3);
-    setSelectedMonthsToPay(valid);
+    replaceCurrentYearSelections(valid);
   };
 
   const selectNext6 = () => {
     const valid = unpaidMonthIndices.slice(0, 6);
-    setSelectedMonthsToPay(valid);
+    replaceCurrentYearSelections(valid);
   };
 
   const selectAllUnpaid = () => {
-    setSelectedMonthsToPay([...unpaidMonthIndices]);
+    replaceCurrentYearSelections(unpaidMonthIndices);
   };
 
   const clearSelection = () => {
@@ -296,8 +318,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
       const res = recordPayment({
         residentId: currentResident.id,
-        year: selectedYear,
-        monthIndices: selectedMonthsToPay,
+        year: deskPayYear,
+        monthIndices: selectedMonthsToPay.map((i) => i.monthIdx),
+        yearMonths: selectedMonthsToPay,
         collectorName,
         receiptBook: cleanBook,
         receiptSheet,
@@ -996,14 +1019,33 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         {/* COLUMN 3: Multi-Month Collection Form (4 cols) - Notes section removed */}
         <div className="lg:col-span-4 p-5 flex flex-col justify-between bg-white">
           <form onSubmit={handlePaymentSubmit}>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1">
                 <CreditCard className="w-4 h-4 text-emerald-600" />
                 <span>Multi-Month Collection Desk</span>
               </span>
-              <span className="text-xs font-bold text-emerald-700">
-                Year: {selectedYear}
-              </span>
+              <div className="flex items-center gap-1 flex-wrap">
+                {payYears.map((y) => {
+                  const cnt = selectedMonthsToPay.filter((i) => i.year === y).length;
+                  return (
+                    <button
+                      key={y}
+                      type="button"
+                      onClick={() => setDeskPayYear(y)}
+                      className={`px-2 py-0.5 rounded text-[11px] font-bold border transition cursor-pointer ${
+                        deskPayYear === y
+                          ? 'bg-slate-900 text-emerald-400 border-slate-900'
+                          : cnt > 0
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                      }`}
+                    >
+                      {y}
+                      {cnt > 0 ? ` (${cnt})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Unpaid Month Selection Grid */}
@@ -1059,12 +1101,14 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               {/* 12-Month Check Grid */}
               <div className="grid grid-cols-4 gap-1.5">
                 {MONTH_SHORT_NAMES.map((mShort, idx) => {
-                  const monthKey = `${MONTH_NAMES[idx]} ${selectedYear}`;
+                  const monthKey = `${MONTH_NAMES[idx]} ${deskPayYear}`;
                   const isAlreadyPaid = currentResident.months[monthKey]?.paid;
-                  const isChecked = selectedMonthsToPay.includes(idx);
+                  const isChecked = selectedMonthsToPay.some(
+                    (i) => i.year === deskPayYear && i.monthIdx === idx
+                  );
                   const { fee } = calculateMonthlyFee(
                     currentResident,
-                    selectedYear,
+                    deskPayYear,
                     idx,
                     feeRules
                   );
@@ -1101,7 +1145,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 </span>
                 <span className="text-[11px] text-teal-300">
                   {selectedMonthsToPay.length > 0
-                    ? formatMonthsSpan(selectedMonthsToPay, selectedYear)
+                    ? formatCrossYearMonthsSpan(selectedMonthsToPay)
                     : 'No months selected'}
                 </span>
               </div>

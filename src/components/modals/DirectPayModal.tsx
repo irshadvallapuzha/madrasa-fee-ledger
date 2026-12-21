@@ -2,9 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident } from '../../types';
 import {
+  YearMonthItem,
   calculateMonthlyFee,
   formatCurrency,
-  formatMonthsSpan,
+  formatCrossYearMonthsSpan,
+  getSelectablePayYears,
+  normalizeSortedYearMonths,
 } from '../../utils/feeCalculator';
 import {
   X,
@@ -44,8 +47,9 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
   const [targetResidentId, setTargetResidentId] = useState<string>(
     preSelectedResident ? preSelectedResident.id : ''
   );
+  const payYears = useMemo(() => getSelectablePayYears(years), [years]);
   const [payYear, setPayYear] = useState<number>(selectedYear);
-  const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
+  const [selectedMonths, setSelectedMonths] = useState<YearMonthItem[]>([]);
 
   // Default collector to current logged in usthad or first collector
   const defaultCol = useMemo(() => {
@@ -128,19 +132,26 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
 
   const totalAmount = useMemo(() => {
     if (!selectedResident) return 0;
-    return selectedMonths.reduce((sum, mIdx) => {
-      const { fee } = calculateMonthlyFee(selectedResident, payYear, mIdx, feeRules);
+    return selectedMonths.reduce((sum, item) => {
+      const { fee } = calculateMonthlyFee(selectedResident, item.year, item.monthIdx, feeRules);
       return sum + fee;
     }, 0);
-  }, [selectedResident, payYear, selectedMonths, feeRules]);
+  }, [selectedResident, selectedMonths, feeRules]);
 
   if (!isOpen) return null;
 
   const toggleMonth = (mIdx: number) => {
-    if (selectedMonths.includes(mIdx)) {
-      setSelectedMonths(selectedMonths.filter((i) => i !== mIdx));
+    const exists = selectedMonths.some(
+      (i) => i.year === payYear && i.monthIdx === mIdx
+    );
+    if (exists) {
+      setSelectedMonths(
+        selectedMonths.filter((i) => !(i.year === payYear && i.monthIdx === mIdx))
+      );
     } else {
-      setSelectedMonths([...selectedMonths, mIdx].sort((a, b) => a - b));
+      setSelectedMonths(
+        normalizeSortedYearMonths([...selectedMonths, { year: payYear, monthIdx: mIdx }])
+      );
     }
   };
 
@@ -172,7 +183,8 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     const res = recordPayment({
       residentId: selectedResident.id,
       year: payYear,
-      monthIndices: selectedMonths,
+      monthIndices: selectedMonths.map((i) => i.monthIdx),
+      yearMonths: selectedMonths,
       collectorName,
       receiptBook: cleanBook,
       receiptSheet,
@@ -315,49 +327,78 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
 
           {selectedResident ? (
             <>
-              {/* Year Switcher */}
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-700">Fee Year:</label>
-            <select
-              value={payYear}
-              onChange={(e) => {
-                setPayYear(Number(e.target.value));
-                setSelectedMonths([]);
-              }}
-              className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold text-emerald-900"
-            >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  Year {y}
-                </option>
-              ))}
-            </select>
+              {/* Year Switcher (Keeps selected months across years!) */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block">Fee Year:</label>
+              <span className="text-[10px] text-slate-500">
+                Switch year to add multiple years in 1 receipt
+              </span>
+            </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              {payYears.map((y) => {
+                const countInYear = selectedMonths.filter((i) => i.year === y).length;
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => setPayYear(y)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                      payYear === y
+                        ? 'bg-slate-900 text-emerald-400 border-slate-900 shadow-xs'
+                        : countInYear > 0
+                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {y}
+                    {countInYear > 0 ? ` (${countInYear})` : ''}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Month Picker Buttons */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-semibold text-slate-700">
-                Choose Months to Pay:
+                Choose {payYear} Months:
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const unpaids = MONTH_NAMES.map((_, i) => i).filter(
-                    (i) => !selectedResident.months[`${MONTH_NAMES[i]} ${payYear}`]?.paid
-                  );
-                  setSelectedMonths(unpaids);
-                }}
-                className="text-[11px] text-emerald-700 hover:underline font-semibold cursor-pointer"
-              >
-                Select All Unpaid
-              </button>
+              <div className="flex items-center gap-2">
+                {selectedMonths.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMonths([])}
+                    className="text-[11px] text-red-600 hover:underline font-semibold cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unpaids = MONTH_NAMES.map((_, i) => i)
+                      .filter(
+                        (i) => !selectedResident.months[`${MONTH_NAMES[i]} ${payYear}`]?.paid
+                      )
+                      .map((mIdx) => ({ year: payYear, monthIdx: mIdx }));
+                    const otherYears = selectedMonths.filter((i) => i.year !== payYear);
+                    setSelectedMonths(normalizeSortedYearMonths([...otherYears, ...unpaids]));
+                  }}
+                  className="text-[11px] text-emerald-700 hover:underline font-semibold cursor-pointer"
+                >
+                  All Unpaid ({payYear})
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               {MONTH_SHORT_NAMES.map((mShort, idx) => {
                 const monthKey = `${MONTH_NAMES[idx]} ${payYear}`;
                 const isPaid = selectedResident.months[monthKey]?.paid;
-                const isChecked = selectedMonths.includes(idx);
+                const isChecked = selectedMonths.some(
+                  (i) => i.year === payYear && i.monthIdx === idx
+                );
                 const { fee } = calculateMonthlyFee(
                   selectedResident,
                   payYear,
@@ -397,7 +438,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
               </span>
               <span className="text-xs text-slate-300">
                 {selectedMonths.length > 0
-                  ? formatMonthsSpan(selectedMonths, payYear)
+                  ? formatCrossYearMonthsSpan(selectedMonths)
                   : 'Select months above'}
               </span>
             </div>

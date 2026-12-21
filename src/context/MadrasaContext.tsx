@@ -63,9 +63,11 @@ import {
   ADMIN_USER,
 } from '../data/seedData';
 import {
+  YearMonthItem,
   calculateMonthlyFee,
-  formatMonthsSpan,
+  formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
+  normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
 
 export type CloudSyncStatus = 'connecting' | 'synced' | 'syncing' | 'error';
@@ -148,6 +150,7 @@ interface MadrasaContextType {
     residentId: string;
     year: number;
     monthIndices: number[];
+    yearMonths?: YearMonthItem[];
     collectorName: string;
     receiptBook: string;
     receiptSheet: string;
@@ -947,11 +950,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return resident.serialNumber;
   };
 
-  // Record payment
+  // Record payment (supports single-year or cross-year multi-month receipts)
   const recordPayment = ({
     residentId,
     year,
     monthIndices,
+    yearMonths,
     collectorName,
     receiptBook,
     receiptSheet,
@@ -960,6 +964,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     residentId: string;
     year: number;
     monthIndices: number[];
+    yearMonths?: YearMonthItem[];
     collectorName: string;
     receiptBook: string;
     receiptSheet: string;
@@ -970,16 +975,25 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       throw new Error(`Resident ${residentId} not found`);
     }
 
+    const items: YearMonthItem[] =
+      yearMonths && yearMonths.length > 0
+        ? normalizeSortedYearMonths(yearMonths)
+        : normalizeSortedYearMonths(monthIndices.map((m) => ({ year, monthIdx: m })));
+
+    if (items.length === 0) {
+      throw new Error('Select at least one month to record payment.');
+    }
+
     const paymentGroupId = `grp_${residentId}_${Date.now()}`;
-    const monthsSpan = formatMonthsSpan(monthIndices, year);
-    const batchMonths = monthIndices.map((m) => `${MONTH_NAMES[m]} ${year}`);
+    const monthsSpan = formatCrossYearMonthsSpan(items);
+    const batchMonths = items.map((item) => `${MONTH_NAMES[item.monthIdx]} ${item.year}`);
 
     let totalAmount = 0;
     const updatedMonths = { ...resident.months };
 
-    monthIndices.forEach((m) => {
-      const monthKey = `${MONTH_NAMES[m]} ${year}`;
-      const { fee } = calculateMonthlyFee(resident, year, m, feeRules);
+    items.forEach(({ year: itemYear, monthIdx: m }) => {
+      const monthKey = `${MONTH_NAMES[m]} ${itemYear}`;
+      const { fee } = calculateMonthlyFee(resident, itemYear, m, feeRules);
       totalAmount += fee;
 
       updatedMonths[monthKey] = {
@@ -1014,7 +1028,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       })
     );
 
-    const activeStudents = getActiveStudentsInMonth(resident.students, year, monthIndices[0] ?? 0);
+    const firstItem = items[0];
+    const activeStudents = getActiveStudentsInMonth(
+      resident.students,
+      firstItem.year,
+      firstItem.monthIdx
+    );
     const studentDetails =
       activeStudents.length > 0
         ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
@@ -1023,9 +1042,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const d = new Date(date);
     const collectionMonth = !isNaN(d.getTime())
       ? `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`
-      : `${MONTH_NAMES[selectedMonthIdx]} ${year}`;
+      : `${MONTH_NAMES[selectedMonthIdx]} ${firstItem.year}`;
+    const ledgerYear = !isNaN(d.getTime()) ? d.getFullYear() : firstItem.year;
 
-    const memberSl = getMemberSerialForYear(resident, year);
+    const memberSl = getMemberSerialForYear(resident, firstItem.year);
 
     const newEntry: LedgerEntry = {
       id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -1041,7 +1061,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       amount: totalAmount,
       collectorUsthad: collectorName,
       collectionMonth,
-      year,
+      year: ledgerYear,
     };
 
     setLedgerEntries((prev) => [newEntry, ...prev]);

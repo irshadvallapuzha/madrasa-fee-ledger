@@ -2,8 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident } from '../types';
 import {
+  YearMonthItem,
   calculateMonthlyFee,
   formatCurrency,
+  formatCrossYearMonthsSpan,
+  getSelectablePayYears,
+  normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
 import {
   Smartphone,
@@ -28,6 +32,7 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
     residents,
     collectors,
     feeRules,
+    years,
     selectedYear,
     selectedMonthIdx,
     currentUser,
@@ -35,6 +40,8 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
     getMemberSerialForYear,
     recordPayment,
   } = useMadrasa();
+
+  const payYears = useMemo(() => getSelectablePayYears(years), [years]);
 
   // Active collector from current user or selection
   const defaultCol = useMemo(() => {
@@ -52,10 +59,13 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
     return collectors.find((c) => c.id === activeCollectorId) || collectors[0];
   }, [collectors, activeCollectorId]);
 
-  // Selected Resident for collection
+  // Selected Resident for collection (supports cross-year receipts)
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
-  const [selectedMonths, setSelectedMonths] = useState<number[]>([selectedMonthIdx]);
+  const [mobilePayYear, setMobilePayYear] = useState<number>(selectedYear);
+  const [selectedMonths, setSelectedMonths] = useState<YearMonthItem[]>([
+    { year: selectedYear, monthIdx: selectedMonthIdx },
+  ]);
 
   const currentResident = useMemo(() => {
     if (!selectedResidentId) return null;
@@ -94,17 +104,24 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
   // Total fee calculation
   const totalAmount = useMemo(() => {
     if (!currentResident) return 0;
-    return selectedMonths.reduce((sum, mIdx) => {
-      const { fee } = calculateMonthlyFee(currentResident, selectedYear, mIdx, feeRules);
+    return selectedMonths.reduce((sum, item) => {
+      const { fee } = calculateMonthlyFee(currentResident, item.year, item.monthIdx, feeRules);
       return sum + fee;
     }, 0);
-  }, [currentResident, selectedYear, selectedMonths, feeRules]);
+  }, [currentResident, selectedMonths, feeRules]);
 
   const toggleMonth = (mIdx: number) => {
-    if (selectedMonths.includes(mIdx)) {
-      setSelectedMonths(selectedMonths.filter((m) => m !== mIdx));
+    const exists = selectedMonths.some(
+      (i) => i.year === mobilePayYear && i.monthIdx === mIdx
+    );
+    if (exists) {
+      setSelectedMonths(
+        selectedMonths.filter((i) => !(i.year === mobilePayYear && i.monthIdx === mIdx))
+      );
     } else {
-      setSelectedMonths([...selectedMonths, mIdx].sort((a, b) => a - b));
+      setSelectedMonths(
+        normalizeSortedYearMonths([...selectedMonths, { year: mobilePayYear, monthIdx: mIdx }])
+      );
     }
   };
 
@@ -120,8 +137,9 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
 
     const res = recordPayment({
       residentId: currentResident.id,
-      year: selectedYear,
-      monthIndices: selectedMonths,
+      year: mobilePayYear,
+      monthIndices: selectedMonths.map((i) => i.monthIdx),
+      yearMonths: selectedMonths,
       collectorName: activeCollector.name,
       receiptBook: activeCollector.receiptBook,
       receiptSheet,
@@ -320,31 +338,78 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
       {/* Month Selection Buttons */}
       <div className="px-3">
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
             <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Select Months ({selectedYear}):
+              Select Months ({mobilePayYear}):
             </span>
-            <button
-              onClick={() => {
-                const unpaids = MONTH_NAMES.map((_, i) => i).filter(
-                  (i) => !currentResident.months[`${MONTH_NAMES[i]} ${selectedYear}`]?.paid
+            <div className="flex items-center gap-1 flex-wrap">
+              {payYears.map((y) => {
+                const cnt = selectedMonths.filter((i) => i.year === y).length;
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => setMobilePayYear(y)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
+                      mobilePayYear === y
+                        ? 'bg-slate-900 text-emerald-400 border-slate-900'
+                        : cnt > 0
+                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                        : 'bg-slate-100 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {y}
+                    {cnt > 0 ? ` (${cnt})` : ''}
+                  </button>
                 );
-                setSelectedMonths(unpaids);
-              }}
-              className="text-[11px] font-bold text-emerald-700 hover:underline"
-            >
-              All Unpaid
-            </button>
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] text-slate-500">
+              {selectedMonths.length > 0
+                ? formatCrossYearMonthsSpan(selectedMonths)
+                : 'Tap months across years'}
+            </span>
+            <div className="flex items-center gap-2">
+              {selectedMonths.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMonths([])}
+                  className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const unpaids = MONTH_NAMES.map((_, i) => i)
+                    .filter(
+                      (i) => !currentResident.months[`${MONTH_NAMES[i]} ${mobilePayYear}`]?.paid
+                    )
+                    .map((mIdx) => ({ year: mobilePayYear, monthIdx: mIdx }));
+                  const otherYears = selectedMonths.filter((i) => i.year !== mobilePayYear);
+                  setSelectedMonths(normalizeSortedYearMonths([...otherYears, ...unpaids]));
+                }}
+                className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+              >
+                All Unpaid ({mobilePayYear})
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             {MONTH_SHORT_NAMES.map((mShort, idx) => {
-              const monthKey = `${MONTH_NAMES[idx]} ${selectedYear}`;
+              const monthKey = `${MONTH_NAMES[idx]} ${mobilePayYear}`;
               const isPaid = currentResident.months[monthKey]?.paid;
-              const isSelected = selectedMonths.includes(idx);
+              const isSelected = selectedMonths.some(
+                (i) => i.year === mobilePayYear && i.monthIdx === idx
+              );
               const { fee } = calculateMonthlyFee(
                 currentResident,
-                selectedYear,
+                mobilePayYear,
                 idx,
                 feeRules
               );

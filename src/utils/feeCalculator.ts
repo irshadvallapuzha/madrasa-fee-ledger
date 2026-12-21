@@ -248,6 +248,76 @@ export function formatMonthsSpan(monthIndices: number[], year: number): string {
   }
 }
 
+export interface YearMonthItem {
+  year: number;
+  monthIdx: number;
+}
+
+/**
+ * Deduplicates and sorts year+month selections in chronological order.
+ */
+export function normalizeSortedYearMonths(items: YearMonthItem[]): YearMonthItem[] {
+  const seen = new Set<string>();
+  const clean: YearMonthItem[] = [];
+  items.forEach((item) => {
+    const key = `${item.year}-${item.monthIdx}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      clean.push({ year: item.year, monthIdx: item.monthIdx });
+    }
+  });
+  return clean.sort((a, b) => a.year * 12 + a.monthIdx - (b.year * 12 + b.monthIdx));
+}
+
+/**
+ * Formats single-year or cross-year selections (e.g. "Nov 2026 to Mar 2027 (5 Mos)").
+ */
+export function formatCrossYearMonthsSpan(items: YearMonthItem[]): string {
+  const sorted = normalizeSortedYearMonths(items);
+  if (sorted.length === 0) return '';
+
+  const uniqueYears = Array.from(new Set(sorted.map((i) => i.year)));
+  if (uniqueYears.length === 1) {
+    return formatMonthsSpan(
+      sorted.map((i) => i.monthIdx),
+      uniqueYears[0]
+    );
+  }
+
+  let isConsecutive = true;
+  for (let i = 1; i < sorted.length; i++) {
+    const prevOrd = sorted[i - 1].year * 12 + sorted[i - 1].monthIdx;
+    const curOrd = sorted[i].year * 12 + sorted[i].monthIdx;
+    if (curOrd !== prevOrd + 1) {
+      isConsecutive = false;
+      break;
+    }
+  }
+
+  const count = sorted.length;
+  if (isConsecutive) {
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    return `${MONTH_SHORT_NAMES[first.monthIdx]} ${first.year} to ${MONTH_SHORT_NAMES[last.monthIdx]} ${last.year} (${count} Mos)`;
+  }
+
+  const parts = sorted.map(
+    (i) => `${MONTH_SHORT_NAMES[i.monthIdx]} '${String(i.year).slice(-2)}`
+  );
+  return `${parts.join(', ')} (${count} Mos)`;
+}
+
+/**
+ * Ensures the next upcoming calendar year is selectable for advance receipts
+ * even before initializing the full new year register.
+ */
+export function getSelectablePayYears(years: number[]): number[] {
+  const maxConfigured = years.length > 0 ? Math.max(...years) : new Date().getFullYear();
+  const nextYear = maxConfigured + 1;
+  const set = new Set<number>([...years, nextYear]);
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 /**
  * Format currency in Indian Rupees format (₹)
  */
