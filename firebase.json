@@ -9,5 +9,31 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json",
     "location": "asia-south1"
+  },
+  "hosting": {
+    "site": "irshaduswibyan",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
   }
 }
