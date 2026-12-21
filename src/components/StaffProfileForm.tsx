@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { compressImageFileToDataUrl } from '../utils/imageUtils';
+import { getLiveCollectorBook } from '../utils/feeCalculator';
 import {
   User,
   Camera,
@@ -14,7 +15,8 @@ import {
 } from 'lucide-react';
 
 export const StaffProfileForm: React.FC = () => {
-  const { staffProfile, currentUser, updateMyProfile, isCloudAdmin } = useMadrasa();
+  const { staffProfile, collectors, currentUser, updateMyProfile, isCloudAdmin } = useMadrasa();
+  const liveBook = getLiveCollectorBook(collectors, currentUser);
 
   const [name, setName] = useState(staffProfile?.name || currentUser.name);
   const [phone, setPhone] = useState(staffProfile?.phone || currentUser.phone || '');
@@ -182,7 +184,7 @@ export const StaffProfileForm: React.FC = () => {
           <div className="min-w-0">
             <span className="text-[10px] text-slate-400 block leading-none">Assigned Desk</span>
             <span className="font-bold text-slate-800 truncate block">
-              {staffProfile?.receiptBook || (isCloudAdmin ? 'All Registers (Admin)' : 'Collector Desk')}
+              {!isCloudAdmin ? liveBook : staffProfile?.receiptBook || 'All Registers (Admin)'}
             </span>
           </div>
         </div>

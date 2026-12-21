@@ -5,6 +5,7 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  getLiveCollectorBook,
   isEntryForCollector,
   isMonthPaymentForCollector,
 } from '../utils/feeCalculator';
@@ -65,6 +66,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 }) => {
   const {
     residents,
+    collectors,
     ledgerEntries,
     institutionProfile,
     selectedYear,
@@ -429,7 +431,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           slNo: sl,
           permanentId: r.permanentId,
           residentName: r.name,
-          receiptBook: d?.receiptBook || currentUser.assignedBook || 'Book',
+          receiptBook: d?.receiptBook || getLiveCollectorBook(collectors, currentUser),
           receiptNo: d?.receiptNo || '',
           date: d?.latestDate || '',
           monthsCovered: d?.monthsLabels.join(', ') || activeMonthName,
@@ -473,7 +475,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           collectorScope === 'year'
             ? `Full Year ${selectedYear}`
             : `${activeMonthName} ${selectedYear}`,
-        collectorLabel: `${currentUser.name} (${currentUser.assignedBook || 'Book'})`,
+        collectorLabel: `${currentUser.name} (${getLiveCollectorBook(collectors, currentUser)})`,
       };
     }
     return {

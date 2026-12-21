@@ -35,6 +35,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     currentUser,
     getMemberSerialForYear,
     recordPayment,
+    updateCollector,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
@@ -66,7 +67,22 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     setTargetResidentId(preSelectedResident ? preSelectedResident.id : '');
     setSearchQuery('');
     setSelectedMonths([]);
-  }, [isOpen, preSelectedResident]);
+    const active = collectors.find((c) => c.id === collectorId) || defaultCol;
+    if (active) {
+      setCollectorId(active.id);
+      setReceiptBook(active.receiptBook);
+      setReceiptSheet(String(active.currentReceiptNo));
+    }
+  }, [isOpen, preSelectedResident, defaultCol]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const active = collectors.find((c) => c.id === collectorId) || defaultCol;
+    if (active) {
+      setReceiptBook(active.receiptBook);
+      setReceiptSheet(String(active.currentReceiptNo));
+    }
+  }, [collectors, collectorId, defaultCol, isOpen]);
 
   const handleCollectorChange = (colId: string) => {
     setCollectorId(colId);
@@ -148,12 +164,17 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
       if (!confirmProceed) return;
     }
 
+    const cleanBook = receiptBook.trim() || (col?.receiptBook || 'Book #1');
+    if (isAdmin && col && cleanBook !== col.receiptBook && cleanBook !== 'Hard Copy') {
+      updateCollector(col.id, { receiptBook: cleanBook });
+    }
+
     const res = recordPayment({
       residentId: selectedResident.id,
       year: payYear,
       monthIndices: selectedMonths,
       collectorName,
-      receiptBook,
+      receiptBook: cleanBook,
       receiptSheet,
       date,
     });
@@ -162,7 +183,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
 
     onShowReceipt({
       receiptNo: res.receiptSheet,
-      receiptBook,
+      receiptBook: cleanBook,
       collector: collectorName,
       residentName: selectedResident.name,
       folio: `${payYear}/#${currentYearSerial} (${selectedResident.permanentId})`,

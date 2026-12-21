@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
+import { getLiveCollectorBook } from '../utils/feeCalculator';
 import {
   Building2,
   PlusCircle,
@@ -50,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
     selectedMonthIdx,
     setSelectedMonthIdx,
     residents,
+    collectors,
     currentUser,
     institutionProfile,
     isCloudAdmin,
@@ -61,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const isAdmin = currentUser.role === 'admin';
+  const liveAssignedBook = getLiveCollectorBook(collectors, currentUser);
 
   // Compute 2-letter user avatar code: AD for Admin, JA for Jafar, IR for Irshad, etc.
   const getUserCode = (): string => {
@@ -265,7 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
                     {isAdmin ? currentUser.name || 'Admin' : currentUser.name}
                   </span>
                   <span className="block text-[9px] text-emerald-300 font-medium leading-none">
-                    {isAdmin ? 'Management' : currentUser.assignedBook}
+                    {isAdmin ? 'Management' : liveAssignedBook}
                   </span>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-300 transition" />
@@ -298,7 +301,7 @@ export const Header: React.FC<HeaderProps> = ({
                             {isAdmin ? currentUser.name || 'System Administrator' : currentUser.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium truncate">
-                            {isAdmin ? 'Full Management Authority' : `Collector · ${currentUser.assignedBook}`}
+                            {isAdmin ? 'Full Management Authority' : `Collector · ${liveAssignedBook}`}
                           </div>
                         </div>
                       </div>
@@ -383,7 +386,7 @@ export const Header: React.FC<HeaderProps> = ({
                             {isAdmin ? currentUser.name || 'System Administrator' : currentUser.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium truncate">
-                            {isAdmin ? 'Full Management Authority' : `Collector · ${currentUser.assignedBook}`}
+                            {isAdmin ? 'Full Management Authority' : `Collector · ${liveAssignedBook}`}
                           </div>
                         </div>
                       </div>
@@ -570,7 +573,7 @@ export const Header: React.FC<HeaderProps> = ({
                     {currentUser.name || 'Administrator'}
                   </div>
                   <div className="text-xs text-blue-300 truncate">
-                    {isAdmin ? 'Full Management Access' : `Book ${currentUser.assignedBook}`}
+                    {isAdmin ? 'Full Management Access' : `Book ${liveAssignedBook}`}
                   </div>
                 </div>
               </div>

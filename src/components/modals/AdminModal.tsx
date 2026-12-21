@@ -112,6 +112,58 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     type: 'success' | 'error';
     msg: string;
   } | null>(null);
+  const [colBookDrafts, setColBookDrafts] = useState<
+    Record<string, { book: string; sheet: string }>
+  >({});
+
+  useEffect(() => {
+    setColBookDrafts((prev) => {
+      const next: Record<string, { book: string; sheet: string }> = {};
+      collectors.forEach((c) => {
+        next[c.id] = prev[c.id] ?? {
+          book: c.receiptBook,
+          sheet: String(c.currentReceiptNo),
+        };
+      });
+      return next;
+    });
+  }, [collectors]);
+
+  useEffect(() => {
+    const synced: Record<string, { book: string; sheet: string }> = {};
+    collectors.forEach((c) => {
+      synced[c.id] = {
+        book: c.receiptBook,
+        sheet: String(c.currentReceiptNo),
+      };
+    });
+    setColBookDrafts(synced);
+  }, [isOpen, collectors]);
+
+  const commitCollectorBookAndSheet = (colId: string, originalBook: string, originalSheet: number) => {
+    const draft = colBookDrafts[colId];
+    if (!draft) return;
+    const trimmedBook = draft.book.trim();
+    const parsedSheet = Number(draft.sheet);
+    const updates: Partial<{ receiptBook: string; currentReceiptNo: number }> = {};
+
+    if (trimmedBook && trimmedBook !== originalBook) {
+      updates.receiptBook = trimmedBook;
+    }
+    if (!isNaN(parsedSheet) && parsedSheet >= 0 && parsedSheet !== originalSheet) {
+      updates.currentReceiptNo = Math.trunc(parsedSheet);
+    }
+
+    if (Object.keys(updates).length > 0) {
+      updateCollector(colId, updates);
+      if (updates.receiptBook) {
+        setCollectorStatusMsg({
+          type: 'success',
+          msg: `Book No updated to "${updates.receiptBook}" across all panels, profiles, and reports!`,
+        });
+      }
+    }
+  };
 
   // Fee rule edit state
   const [feeInputs, setFeeInputs] = useState<Record<number, { studentFee: number; mahalluFee: number }>>(() => {
@@ -568,6 +620,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   const hasCloud = Boolean(col.email && col.uid);
                   const isEditingLogin = editingCollectorId === col.id;
                   const loginInput = colLoginInputs[col.id] || { email: col.email || '', password: '' };
+                  const bookDraft = colBookDrafts[col.id] || {
+                    book: col.receiptBook,
+                    sheet: String(col.currentReceiptNo),
+                  };
+                  const isBookDirty =
+                    (bookDraft.book.trim() !== '' && bookDraft.book.trim() !== col.receiptBook) ||
+                    (!isNaN(Number(bookDraft.sheet)) &&
+                      Number(bookDraft.sheet) !== col.currentReceiptNo);
 
                   return (
                     <div
@@ -615,15 +675,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-end gap-2 flex-wrap">
                           <div>
                             <span className="text-[10px] text-slate-400 block">Book No:</span>
                             <input
                               type="text"
-                              value={col.receiptBook}
-                              onChange={(e) =>
-                                updateCollector(col.id, { receiptBook: e.target.value })
+                              value={bookDraft.book}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setColBookDrafts((prev) => ({
+                                  ...prev,
+                                  [col.id]: { ...bookDraft, book: val },
+                                }));
+                              }}
+                              onBlur={() =>
+                                commitCollectorBookAndSheet(
+                                  col.id,
+                                  col.receiptBook,
+                                  col.currentReceiptNo
+                                )
                               }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitCollectorBookAndSheet(
+                                    col.id,
+                                    col.receiptBook,
+                                    col.currentReceiptNo
+                                  );
+                                }
+                              }}
                               className="w-24 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs"
                             />
                           </div>
@@ -632,18 +713,55 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <span className="text-[10px] text-slate-400 block">Sheet #:</span>
                             <input
                               type="number"
-                              value={col.currentReceiptNo}
-                              onChange={(e) =>
-                                updateCollector(col.id, { currentReceiptNo: Number(e.target.value) })
+                              value={bookDraft.sheet}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setColBookDrafts((prev) => ({
+                                  ...prev,
+                                  [col.id]: { ...bookDraft, sheet: val },
+                                }));
+                              }}
+                              onBlur={() =>
+                                commitCollectorBookAndSheet(
+                                  col.id,
+                                  col.receiptBook,
+                                  col.currentReceiptNo
+                                )
                               }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitCollectorBookAndSheet(
+                                    col.id,
+                                    col.receiptBook,
+                                    col.currentReceiptNo
+                                  );
+                                }
+                              }}
                               className="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold text-xs text-center text-emerald-900"
                             />
                           </div>
 
+                          {isBookDirty && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitCollectorBookAndSheet(
+                                  col.id,
+                                  col.receiptBook,
+                                  col.currentReceiptNo
+                                )
+                              }
+                              className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-[11px] font-bold cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => deleteCollector(col.id)}
-                            className="p-1 text-slate-400 hover:text-red-600 mt-3 cursor-pointer"
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
                             title="Delete Collector"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

@@ -1,7 +1,11 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES } from '../../types';
-import { formatCurrency, isEntryForCollector } from '../../utils/feeCalculator';
+import {
+  formatCurrency,
+  getLiveCollectorBook,
+  isEntryForCollector,
+} from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
   shareAsText,
@@ -26,8 +30,13 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { ledgerEntries, currentUser, selectedYear, selectedMonthIdx, institutionProfile } =
+  const { ledgerEntries, collectors, currentUser, selectedYear, selectedMonthIdx, institutionProfile } =
     useMadrasa();
+
+  const liveAssignedBook = useMemo(
+    () => getLiveCollectorBook(collectors, currentUser),
+    [collectors, currentUser]
+  );
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
@@ -100,7 +109,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
       institutionProfile,
       title: 'USTHAD COLLECTION SETTLEMENT REPORT',
       periodLabel,
-      collectorLabel: `${currentUser.name} (${currentUser.assignedBook || 'Book'})`,
+      collectorLabel: `${currentUser.name} (${liveAssignedBook})`,
       totalAmount,
       totalFamilies: uniqueFamiliesReached,
       rows: usthadEntries.map((e) => ({
@@ -146,7 +155,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
               <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
                 <span>USTHAD COLLECTION REPORT</span>
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-mono border border-emerald-400/30">
-                  {currentUser.assignedBook || 'Assigned Book'}
+                  {liveAssignedBook}
                 </span>
               </h3>
               <p className="text-[11px] text-slate-400">
@@ -179,84 +188,90 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         </div>
 
         {/* Filter Toolbar (Hidden when printing) */}
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between flex-wrap gap-2 print:hidden text-xs flex-shrink-0">
-          <div className="flex items-center gap-1.5">
-            <span className="font-bold text-slate-700">Filter Period:</span>
-            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-white shadow-sm">
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('today')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  periodFilter === 'today'
-                    ? 'bg-emerald-800 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Today ({todayStr})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('month')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  periodFilter === 'month'
-                    ? 'bg-emerald-800 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {activeMonthName} {selectedYear}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('year')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  periodFilter === 'year'
-                    ? 'bg-emerald-800 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Year {selectedYear}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('all')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  periodFilter === 'all'
-                    ? 'bg-emerald-800 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                All Years
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('custom')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  periodFilter === 'custom'
-                    ? 'bg-emerald-800 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Custom Range
-              </button>
+        <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden text-xs flex-shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-slate-700">Filter Period:</span>
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-300 p-1 bg-white shadow-sm w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setPeriodFilter('today')}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'today'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Today ({todayStr})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodFilter('month')}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'month'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {activeMonthName} {selectedYear}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodFilter('year')}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'year'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Year {selectedYear}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodFilter('all')}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'all'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  All Years
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodFilter('custom')}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'custom'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Custom Range
+                </button>
+              </div>
             </div>
 
-            {/* Custom Range Inputs */}
+            {/* Custom Range Inputs (Full visible row on mobile phones) */}
             {periodFilter === 'custom' && (
-              <div className="flex items-center gap-1.5 ml-1">
-                <span className="text-[11px] text-slate-500 font-bold">From:</span>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="px-2 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono"
-                />
-                <span className="text-[11px] text-slate-500 font-bold">To:</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="px-2 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono"
-                />
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto bg-emerald-50/70 sm:bg-transparent p-2 sm:p-0 rounded-lg border border-emerald-200 sm:border-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                  <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold">From:</span>
+                  <input
+                    type="date"
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    className="w-full sm:w-auto px-2 py-1.5 sm:py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-slate-900"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                  <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold">To:</span>
+                  <input
+                    type="date"
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    className="w-full sm:w-auto px-2 py-1.5 sm:py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-slate-900"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -301,7 +316,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">Receipt Book:</span>
-                <span className="font-bold font-mono text-emerald-800 print:text-black">{currentUser.assignedBook || 'Book #'}</span>
+                <span className="font-bold font-mono text-emerald-800 print:text-black">{liveAssignedBook}</span>
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">Statement Period:</span>
@@ -339,7 +354,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
             <thead>
               <tr className="border-b-2 border-slate-900 bg-slate-100 print:bg-transparent text-[11px] font-bold uppercase">
                 <th className="py-2 px-2 w-10">Sl</th>
-                <th className="py-2 px-2 w-20">Receipt #</th>
+                <th className="py-2 px-2 w-24">Book / Receipt</th>
                 <th className="py-2 px-2 w-24">Date</th>
                 <th className="py-2 px-3">Resident / Family Name</th>
                 <th className="py-2 px-3">Months Covered</th>
@@ -351,8 +366,8 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
                 usthadEntries.map((entry, index) => (
                   <tr key={entry.id} className="hover:bg-slate-50">
                     <td className="py-2 px-2 font-mono">{index + 1}</td>
-                    <td className="py-2 px-2 font-mono font-bold text-emerald-900 print:text-black">
-                      #{entry.receiptNo}
+                    <td className="py-2 px-2 font-mono font-bold text-emerald-900 print:text-black whitespace-nowrap">
+                      {entry.receiptBook} / #{entry.receiptNo}
                     </td>
                     <td className="py-2 px-2 text-slate-600 font-mono text-[11px]">{entry.date}</td>
                     <td className="py-2 px-3">

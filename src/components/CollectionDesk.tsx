@@ -61,6 +61,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     updateStudent,
     toggleStudentStatus,
     deleteStudent,
+    updateCollector,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
@@ -114,14 +115,15 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   );
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Sync collector on user switch
+  // Sync collector on user switch or when collectors list updates
   useEffect(() => {
-    if (defaultCol) {
-      setSelectedCollectorId(defaultCol.id);
-      setReceiptBook(defaultCol.receiptBook);
-      setReceiptSheet(String(defaultCol.currentReceiptNo));
+    const active = collectors.find((c) => c.id === selectedCollectorId) || defaultCol;
+    if (active) {
+      if (!selectedCollectorId) setSelectedCollectorId(active.id);
+      setReceiptBook(active.receiptBook);
+      setReceiptSheet(String(active.currentReceiptNo));
     }
-  }, [defaultCol]);
+  }, [defaultCol, collectors, selectedCollectorId]);
 
   const handleCollectorChange = (colId: string) => {
     setSelectedCollectorId(colId);
@@ -282,12 +284,22 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     }
 
     try {
+      const cleanBook = receiptBook.trim() || (collector?.receiptBook || 'Book #1');
+      if (
+        isAdmin &&
+        collector &&
+        cleanBook !== collector.receiptBook &&
+        cleanBook !== 'Hard Copy'
+      ) {
+        updateCollector(collector.id, { receiptBook: cleanBook });
+      }
+
       const res = recordPayment({
         residentId: currentResident.id,
         year: selectedYear,
         monthIndices: selectedMonthsToPay,
         collectorName,
-        receiptBook,
+        receiptBook: cleanBook,
         receiptSheet,
         date: paymentDate,
       });
@@ -299,7 +311,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
       onShowReceipt({
         receiptNo: res.receiptSheet,
-        receiptBook,
+        receiptBook: cleanBook,
         collector: collectorName,
         residentName: currentResident.name,
         folio: `${selectedYear}/#${currentYearSerial} (${currentResident.permanentId})`,

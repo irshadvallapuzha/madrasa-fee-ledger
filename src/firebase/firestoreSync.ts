@@ -546,6 +546,53 @@ export async function saveCollectorCloud(
   );
 }
 
+/**
+ * Propagates a collector's updated Book No across their /users profile doc,
+ * matching /ledgerEntries, and matching /residents month payment maps.
+ */
+export async function syncCollectorBookEverywhereCloud(params: {
+  collectorUid?: string | null;
+  newBook: string;
+  updatedLedgerIds: string[];
+  updatedResidents: Resident[];
+}): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const cleanBook = clampString(params.newBook, 64, 'Book #1');
+  const ops: ((batch: WriteBatch) => void)[] = [];
+
+  if (params.collectorUid) {
+    const uid = params.collectorUid;
+    ops.push((b) =>
+      b.update(doc(db, 'users', uid), {
+        receiptBook: cleanBook,
+        updatedAt: nowIso,
+      })
+    );
+  }
+
+  params.updatedLedgerIds.forEach((entryId) => {
+    ops.push((b) =>
+      b.update(doc(db, 'ledgerEntries', entryId), {
+        receiptBook: cleanBook,
+        updatedAt: nowIso,
+      })
+    );
+  });
+
+  params.updatedResidents.forEach((res) => {
+    ops.push((b) =>
+      b.update(doc(db, 'residents', res.id), {
+        months: stripUndefined(res.months),
+        updatedAt: nowIso,
+      })
+    );
+  });
+
+  if (ops.length > 0) {
+    await commitInChunks(ops);
+  }
+}
+
 export async function incrementCollectorReceiptCloud(
   collectorId: string,
   nextReceiptNo: number

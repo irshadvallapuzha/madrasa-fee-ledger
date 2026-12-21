@@ -153,15 +153,15 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
         </div>
 
         {/* Filters Bar (Hidden when printing) */}
-        <div className="bg-slate-50 border-b border-slate-200 p-3 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs print:hidden">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-700">Filter Month:</span>
+        <div className="bg-slate-50 border-b border-slate-200 p-3 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs print:hidden">
+          <div className="grid grid-cols-1 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap w-full sm:w-auto">
+            <div className="flex items-center justify-between sm:justify-start gap-2">
+              <span className="font-semibold text-slate-700 shrink-0">Filter Month:</span>
               <select
                 value={selectedMonth}
                 disabled={Boolean(selectedDate)}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium disabled:opacity-50"
+                className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium disabled:opacity-50"
               >
                 <option value="ALL">All Collection Months</option>
                 {monthOptions.map((m) => (
@@ -172,31 +172,33 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-700">Date:</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-800 font-medium"
-              />
-              {selectedDate && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate('')}
-                  className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer"
-                >
-                  Clear
-                </button>
-              )}
+            <div className="flex items-center justify-between sm:justify-start gap-2">
+              <span className="font-semibold text-slate-700 shrink-0">Date:</span>
+              <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2 py-1.5 sm:py-1 text-slate-800 font-medium"
+                />
+                {selectedDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('')}
+                    className="px-2 py-1.5 sm:py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer shrink-0"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-700">Collector Usthad:</span>
+            <div className="flex items-center justify-between sm:justify-start gap-2">
+              <span className="font-semibold text-slate-700 shrink-0">Collector Usthad:</span>
               <select
                 value={selectedCollector}
                 onChange={(e) => setSelectedCollector(e.target.value)}
-                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-slate-800 font-medium"
+                className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium"
               >
                 <option value="ALL">All Collectors</option>
                 {collectors.map((c) => (

@@ -1,6 +1,7 @@
 import {
   Student,
   Resident,
+  CollectorUsthad,
   FeeRuleYear,
   LedgerEntry,
   MonthPayment,
@@ -301,6 +302,27 @@ export function isMonthPaymentForCollector(payment: MonthPayment, user: AuthUser
     payment?.paid &&
       matchesCollectorStaffAndBook(payment.staff, payment.receiptBook, user)
   );
+}
+
+/**
+ * Returns the live receipt book for a signed-in Collector/Usthad by matching
+ * the `collectors` list first so Admin Book No edits apply everywhere immediately.
+ */
+export function getLiveCollectorBook(
+  collectors: CollectorUsthad[],
+  user: AuthUser
+): string {
+  const matched = collectors.find(
+    (c) =>
+      (user.collectorId && c.id === user.collectorId) ||
+      (user.uid && c.uid && c.uid === user.uid) ||
+      (user.name &&
+        c.name.trim().toLowerCase() === user.name.trim().toLowerCase()) ||
+      (user.assignedBook &&
+        user.assignedBook !== 'Hard Copy' &&
+        c.receiptBook.trim().toLowerCase() === user.assignedBook.trim().toLowerCase())
+  );
+  return matched?.receiptBook || user.assignedBook || 'Book #';
 }
 
 /**

@@ -37,6 +37,7 @@ import {
   saveMyProfileCloud,
   saveSettingsCloud,
   saveStaffProfileCloud,
+  syncCollectorBookEverywhereCloud,
   syncSnapshotToCloud,
 } from '../firebase/firestoreSync';
 import {
@@ -534,6 +535,28 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
         list.sort((a, b) => a.name.localeCompare(b.name));
         setCollectors(list);
+
+        if (staffProfile) {
+          const matchedCol = list.find(
+            (c) =>
+              (staffProfile.collectorId && c.id === staffProfile.collectorId) ||
+              (c.uid && c.uid === staffProfile.uid) ||
+              (staffProfile.role === 'usthad' &&
+                c.name.trim().toLowerCase() === staffProfile.name.trim().toLowerCase())
+          );
+          if (matchedCol && matchedCol.receiptBook) {
+            setStaffProfile((prev) =>
+              prev && prev.receiptBook !== matchedCol.receiptBook
+                ? { ...prev, receiptBook: matchedCol.receiptBook }
+                : prev
+            );
+            setCurrentUser((prev) =>
+              prev.role === 'usthad' && prev.assignedBook !== matchedCol.receiptBook
+                ? { ...prev, assignedBook: matchedCol.receiptBook }
+                : prev
+            );
+          }
+        }
       },
       (err) => console.error('Collectors listener error:', err)
     );
@@ -1978,10 +2001,118 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updateCollector = (id: string, updates: Partial<CollectorUsthad>) => {
     const existing = collectors.find((c) => c.id === id);
     if (!existing) return;
-    const updated = { ...existing, ...updates };
+
+    const nextBook =
+      updates.receiptBook !== undefined
+        ? updates.receiptBook.trim()
+        : existing.receiptBook;
+    if (updates.receiptBook !== undefined && !nextBook) {
+      return;
+    }
+
+    const updated: CollectorUsthad = {
+      ...existing,
+      ...updates,
+      receiptBook: nextBook,
+    };
+    const bookChanged =
+      updates.receiptBook !== undefined && nextBook !== existing.receiptBook;
+
     setCollectors((prev) => prev.map((col) => (col.id === id ? updated : col)));
+
+    let updatedLedgerIds: string[] = [];
+    let updatedResidents: Resident[] = [];
+
+    if (bookChanged) {
+      const oldBookLower = (existing.receiptBook || '').trim().toLowerCase();
+      const oldNameLower = (existing.name || '').trim().toLowerCase();
+      const isGenericOldBook =
+        !oldBookLower || oldBookLower === 'hard copy' || oldBookLower === 'direct pay';
+
+      updatedLedgerIds = ledgerEntries
+        .filter((entry) => {
+          if (entry.receiptBook === nextBook) return false;
+          const byStaff =
+            Boolean(oldNameLower) &&
+            (entry.collectorUsthad || '').trim().toLowerCase() === oldNameLower &&
+            entry.receiptBook !== 'Hard Copy';
+          const byOldBook =
+            !isGenericOldBook &&
+            (entry.receiptBook || '').trim().toLowerCase() === oldBookLower;
+          return byStaff || byOldBook;
+        })
+        .map((e) => e.id);
+
+      if (updatedLedgerIds.length > 0) {
+        const updatedLedgerSet = new Set(updatedLedgerIds);
+        setLedgerEntries((prev) =>
+          prev.map((entry) =>
+            updatedLedgerSet.has(entry.id)
+              ? { ...entry, receiptBook: nextBook }
+              : entry
+          )
+        );
+      }
+
+      const nextResidentsList = residents.map((res) => {
+        let modified = false;
+        const nextMonths = { ...res.months };
+        Object.entries(res.months || {}).forEach(([k, p]) => {
+          if (!p?.paid || p.receiptBook === nextBook) return;
+          const byStaff =
+            Boolean(oldNameLower) &&
+            (p.staff || '').trim().toLowerCase() === oldNameLower &&
+            p.receiptBook !== 'Hard Copy';
+          const byOldBook =
+            !isGenericOldBook &&
+            (p.receiptBook || '').trim().toLowerCase() === oldBookLower;
+          if (byStaff || byOldBook) {
+            nextMonths[k] = { ...p, receiptBook: nextBook };
+            modified = true;
+          }
+        });
+        if (modified) {
+          const updatedRes = { ...res, months: nextMonths };
+          updatedResidents.push(updatedRes);
+          return updatedRes;
+        }
+        return res;
+      });
+
+      if (updatedResidents.length > 0) {
+        setResidents(nextResidentsList);
+      }
+
+      // Sync active session state if this collector matches the current signed-in / viewed user
+      if (
+        staffProfile &&
+        (staffProfile.collectorId === id ||
+          (existing.uid && staffProfile.uid === existing.uid) ||
+          (staffProfile.role === 'usthad' &&
+            staffProfile.name.trim().toLowerCase() === oldNameLower))
+      ) {
+        setStaffProfile((prev) => (prev ? { ...prev, receiptBook: nextBook } : prev));
+      }
+      if (
+        currentUser.role === 'usthad' &&
+        (currentUser.collectorId === id ||
+          (existing.uid && currentUser.uid === existing.uid) ||
+          currentUser.name.trim().toLowerCase() === oldNameLower)
+      ) {
+        setCurrentUser((prev) => ({ ...prev, assignedBook: nextBook }));
+      }
+    }
+
     runCloudWrite(async () => {
       await saveCollectorCloud(updated, false);
+      if (bookChanged && isCloudAdmin) {
+        await syncCollectorBookEverywhereCloud({
+          collectorUid: existing.uid,
+          newBook: nextBook,
+          updatedLedgerIds,
+          updatedResidents,
+        });
+      }
     });
   };
 

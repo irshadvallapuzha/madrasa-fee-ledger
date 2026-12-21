@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import {
   formatCurrency,
+  getLiveCollectorBook,
   getLocalDateString,
   getPaymentsForDate,
 } from '../../utils/feeCalculator';
@@ -98,7 +99,7 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
     ? collectorFilter === 'ALL'
       ? 'All Staff Collectors'
       : collectorFilter
-    : `${currentUser.name} (${currentUser.assignedBook || 'Book'})`;
+    : `${currentUser.name} (${getLiveCollectorBook(collectors, currentUser)})`;
 
   const shareRows = filteredRows.map((r) => ({
     slNo: r.slNo,
