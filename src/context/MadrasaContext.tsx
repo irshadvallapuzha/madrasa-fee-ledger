@@ -25,11 +25,13 @@ import {
   deleteStaffProfileCloud,
   fetchAdminProfilesCloud,
   fetchBootstrapAndUserProfile,
+  fetchPublicBrandingCloud,
   fetchStaffProfileCloud,
   incrementCollectorReceiptCloud,
   reorderResidentsBatchCloud,
   saveCollectorCloud,
   saveLedgerEntryCloud,
+  savePublicBrandingCloud,
   saveResidentFull,
   saveResidentMonthsOnly,
   saveMyProfileCloud,
@@ -295,6 +297,33 @@ function formatFirebaseAuthError(err: any): string {
   return err?.message || 'Authentication error occurred.';
 }
 
+const PUBLIC_BRANDING_CACHE_KEY = 'madrasa_public_branding_v1';
+
+function readCachedInstitutionProfile(): InstitutionProfile {
+  try {
+    const raw = localStorage.getItem(PUBLIC_BRANDING_CACHE_KEY);
+    if (!raw) return DEFAULT_INSTITUTION_PROFILE;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ...DEFAULT_INSTITUTION_PROFILE,
+        ...parsed,
+      };
+    }
+  } catch {
+    // Ignore invalid cached branding JSON
+  }
+  return DEFAULT_INSTITUTION_PROFILE;
+}
+
+function cacheInstitutionProfile(profile: InstitutionProfile) {
+  try {
+    localStorage.setItem(PUBLIC_BRANDING_CACHE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const MadrasaContext = createContext<MadrasaContextType | undefined>(undefined);
 
 export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -326,7 +355,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffProfileDoc | null>(null);
   const [institutionProfile, setInstitutionProfile] = useState<InstitutionProfile>(
-    DEFAULT_INSTITUTION_PROFILE
+    () => readCachedInstitutionProfile()
   );
   const [currentUser, setCurrentUser] = useState<AuthUser>(ADMIN_USER);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
@@ -337,6 +366,41 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const activeUidRef = useRef<string | null>(null);
   activeUidRef.current = firebaseUser?.uid || null;
+  const lastPublicBrandingSignatureRef = useRef<string | null>(null);
+
+  // Load public institution branding for login screen before authentication
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicBrandingCloud()
+      .then((publicInst) => {
+        if (cancelled || !publicInst) return;
+        lastPublicBrandingSignatureRef.current = JSON.stringify(publicInst);
+        setInstitutionProfile((prev) => {
+          const next: InstitutionProfile = {
+            ...prev,
+            ...publicInst,
+            logoUrl: publicInst.logoUrl !== undefined ? publicInst.logoUrl : prev.logoUrl,
+          };
+          cacheInstitutionProfile(next);
+          return next;
+        });
+      })
+      .catch(() => {
+        // Ignore if public/branding has not been seeded yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep document title synchronized with institution profile
+  useEffect(() => {
+    if (typeof document !== 'undefined' && institutionProfile.institutionName) {
+      document.title = institutionProfile.regNo
+        ? `${institutionProfile.institutionName} (${institutionProfile.regNo})`
+        : institutionProfile.institutionName;
+    }
+  }, [institutionProfile.institutionName, institutionProfile.regNo]);
 
   const isAuthenticated = Boolean(firebaseUser && staffProfile && !needsBootstrapSetup);
   const isCloudAdmin = staffProfile?.role === 'admin';
@@ -476,33 +540,46 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (Array.isArray(data.feeRules) && data.feeRules.length > 0) {
             setFeeRules(data.feeRules);
           }
-          setInstitutionProfile((prev) => ({
+          const nextInst: InstitutionProfile = {
             institutionName:
               typeof data.institutionName === 'string' && data.institutionName.trim()
                 ? data.institutionName.trim()
                 : typeof data.institution === 'string' && data.institution.trim()
                 ? data.institution.trim()
-                : prev.institutionName,
+                : DEFAULT_INSTITUTION_PROFILE.institutionName,
             regNo:
               typeof data.regNo === 'string' && data.regNo.trim()
                 ? data.regNo.trim()
-                : prev.regNo,
+                : DEFAULT_INSTITUTION_PROFILE.regNo,
             place:
               typeof data.place === 'string'
                 ? data.place
-                : prev.place,
+                : DEFAULT_INSTITUTION_PROFILE.place,
             address:
               typeof data.address === 'string'
                 ? data.address
                 : typeof data.place === 'string'
                 ? data.place
-                : prev.address,
+                : DEFAULT_INSTITUTION_PROFILE.address,
             subtitle:
               typeof data.subtitle === 'string' && data.subtitle.trim()
                 ? data.subtitle
-                : prev.subtitle,
-            logoUrl: data.logoUrl !== undefined ? data.logoUrl : prev.logoUrl,
-          }));
+                : DEFAULT_INSTITUTION_PROFILE.subtitle,
+            logoUrl: data.logoUrl !== undefined ? data.logoUrl : null,
+          };
+          setInstitutionProfile(nextInst);
+          cacheInstitutionProfile(nextInst);
+
+          const sig = JSON.stringify(nextInst);
+          if (
+            staffProfile?.role === 'admin' &&
+            lastPublicBrandingSignatureRef.current !== sig
+          ) {
+            lastPublicBrandingSignatureRef.current = sig;
+            savePublicBrandingCloud(nextInst).catch(() => {
+              // Non-fatal if rules/network disallow
+            });
+          }
         }
       },
       (err) => console.error('Settings listener error:', err)
@@ -744,6 +821,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       setCloudStatus('syncing');
       setInstitutionProfile(nextInst);
+      cacheInstitutionProfile(nextInst);
+      lastPublicBrandingSignatureRef.current = JSON.stringify(nextInst);
       await saveSettingsCloud({
         uid: firebaseUser.uid,
         institutionProfile: nextInst,

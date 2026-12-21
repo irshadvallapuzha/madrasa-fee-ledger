@@ -595,6 +595,53 @@ export async function deleteStaffProfileCloud(uid: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid));
 }
 
+export function buildPublicBrandingPayload(inst: InstitutionProfile) {
+  return {
+    institutionName: clampString(inst.institutionName, 200, 'IRSHADUSWIBYAN MADRASA'),
+    regNo: clampString(inst.regNo, 50, '3774'),
+    place: (inst.place || '').trim().slice(0, 200),
+    address: (inst.address || '').trim().slice(0, 250),
+    subtitle: (inst.subtitle || '').trim().slice(0, 200),
+    logoUrl:
+      typeof inst.logoUrl === 'string' && inst.logoUrl.trim()
+        ? inst.logoUrl.slice(0, 250000)
+        : null,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function savePublicBrandingCloud(inst: InstitutionProfile): Promise<void> {
+  await setDoc(doc(db, 'public', 'branding'), buildPublicBrandingPayload(inst));
+}
+
+export async function fetchPublicBrandingCloud(): Promise<InstitutionProfile | null> {
+  const snap = await getDoc(doc(db, 'public', 'branding'));
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  return {
+    institutionName:
+      typeof data.institutionName === 'string' && data.institutionName.trim()
+        ? data.institutionName.trim()
+        : 'IRSHADUSWIBYAN MADRASA',
+    regNo:
+      typeof data.regNo === 'string' && data.regNo.trim()
+        ? data.regNo.trim()
+        : '3774',
+    place: typeof data.place === 'string' ? data.place : '',
+    address:
+      typeof data.address === 'string'
+        ? data.address
+        : typeof data.place === 'string'
+        ? data.place
+        : '',
+    subtitle:
+      typeof data.subtitle === 'string' && data.subtitle.trim()
+        ? data.subtitle.trim()
+        : undefined,
+    logoUrl: typeof data.logoUrl === 'string' && data.logoUrl.trim() ? data.logoUrl : null,
+  };
+}
+
 export async function saveSettingsCloud(params: {
   uid: string;
   years?: number[];
@@ -628,6 +675,9 @@ export async function saveSettingsCloud(params: {
         : null;
   }
   await setDoc(doc(db, 'settings', 'madrasa_config'), payload, { merge: true });
+  if (params.institutionProfile) {
+    await savePublicBrandingCloud(params.institutionProfile);
+  }
 }
 
 export async function saveMyProfileCloud(params: {

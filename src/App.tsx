@@ -69,15 +69,29 @@ const MadrasaAppContent: React.FC = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 flex flex-col items-center justify-center text-white p-6 gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 flex items-center justify-center shadow-lg">
-          <Loader2 className="w-6 h-6 animate-spin text-white" />
+      <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
+        <div className="w-16 h-16 rounded-2xl bg-slate-900/90 border border-emerald-400/30 flex items-center justify-center shadow-xl overflow-hidden">
+          {institutionProfile.logoUrl ? (
+            <img
+              src={institutionProfile.logoUrl}
+              alt={institutionProfile.institutionName}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
+          )}
         </div>
-        <div className="font-serif font-bold text-base tracking-wide">
-          IRSHADUSWIBYAN MADRASA THEKKUMURI-3774
+        <div className="font-serif font-bold text-base tracking-wide uppercase text-center">
+          {institutionProfile.institutionName}
         </div>
-        <div className="text-xs text-emerald-300 font-medium">
-          Connecting to Cloud Firestore Ledger...
+        {(institutionProfile.address || institutionProfile.place) && (
+          <div className="text-xs text-slate-300 text-center">
+            {institutionProfile.address || institutionProfile.place}
+          </div>
+        )}
+        <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 font-medium mt-1">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          <span>Loading...</span>
         </div>
       </div>
     );

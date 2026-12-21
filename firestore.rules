@@ -116,6 +116,20 @@ rules_version = '2';
 //            or by active Usthad ONLY when createdByUid == request.auth.uid or
 //            receiptBook == 'Hard Copy'.
 //
+// 7. Collection: public
+//    Document ID: branding (ONLY this single non-sensitive document is exposed)
+//    Fields:
+//      - institutionName: string | null (optional, 1..200 chars)
+//      - regNo: string | null (optional, 1..50 chars)
+//      - place: string | null (optional, 0..200 chars)
+//      - address: string | null (optional, 0..250 chars)
+//      - subtitle: string | null (optional, 0..200 chars)
+//      - logoUrl: string | null (optional, <= 250000 chars)
+//      - updatedAt: timestamp | ISO date string | null (optional)
+//    Access: Public read (for pre-login screen institutional display only; no PII
+//            or secrets); Create/Update/Delete by Admin only. All other
+//            /public/* paths are denied.
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -436,6 +450,26 @@ service cloud.firestore {
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
 
+    function isValidPublicBranding(data) {
+      return hasOnlyAllowedFields([
+               'institutionName', 'regNo', 'place', 'address',
+               'subtitle', 'logoUrl', 'updatedAt'
+             ]) &&
+             !('email' in data) &&
+             !('password' in data) &&
+             !('adminPassword' in data) &&
+             !('recoveryCode' in data) &&
+             !('phone' in data) &&
+             !('uid' in data) &&
+             isValidOptionalString(data, 'institutionName', 1, 200) &&
+             isValidOptionalString(data, 'regNo', 1, 50) &&
+             isValidOptionalString(data, 'place', 0, 200) &&
+             isValidOptionalString(data, 'address', 0, 250) &&
+             isValidOptionalString(data, 'subtitle', 0, 200) &&
+             isValidOptionalString(data, 'logoUrl', 0, 250000) &&
+             isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -555,7 +589,14 @@ service cloud.firestore {
       );
     }
 
-    // 7. Default Deny-All Fallback
+    // 7. Non-sensitive public branding (pre-login institution display only)
+    match /public/branding {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidPublicBranding(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 8. Default Deny-All Fallback
     match /{document=**} {
       allow read, write: if false;
     }
