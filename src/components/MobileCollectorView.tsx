@@ -6,6 +6,7 @@ import {
   calculateMonthlyFee,
   formatCurrency,
   formatCrossYearMonthsSpan,
+  getEnrolledStudentsForYear,
   getSelectablePayYears,
   normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
@@ -323,8 +324,8 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
             <div className="flex items-center gap-1.5 text-xs">
               <GraduationCap className="w-4 h-4 text-emerald-700" />
               <span className="font-semibold text-slate-800">
-                {currentResident.students.length > 0
-                  ? `${currentResident.students.length} Madrasa Students`
+                {getEnrolledStudentsForYear(currentResident, selectedYear).length > 0
+                  ? `${getEnrolledStudentsForYear(currentResident, selectedYear).length} Madrasa Students`
                   : 'Mahallu Rate'}
               </span>
             </div>

@@ -1,5 +1,5 @@
 import { Resident, FeeRuleYear, MONTH_NAMES } from '../types';
-import { calculateMonthlyFee, calculateYearlySummary } from './feeCalculator';
+import { calculateMonthlyFee, calculateYearlySummary, getStudentsForYear } from './feeCalculator';
 
 /**
  * Exports the complete annual register as an Excel-compatible CSV file.
@@ -75,8 +75,8 @@ export const exportYearRegisterToCSV = ({
     const summary = calculateYearlySummary(resident, year, feeRules);
 
     // Active students details
-    const activeStudents = resident.students.filter(
-      (s) => s.stoppedYear === null || s.stoppedYear > year
+    const activeStudents = getStudentsForYear(resident, year).filter(
+      (s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year)
     );
     const studentDetails = activeStudents.length > 0
       ? activeStudents.map((s) => `${s.name} (${s.class})`).join('; ')

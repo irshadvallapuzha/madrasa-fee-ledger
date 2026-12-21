@@ -85,6 +85,7 @@ rules_version = '2';
 //      - phone: string | null (optional, <= 30 chars)
 //      - yearlyNames: map | null (optional, <= 50 entries)
 //      - yearlySerials: map | null (optional, <= 50 entries)
+//      - yearlyStudents: map | null (optional, <= 50 entries)
 //      - successions: list | null (optional, <= 20 entries)
 //      - students: list (required, <= 25 student maps)
 //      - openingArrears: number | null (optional, 0..10000000)
@@ -379,7 +380,7 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'id', 'permanentId', 'serialNumber', 'formattedSerial',
                'name', 'englishName', 'houseName', 'phone',
-               'yearlyNames', 'yearlySerials', 'successions',
+               'yearlyNames', 'yearlySerials', 'yearlyStudents', 'successions',
                'students', 'openingArrears', 'months',
                'createdAt', 'updatedAt'
              ]) &&
@@ -397,6 +398,8 @@ service cloud.firestore {
               (data.yearlyNames is map && data.yearlyNames.size() <= 50)) &&
              (!('yearlySerials' in data) || data.yearlySerials == null ||
               (data.yearlySerials is map && data.yearlySerials.size() <= 50)) &&
+             (!('yearlyStudents' in data) || data.yearlyStudents == null ||
+              (data.yearlyStudents is map && data.yearlyStudents.size() <= 50)) &&
              (!('successions' in data) || data.successions == null ||
               (data.successions is list &&
                data.successions.size() <= 20 &&

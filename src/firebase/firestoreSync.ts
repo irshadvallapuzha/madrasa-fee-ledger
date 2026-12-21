@@ -56,14 +56,13 @@ function normalizeDateString(dateVal: unknown): string {
   return new Date().toISOString().split('T')[0];
 }
 
-export function toFirestoreResident(
-  resident: Resident,
-  options: { isNew?: boolean; nowIso?: string } = {}
-): Record<string, unknown> {
-  const nowIso = options.nowIso || new Date().toISOString();
-
-  const cleanStudents = (resident.students || []).slice(0, 25).map((s, idx) => ({
-    id: clampString(s.id, 64, `std_${resident.id}_${idx + 1}`),
+function sanitizeStudent(
+  s: Resident['students'][number],
+  residentId: string,
+  idx: number
+) {
+  return {
+    id: clampString(s.id, 64, `std_${residentId}_${idx + 1}`),
     name: clampString(s.name, 120, `Student ${idx + 1}`),
     class: clampString(s.class, 30, 'Class 1'),
     joinedYear: Math.min(2150, Math.max(1950, Math.trunc(Number(s.joinedYear) || 2026))),
@@ -76,7 +75,18 @@ export function toFirestoreResident(
       s.stoppedMonthIdx === null || s.stoppedMonthIdx === undefined
         ? null
         : Math.min(11, Math.max(0, Math.trunc(Number(s.stoppedMonthIdx)))),
-  }));
+  };
+}
+
+export function toFirestoreResident(
+  resident: Resident,
+  options: { isNew?: boolean; nowIso?: string } = {}
+): Record<string, unknown> {
+  const nowIso = options.nowIso || new Date().toISOString();
+
+  const cleanStudents = (resident.students || []).slice(0, 25).map((s, idx) =>
+    sanitizeStudent(s, resident.id, idx)
+  );
 
   const cleanSuccessions = (resident.successions || []).slice(0, 20).map((suc) => ({
     year: Math.min(2150, Math.max(1950, Math.trunc(Number(suc.year) || 2026))),
@@ -113,6 +123,22 @@ export function toFirestoreResident(
   }
   if (resident.yearlySerials && Object.keys(resident.yearlySerials).length > 0) {
     payload.yearlySerials = stripUndefined(resident.yearlySerials);
+  }
+  if (resident.yearlyStudents && Object.keys(resident.yearlyStudents).length > 0) {
+    const cleanYearlyStudents: Record<string, ReturnType<typeof sanitizeStudent>[]> = {};
+    Object.entries(resident.yearlyStudents)
+      .slice(0, 50)
+      .forEach(([yrKey, list]) => {
+        const yrNum = Math.trunc(Number(yrKey));
+        if (!Number.isNaN(yrNum) && yrNum >= 1950 && yrNum <= 2150 && Array.isArray(list)) {
+          cleanYearlyStudents[String(yrNum)] = list
+            .slice(0, 25)
+            .map((s, idx) => sanitizeStudent(s, resident.id, idx));
+        }
+      });
+    if (Object.keys(cleanYearlyStudents).length > 0) {
+      payload.yearlyStudents = cleanYearlyStudents;
+    }
   }
   if (cleanSuccessions.length > 0) {
     payload.successions = cleanSuccessions;

@@ -12,7 +12,9 @@ import {
   calculateAllYearsBalance,
   formatCurrency,
   formatCrossYearMonthsSpan,
+  getEnrolledStudentsForYear,
   getSelectablePayYears,
+  getStudentsForYear,
   normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
 import { ReceiptData } from './modals/ReceiptModal';
@@ -75,7 +77,11 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
   useEffect(() => {
     setHistoryYear(selectedYear);
-  }, [selectedYear]);
+    setNewStudentStartMonth(selectedMonthIdx);
+    setNewStudentStartYear(selectedYear);
+    setStopMonth(selectedMonthIdx);
+    setStopYear(selectedYear);
+  }, [selectedYear, selectedMonthIdx]);
 
   // Col 1: Add new student inline form state
   const [newStudentName, setNewStudentName] = useState('');
@@ -277,14 +283,18 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const handleAddStudentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStudentName.trim() || !currentResident) return;
-    addStudent(currentResident.id, {
-      name: newStudentName.trim(),
-      class: newStudentClass,
-      joinedYear: Number(newStudentStartYear) || selectedYear,
-      joinedMonthIdx: Number(newStudentStartMonth) || 0,
-      stoppedYear: null,
-      stoppedMonthIdx: null,
-    });
+    addStudent(
+      currentResident.id,
+      {
+        name: newStudentName.trim(),
+        class: newStudentClass,
+        joinedYear: Number(newStudentStartYear) || selectedYear,
+        joinedMonthIdx: Number(newStudentStartMonth) || 0,
+        stoppedYear: null,
+        stoppedMonthIdx: null,
+      },
+      selectedYear
+    );
     setNewStudentName('');
     setIsAddingStudent(false);
   };
@@ -422,7 +432,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                         )}
                       </div>
                       <span className="text-[10px] bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded font-medium">
-                        {r.students.length > 0 ? `${r.students.length} Students` : 'Mahallu'}
+                        {getEnrolledStudentsForYear(r, selectedYear).length > 0
+                          ? `${getEnrolledStudentsForYear(r, selectedYear).length} Students`
+                          : 'Mahallu'}
                       </span>
                     </button>
                   );
@@ -597,11 +609,14 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
             </div>
 
             {/* Enrolled Students Section */}
+            {(() => {
+              const yearStudents = getStudentsForYear(currentResident, selectedYear);
+              return (
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1">
                   <GraduationCap className="w-4 h-4 text-emerald-600" />
-                  <span>Enrolled Students ({currentResident.students.length})</span>
+                  <span>Students ({selectedYear}: {yearStudents.length})</span>
                 </span>
                 {isAdmin && (
                   <button
@@ -690,8 +705,8 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
               {/* Students List */}
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {currentResident.students.length > 0 ? (
-                  currentResident.students.map((student) => {
+                {yearStudents.length > 0 ? (
+                  yearStudents.map((student) => {
                     const isStopped =
                       student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                     const isEditingStop = stoppingStudentId === student.id;
@@ -710,7 +725,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                           <StudentInlineEditor
                             student={student}
                             onSave={(updates) => {
-                              updateStudent(currentResident.id, student.id, updates);
+                              updateStudent(currentResident.id, student.id, updates, selectedYear);
                               setEditingStudentId(null);
                             }}
                             onCancel={() => setEditingStudentId(null)}
@@ -759,7 +774,13 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                     type="button"
                                     onClick={() => {
                                       if (isStopped) {
-                                        toggleStudentStatus(currentResident.id, student.id, null, null);
+                                        toggleStudentStatus(
+                                          currentResident.id,
+                                          student.id,
+                                          null,
+                                          null,
+                                          selectedYear
+                                        );
                                         setStoppingStudentId(null);
                                       } else {
                                         setStoppingStudentId(isEditingStop ? null : student.id);
@@ -791,9 +812,11 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
                                   <button
                                     type="button"
-                                    onClick={() => deleteStudent(currentResident.id, student.id)}
+                                    onClick={() =>
+                                      deleteStudent(currentResident.id, student.id, selectedYear)
+                                    }
                                     className="p-1 text-slate-400 hover:text-red-600 transition cursor-pointer"
-                                    title="Delete Student"
+                                    title={`Remove from Year ${selectedYear} only (earlier & later saved years stay intact)`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -847,10 +870,15 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      updateStudent(currentResident.id, student.id, {
-                                        stoppedYear: Number(stopYear),
-                                        stoppedMonthIdx: Number(stopMonth),
-                                      });
+                                      updateStudent(
+                                        currentResident.id,
+                                        student.id,
+                                        {
+                                          stoppedYear: Number(stopYear),
+                                          stoppedMonthIdx: Number(stopMonth),
+                                        },
+                                        selectedYear
+                                      );
                                       setStoppingStudentId(null);
                                     }}
                                     className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs transition cursor-pointer"
@@ -867,11 +895,13 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                   })
                 ) : (
                   <div className="bg-slate-50 border border-dashed border-slate-300 rounded-lg p-3 text-center text-xs text-slate-500">
-                    No active students enrolled. Standard Mahallu monthly rate (₹100) applies.
+                    No active students enrolled for {selectedYear}. Standard Mahallu monthly rate applies.
                   </div>
                 )}
               </div>
             </div>
+              );
+            })()}
           </div>
         </div>
 

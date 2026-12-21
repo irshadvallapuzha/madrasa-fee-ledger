@@ -69,8 +69,11 @@ import {
   findMatchingResidentForImport,
   formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
+  getEnrolledStudentsForYear,
+  getStudentsForYear,
   normalizeLookupText,
   normalizeSortedYearMonths,
+  updateResidentStudentsForYear,
 } from '../utils/feeCalculator';
 
 export type CloudSyncStatus = 'connecting' | 'synced' | 'syncing' | 'error';
@@ -191,19 +194,33 @@ interface MadrasaContextType {
       matchBy?: 'name_id' | 'serial';
       addUnmatched?: boolean;
       updateContactDetails?: boolean;
+      updateYearStudents?: boolean;
     }
   ) => { count: number; updatedCount?: number; addedCount?: number; success: boolean };
 
-  // Student management
-  addStudent: (residentId: string, student: Omit<Student, 'id'>) => void;
-  updateStudent: (residentId: string, studentId: string, updates: Partial<Student>) => void;
+  // Student management (saved per year cleanly)
+  addStudent: (residentId: string, student: Omit<Student, 'id'>, targetYear?: number) => void;
+  updateStudent: (
+    residentId: string,
+    studentId: string,
+    updates: Partial<Student>,
+    targetYear?: number
+  ) => void;
   toggleStudentStatus: (
     residentId: string,
     studentId: string,
     stoppedYear?: number | null,
-    stoppedMonthIdx?: number | null
+    stoppedMonthIdx?: number | null,
+    targetYear?: number
   ) => void;
-  deleteStudent: (residentId: string, studentId: string) => void;
+  deleteStudent: (residentId: string, studentId: string, targetYear?: number) => void;
+  updateYearStudentCount: (residentId: string, year: number, targetCount: number) => void;
+  copyYearStudents: (
+    sourceYear: number,
+    targetYear: number,
+    options?: { onlyFillEmpty?: boolean }
+  ) => { updatedCount: number };
+  standardizeStudentsForYear: (year: number) => { updatedCount: number };
   addSuccession: (residentId: string, succession: Succession) => void;
   promoteStudentsClassWise: (
     promotions: {
@@ -211,7 +228,8 @@ interface MadrasaContextType {
       studentId: string;
       targetClass: string;
       markCompleted?: boolean;
-    }[]
+    }[],
+    targetYear?: number
   ) => { count: number; success: boolean };
 
   // Fee & Collector Management
@@ -1039,7 +1057,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const firstItem = items[0];
     const activeStudents = getActiveStudentsInMonth(
-      resident.students,
+      getStudentsForYear(resident, firstItem.year),
       firstItem.year,
       firstItem.monthIdx
     );
@@ -1210,7 +1228,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         prev.map((r) => (r.id === residentId ? { ...r, months: updatedMonths } : r))
       );
 
-      const activeStudents = getActiveStudentsInMonth(resident.students, year, monthIdx);
+      const activeStudents = getActiveStudentsInMonth(
+        getStudentsForYear(resident, year),
+        year,
+        monthIdx
+      );
       const studentDetails =
         activeStudents.length > 0
           ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
@@ -1319,7 +1341,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           batchMonths: [monthKey],
         };
 
-        const activeStudents = getActiveStudentsInMonth(resident.students, year, m);
+        const activeStudents = getActiveStudentsInMonth(
+          getStudentsForYear(resident, year),
+          year,
+          m
+        );
         const studentDetails =
           activeStudents.length > 0
             ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
@@ -1413,6 +1439,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       houseName: data.houseName,
       phone: data.phone,
       yearlySerials: { [selectedYear]: nextSerial },
+      yearlyStudents:
+        createdStudents.length > 0 ? { [selectedYear]: createdStudents } : undefined,
       successions: data.succession ? [data.succession] : [],
       students: createdStudents,
       months: {},
@@ -1528,6 +1556,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       matchBy?: 'name_id' | 'serial';
       addUnmatched?: boolean;
       updateContactDetails?: boolean;
+      updateYearStudents?: boolean;
     }
   ) => {
     const targetYear = options?.importYear || selectedYear;
@@ -1540,7 +1569,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     const sanitizeResident = (raw: BulkParsedResidentInput): Resident => {
-      const { hasExplicitPermanentId: _ignoredPerm, hasExplicitSerial: _ignoredSl, ...rest } = raw;
+      const {
+        hasExplicitPermanentId: _ignoredPerm,
+        hasExplicitSerial: _ignoredSl,
+        hasExplicitStudentsInfo: _ignoredStd,
+        ...rest
+      } = raw;
       return rest;
     };
 
@@ -1622,7 +1656,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
             });
           }
 
-          const updated: Resident = {
+          let updated: Resident = {
             ...latestMatched,
             name:
               updateContactDetails && matchBy === 'serial' && trimmedName && targetYear >= latestYear
@@ -1652,6 +1686,22 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
             months: mergedMonths,
           };
 
+          if (options?.updateYearStudents && row.hasExplicitStudentsInfo) {
+            const importedForYear = (row.students || []).map((s) => ({
+              ...s,
+              joinedYear: targetYear,
+              joinedMonthIdx: s.joinedMonthIdx ?? 0,
+              stoppedYear: null,
+              stoppedMonthIdx: null,
+            }));
+            updated = updateResidentStudentsForYear(
+              updated,
+              targetYear,
+              nextYears,
+              () => importedForYear
+            );
+          }
+
           nextResidentsMap.set(matched.id, updated);
           if (!changedOrAdded.some((c) => c.id === updated.id)) {
             changedOrAdded.push(updated);
@@ -1679,6 +1729,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
               ...(clean.yearlySerials || {}),
               [targetYear]: pastedYearSerial,
             },
+            yearlyStudents:
+              clean.students && clean.students.length > 0
+                ? { ...(clean.yearlyStudents || {}), [targetYear]: clean.students }
+                : clean.yearlyStudents,
           };
           nextResidentsMap.set(newId, newMember);
           changedOrAdded.push(newMember);
@@ -1736,6 +1790,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...(r.yearlySerials || {}),
           [targetYear]: pastedSl,
         },
+        yearlyStudents:
+          r.students && r.students.length > 0
+            ? { ...(r.yearlyStudents || {}), [targetYear]: r.students }
+            : r.yearlyStudents,
       };
     });
 
@@ -1753,14 +1811,21 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { count: adjusted.length, addedCount: adjusted.length, updatedCount: 0, success: true };
   };
 
-  // Student operations
-  const addStudent = (residentId: string, studentData: Omit<Student, 'id'>) => {
+  // Student operations (each year stored cleanly in resident.yearlyStudents)
+  const addStudent = (
+    residentId: string,
+    studentData: Omit<Student, 'id'>,
+    targetYear = selectedYear
+  ) => {
     const newStudentId = `std_${residentId}_${Date.now()}`;
     const newStudent: Student = { ...studentData, id: newStudentId };
     const existing = residents.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = { ...existing, students: [...existing.students, newStudent] };
+    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) => [
+      ...curr,
+      newStudent,
+    ]);
     setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
 
     runCloudWrite(async () => {
@@ -1768,14 +1833,18 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const updateStudent = (residentId: string, studentId: string, updates: Partial<Student>) => {
+  const updateStudent = (
+    residentId: string,
+    studentId: string,
+    updates: Partial<Student>,
+    targetYear = selectedYear
+  ) => {
     const existing = residents.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated: Resident = {
-      ...existing,
-      students: existing.students.map((s) => (s.id === studentId ? { ...s, ...updates } : s)),
-    };
+    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
+      curr.map((s) => (s.id === studentId ? { ...s, ...updates } : s))
+    );
     setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
 
     runCloudWrite(async () => {
@@ -1787,26 +1856,25 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     residentId: string,
     studentId: string,
     stoppedYear?: number | null,
-    stoppedMonthIdx?: number | null
+    stoppedMonthIdx?: number | null,
+    targetYear = selectedYear
   ) => {
     const existing = residents.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated: Resident = {
-      ...existing,
-      students: existing.students.map((s) => {
+    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
+      curr.map((s) => {
         if (s.id !== studentId) return s;
         if (s.stoppedYear !== null) {
           return { ...s, stoppedYear: null, stoppedMonthIdx: null };
-        } else {
-          return {
-            ...s,
-            stoppedYear: stoppedYear !== undefined ? stoppedYear : selectedYear,
-            stoppedMonthIdx: stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx,
-          };
         }
-      }),
-    };
+        return {
+          ...s,
+          stoppedYear: stoppedYear !== undefined ? stoppedYear : targetYear,
+          stoppedMonthIdx: stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx,
+        };
+      })
+    );
     setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
 
     runCloudWrite(async () => {
@@ -1814,19 +1882,167 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  const deleteStudent = (residentId: string, studentId: string) => {
+  const deleteStudent = (
+    residentId: string,
+    studentId: string,
+    targetYear = selectedYear
+  ) => {
     const existing = residents.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated: Resident = {
-      ...existing,
-      students: existing.students.filter((s) => s.id !== studentId),
-    };
+    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
+      curr.filter((s) => s.id !== studentId)
+    );
     setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
     });
+  };
+
+  const updateYearStudentCount = (residentId: string, year: number, targetCount: number) => {
+    const existing = residents.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const classOptions = CLASSES_LIST.filter((c) => c !== 'Dars');
+    const getRandomClass = () =>
+      classOptions[Math.floor(Math.random() * classOptions.length)] || 'Class 1';
+
+    const updated = updateResidentStudentsForYear(existing, year, years, (curr) => {
+      const activePool = curr.filter(
+        (s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year)
+      );
+      const preservedInactive = curr.filter(
+        (s) => !(s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year))
+      );
+
+      const nextActive: Student[] = [];
+      for (let i = 0; i < targetCount; i++) {
+        const letter = letters[i] || `Std ${i + 1}`;
+        const prevStd = activePool[i];
+        nextActive.push({
+          id: prevStd?.id || `std_${residentId}_${year}_${i + 1}_${Date.now()}`,
+          name: prevStd?.name || letter,
+          class: prevStd?.class && prevStd.class !== 'Class' ? prevStd.class : getRandomClass(),
+          joinedYear: prevStd?.joinedYear && prevStd.joinedYear <= year ? prevStd.joinedYear : year,
+          joinedMonthIdx: prevStd?.joinedYear && prevStd.joinedYear <= year ? (prevStd.joinedMonthIdx ?? 0) : 0,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
+        });
+      }
+      return [...nextActive, ...preservedInactive];
+    });
+
+    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
+  };
+
+  const copyYearStudents = (
+    sourceYear: number,
+    targetYear: number,
+    options?: { onlyFillEmpty?: boolean }
+  ): { updatedCount: number } => {
+    if (sourceYear === targetYear) return { updatedCount: 0 };
+
+    const onlyFillEmpty = options?.onlyFillEmpty ?? false;
+    const ensureTargetYear = !years.includes(targetYear);
+    const nextYears = ensureTargetYear
+      ? [...years, targetYear].sort((a, b) => a - b)
+      : years;
+    if (ensureTargetYear) {
+      setYears(nextYears);
+    }
+
+    const changedResidents: Resident[] = [];
+    const nextList = residents.map((r) => {
+      const targetExisting = getEnrolledStudentsForYear(r, targetYear);
+      if (onlyFillEmpty && targetExisting.length > 0) {
+        return r;
+      }
+
+      const sourceActive = getEnrolledStudentsForYear(r, sourceYear);
+      if (sourceActive.length === 0 && targetExisting.length === 0) {
+        return r;
+      }
+
+      const clonedForTarget: Student[] = sourceActive.map((s, idx) => ({
+        ...s,
+        id: s.id || `std_${r.id}_${targetYear}_${idx + 1}`,
+        joinedYear: Math.min(s.joinedYear || targetYear, targetYear),
+        joinedMonthIdx: 0,
+        stoppedYear: null,
+        stoppedMonthIdx: null,
+      }));
+
+      const updated = updateResidentStudentsForYear(
+        r,
+        targetYear,
+        nextYears,
+        () => clonedForTarget
+      );
+      changedResidents.push(updated);
+      return updated;
+    });
+
+    if (changedResidents.length > 0 || ensureTargetYear) {
+      setResidents(nextList);
+      if (activeUidRef.current) {
+        const uid = activeUidRef.current;
+        runCloudWrite(async () => {
+          await syncSnapshotToCloud({
+            uid,
+            residents: changedResidents,
+            years: ensureTargetYear ? nextYears : undefined,
+            replaceAllResidents: false,
+          });
+        });
+      }
+    }
+
+    return { updatedCount: changedResidents.length };
+  };
+
+  const standardizeStudentsForYear = (year: number): { updatedCount: number } => {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const classOptions = CLASSES_LIST.filter((c) => c !== 'Dars');
+    const getRandomClass = () =>
+      classOptions[Math.floor(Math.random() * classOptions.length)] || 'Class 1';
+
+    const changedResidents: Resident[] = [];
+    const nextList = residents.map((r) => {
+      const currYearList = getStudentsForYear(r, year);
+      if (currYearList.length === 0) return r;
+
+      const updated = updateResidentStudentsForYear(r, year, years, (curr) =>
+        curr.map((std, idx) => ({
+          ...std,
+          name: letters[idx] || `Std ${idx + 1}`,
+          class: std.class && std.class !== 'Class' ? std.class : getRandomClass(),
+        }))
+      );
+      changedResidents.push(updated);
+      return updated;
+    });
+
+    if (changedResidents.length > 0) {
+      setResidents(nextList);
+      if (activeUidRef.current) {
+        const uid = activeUidRef.current;
+        runCloudWrite(async () => {
+          await syncSnapshotToCloud({
+            uid,
+            residents: changedResidents,
+            replaceAllResidents: false,
+          });
+        });
+      }
+    }
+
+    return { updatedCount: changedResidents.length };
   };
 
   const addSuccession = (residentId: string, succession: Succession) => {
@@ -1850,7 +2066,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       studentId: string;
       targetClass: string;
       markCompleted?: boolean;
-    }[]
+    }[],
+    targetYear = selectedYear
   ) => {
     const promoMap = new Map<string, { targetClass: string; markCompleted?: boolean }>();
     promotions.forEach((p) => {
@@ -1861,17 +2078,19 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     const changedResidents: Resident[] = [];
-    setResidents((prev) =>
-      prev.map((r) => {
-        let hasChanges = false;
-        const updatedStudents = r.students.map((s) => {
+    const nextList = residents.map((r) => {
+      const yearList = getStudentsForYear(r, targetYear);
+      const hasAnyPromo = yearList.some((s) => promoMap.has(`${r.id}_${s.id}`));
+      if (!hasAnyPromo) return r;
+
+      const updated = updateResidentStudentsForYear(r, targetYear, years, (curr) =>
+        curr.map((s) => {
           const promo = promoMap.get(`${r.id}_${s.id}`);
           if (!promo) return s;
-          hasChanges = true;
           if (promo.markCompleted) {
             return {
               ...s,
-              stoppedYear: selectedYear,
+              stoppedYear: targetYear,
               stoppedMonthIdx: 0,
             };
           }
@@ -1879,16 +2098,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
             ...s,
             class: promo.targetClass,
           };
-        });
+        })
+      );
+      changedResidents.push(updated);
+      return updated;
+    });
 
-        if (hasChanges) {
-          const updated = { ...r, students: updatedStudents };
-          changedResidents.push(updated);
-          return updated;
-        }
-        return r;
-      })
-    );
+    setResidents(nextList);
 
     if (changedResidents.length > 0 && activeUidRef.current) {
       const uid = activeUidRef.current;
@@ -2400,23 +2616,34 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ? orderEntry.newSerial
         : getMemberSerialForYear(r, selectedYear);
 
-      let updatedStudents = r.students;
-      if (promoteStudents) {
-        updatedStudents = r.students.map((s) => {
-          if (s.stoppedYear !== null) return s;
-          const classIdx = CLASSES_LIST.indexOf(s.class as any);
-          if (classIdx >= 0 && classIdx < CLASSES_LIST.length - 1) {
-            return { ...s, class: CLASSES_LIST[classIdx + 1] };
-          }
-          return s;
-        });
-      }
+      const sourceActive = getEnrolledStudentsForYear(r, selectedYear);
+      const nextYearStudents: Student[] = sourceActive.map((s) => {
+        const cloned: Student = {
+          ...s,
+          joinedYear: Math.min(s.joinedYear || newYear, newYear),
+          joinedMonthIdx: 0,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
+        };
+        if (!promoteStudents) return cloned;
+        const classIdx = CLASSES_LIST.indexOf(s.class as any);
+        if (classIdx >= 0 && classIdx < CLASSES_LIST.length - 1) {
+          return { ...cloned, class: CLASSES_LIST[classIdx + 1] };
+        }
+        return cloned;
+      });
+
+      const withUpdatedYear = updateResidentStudentsForYear(
+        r,
+        newYear,
+        nextYears,
+        () => nextYearStudents
+      );
 
       return {
-        ...r,
-        students: updatedStudents,
+        ...withUpdatedYear,
         yearlySerials: {
-          ...(r.yearlySerials || {}),
+          ...(withUpdatedYear.yearlySerials || {}),
           [newYear]: newSerial,
         },
       };
@@ -2579,6 +2806,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateStudent,
         toggleStudentStatus,
         deleteStudent,
+        updateYearStudentCount,
+        copyYearStudents,
+        standardizeStudentsForYear,
         addSuccession,
         promoteStudentsClassWise,
         updateFeeRule,

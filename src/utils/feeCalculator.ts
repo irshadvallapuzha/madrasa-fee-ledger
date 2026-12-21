@@ -67,6 +67,88 @@ export function getActiveStudentsInMonth(
 }
 
 /**
+ * Returns the student list saved specifically for `year` if present,
+ * otherwise falls back to the resident's shared `students` list.
+ */
+export function getStudentsForYear(resident: Resident, year: number): Student[] {
+  const byNum = resident.yearlyStudents?.[year];
+  if (Array.isArray(byNum)) return byNum;
+  const byStr = (resident.yearlyStudents as Record<string, Student[]> | undefined)?.[
+    String(year)
+  ];
+  if (Array.isArray(byStr)) return byStr;
+  return resident.students || [];
+}
+
+/**
+ * Returns students who belong to `year` (joined on/before `year` and not stopped before/during `year`).
+ */
+export function getEnrolledStudentsForYear(resident: Resident, year: number): Student[] {
+  return getStudentsForYear(resident, year).filter(
+    (s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year)
+  );
+}
+
+/**
+ * Snapshots legacy `resident.students` active during `year` cleanly before a year-scoped mutation.
+ */
+export function getLegacyYearSnapshot(resident: Resident, year: number): Student[] {
+  return (resident.students || [])
+    .filter((s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear >= year))
+    .map((s) => ({ ...s }));
+}
+
+/**
+ * Updates a resident's student list strictly for `targetYear`, preserving
+ * snapshots for all other configured years inside `resident.yearlyStudents`.
+ */
+export function updateResidentStudentsForYear(
+  resident: Resident,
+  targetYear: number,
+  allYears: number[],
+  updater: (currentYearStudents: Student[]) => Student[]
+): Resident {
+  const cloneList = (list: Student[]): Student[] => list.map((s) => ({ ...s }));
+  const nextYearlyStudents: Record<number, Student[]> = {};
+
+  if (resident.yearlyStudents) {
+    Object.entries(resident.yearlyStudents).forEach(([yrKey, list]) => {
+      const yrNum = Number(yrKey);
+      if (!Number.isNaN(yrNum) && Array.isArray(list)) {
+        nextYearlyStudents[yrNum] = cloneList(list);
+      }
+    });
+  }
+
+  allYears.forEach((yr) => {
+    if (yr !== targetYear && nextYearlyStudents[yr] === undefined) {
+      const legacySnapshot = getLegacyYearSnapshot(resident, yr);
+      if (legacySnapshot.length > 0) {
+        nextYearlyStudents[yr] = legacySnapshot;
+      }
+    }
+  });
+
+  const currentForTarget = cloneList(getStudentsForYear(resident, targetYear));
+  const updatedForTarget = cloneList(updater(currentForTarget));
+  nextYearlyStudents[targetYear] = updatedForTarget;
+
+  const snapshotYears = Object.keys(nextYearlyStudents)
+    .map(Number)
+    .filter((n) => !Number.isNaN(n));
+  const latestYear = Math.max(targetYear, ...allYears, ...snapshotYears);
+
+  return {
+    ...resident,
+    yearlyStudents: nextYearlyStudents,
+    students:
+      targetYear >= latestYear
+        ? cloneList(updatedForTarget)
+        : cloneList(resident.students || []),
+  };
+}
+
+/**
  * Computes the exact monthly fee for a resident in a given year and month.
  * If active students > 0: activeStudentCount * studentFee
  * Else: mahalluFee
@@ -84,7 +166,8 @@ export function calculateMonthlyFee(
   rule: FeeRuleYear;
 } {
   const rule = getFeeRuleForYear(year, rules);
-  const activeStudents = getActiveStudentsInMonth(resident.students, year, monthIdx);
+  const yearStudents = getStudentsForYear(resident, year);
+  const activeStudents = getActiveStudentsInMonth(yearStudents, year, monthIdx);
   const activeCount = activeStudents.length;
 
   if (activeCount > 0) {
@@ -325,6 +408,7 @@ export function normalizeLookupText(val: string | undefined | null): string {
 export interface BulkParsedResidentInput extends Resident {
   hasExplicitPermanentId?: boolean;
   hasExplicitSerial?: boolean;
+  hasExplicitStudentsInfo?: boolean;
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   Loader2,
   Mail,
   Building2,
+  Copy,
 } from 'lucide-react';
 import { InstitutionProfileForm } from '../InstitutionProfileForm';
 import { StaffProfileForm } from '../StaffProfileForm';
@@ -59,6 +60,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     selectedYear,
     residents,
     reorderYearSerialNumbers,
+    copyYearStudents,
     exportDataJSON,
     importDataJSON,
     resetToDefaultData,
@@ -108,6 +110,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [collectorBusyId, setCollectorBusyId] = useState<string | null>(null);
   const [editingCollectorId, setEditingCollectorId] = useState<string | null>(null);
   const [reorderStatusMsg, setReorderStatusMsg] = useState<string | null>(null);
+  const [copyFromYear, setCopyFromYear] = useState<number>(() => {
+    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
+    if (selectedYear < maxYr) return maxYr;
+    return years.includes(selectedYear - 1) ? selectedYear - 1 : selectedYear;
+  });
+  const [copyToYear, setCopyToYear] = useState<number>(selectedYear);
+  const [copyOnlyEmpty, setCopyOnlyEmpty] = useState<boolean>(true);
+  const [copyYearStatusMsg, setCopyYearStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
+    setCopyFromYear(
+      selectedYear < maxYr ? maxYr : years.includes(selectedYear - 1) ? selectedYear - 1 : maxYr
+    );
+    setCopyToYear(selectedYear);
+    setCopyYearStatusMsg(null);
+  }, [isOpen, selectedYear, years]);
   const [collectorStatusMsg, setCollectorStatusMsg] = useState<{
     type: 'success' | 'error';
     msg: string;
@@ -961,6 +981,100 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Copy Students Between Years (Isolated Per-Year Snapshots) */}
+              <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl text-slate-900 space-y-2.5">
+                <div>
+                  <h4 className="font-bold text-xs text-emerald-950 flex items-center gap-1.5">
+                    <Copy className="w-4 h-4 text-emerald-700" />
+                    <span>Copy Students Between Years (Saved Separately)</span>
+                  </h4>
+                  <p className="text-[11px] text-emerald-900 mt-0.5">
+                    Copy student counts &amp; lists from one year (e.g. 2026) into another year (e.g. 2025 or 2027). Each year stores its own independent student snapshot, so removing a stopped student in 2027 will never erase 2025 or 2026 records.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-700">From:</span>
+                    <select
+                      value={copyFromYear}
+                      onChange={(e) => setCopyFromYear(Number(e.target.value))}
+                      className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 font-bold text-slate-800"
+                    >
+                      {years.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <span className="font-bold text-slate-500">&rarr;</span>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-700">To Year:</span>
+                    <select
+                      value={copyToYear}
+                      onChange={(e) => setCopyToYear(Number(e.target.value))}
+                      className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 font-bold text-slate-800"
+                    >
+                      {years.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer ml-1">
+                    <input
+                      type="checkbox"
+                      checked={copyOnlyEmpty}
+                      onChange={(e) => setCopyOnlyEmpty(e.target.checked)}
+                      className="rounded text-emerald-700"
+                    />
+                    <span>Only fill families with 0 students in target year</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={copyFromYear === copyToYear}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Copy active students from Year ${copyFromYear} into Year ${copyToYear}?\n\n` +
+                            `This saves Year ${copyToYear} separately without altering Year ${copyFromYear}.`
+                        )
+                      ) {
+                        return;
+                      }
+                      const res = copyYearStudents(copyFromYear, copyToYear, {
+                        onlyFillEmpty: copyOnlyEmpty,
+                      });
+                      setCopyYearStatusMsg(
+                        res.updatedCount > 0
+                          ? `Saved separate Year ${copyToYear} students for ${res.updatedCount} families copied from ${copyFromYear}.`
+                          : `No changes needed (all target families already populated for ${copyToYear}).`
+                      );
+                    }}
+                    className={`px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer transition ${
+                      copyFromYear === copyToYear
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-emerald-700 hover:bg-emerald-600 text-white shadow-xs'
+                    }`}
+                  >
+                    Copy &amp; Save Separately
+                  </button>
+                </div>
+
+                {copyYearStatusMsg && (
+                  <div className="px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <span>{copyYearStatusMsg}</span>
+                  </div>
+                )}
+              </div>
 
               {/* Fix Serial Gaps / Re-order Sl # */}
               <div className="bg-blue-50/70 border border-blue-200 p-3 rounded-xl text-slate-900 space-y-2">

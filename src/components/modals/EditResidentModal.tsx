@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { StudentInlineEditor } from '../StudentInlineEditor';
+import { getStudentsForYear } from '../../utils/feeCalculator';
 
 interface EditResidentModalProps {
   isOpen: boolean;
@@ -90,7 +91,11 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
     setEditingStopStudentId(null);
     setShowDeleteConfirm(false);
     setReorderOnDelete(true);
-  }, [residentId, isOpen]);
+    setNewStudentStartMonth(selectedMonthIdx);
+    setNewStudentStartYear(selectedYear);
+    setStudentStopMonth(selectedMonthIdx);
+    setStudentStopYear(selectedYear);
+  }, [residentId, isOpen, selectedYear, selectedMonthIdx]);
 
   useEffect(() => {
     if (resident) {
@@ -156,14 +161,18 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 
   const handleAddNewStudent = () => {
     if (!newStudentName.trim() || !resident) return;
-    addStudent(resident.id, {
-      name: newStudentName.trim(),
-      class: newStudentClass,
-      joinedYear: Number(newStudentStartYear) || selectedYear,
-      joinedMonthIdx: Number(newStudentStartMonth) || 0,
-      stoppedYear: null,
-      stoppedMonthIdx: null,
-    });
+    addStudent(
+      resident.id,
+      {
+        name: newStudentName.trim(),
+        class: newStudentClass,
+        joinedYear: Number(newStudentStartYear) || selectedYear,
+        joinedMonthIdx: Number(newStudentStartMonth) || 0,
+        stoppedYear: null,
+        stoppedMonthIdx: null,
+      },
+      selectedYear
+    );
     setNewStudentName('');
   };
 
@@ -327,11 +336,19 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
             </div>
 
             {/* Students Management */}
+            {(() => {
+              const yearStudents = getStudentsForYear(resident, selectedYear);
+              return (
             <div className="pt-2 border-t border-slate-200">
-              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5 mb-2">
-                <GraduationCap className="w-4 h-4 text-emerald-700" />
-                <span>Enrolled Students ({resident.students.length})</span>
-              </span>
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <GraduationCap className="w-4 h-4 text-emerald-700" />
+                  <span>Enrolled Students — {selectedYear} ({yearStudents.length})</span>
+                </span>
+                <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  Saved separately for {selectedYear}
+                </span>
+              </div>
 
               {/* Add Child */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 mb-2">
@@ -376,7 +393,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 
               {/* Existing Students List */}
               <div className="space-y-2">
-                {resident.students.map((student) => {
+                {yearStudents.map((student) => {
                   const isStopped =
                     student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                   const isEditingStop = editingStopStudentId === student.id;
@@ -394,7 +411,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                             setPendingStudentDraft({ studentId: student.id, updates })
                           }
                           onSave={(updates) => {
-                            updateStudent(resident.id, student.id, updates);
+                            updateStudent(resident.id, student.id, updates, selectedYear);
                             setEditingStudentId(null);
                             setPendingStudentDraft(null);
                           }}
@@ -442,7 +459,13 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 type="button"
                                 onClick={() => {
                                   if (isStopped) {
-                                    toggleStudentStatus(resident.id, student.id, null, null);
+                                    toggleStudentStatus(
+                                      resident.id,
+                                      student.id,
+                                      null,
+                                      null,
+                                      selectedYear
+                                    );
                                     setEditingStopStudentId(null);
                                   } else {
                                     setEditingStopStudentId(isEditingStop ? null : student.id);
@@ -459,9 +482,9 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => deleteStudent(resident.id, student.id)}
+                                onClick={() => deleteStudent(resident.id, student.id, selectedYear)}
                                 className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                title="Delete Student"
+                                title={`Remove from Year ${selectedYear} only (earlier & later saved years stay intact)`}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -495,10 +518,15 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    updateStudent(resident.id, student.id, {
-                                      stoppedYear: Number(studentStopYear),
-                                      stoppedMonthIdx: Number(studentStopMonth),
-                                    });
+                                    updateStudent(
+                                      resident.id,
+                                      student.id,
+                                      {
+                                        stoppedYear: Number(studentStopYear),
+                                        stoppedMonthIdx: Number(studentStopMonth),
+                                      },
+                                      selectedYear
+                                    );
                                     setEditingStopStudentId(null);
                                   }}
                                   className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[10px] cursor-pointer"
@@ -515,6 +543,8 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                 })}
               </div>
             </div>
+              );
+            })()}
           </form>
           )}
 

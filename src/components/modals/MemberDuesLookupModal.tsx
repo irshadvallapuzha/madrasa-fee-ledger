@@ -4,6 +4,7 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   calculateAllYearsBalance,
+  getEnrolledStudentsForYear,
   formatCurrency,
 } from '../../utils/feeCalculator';
 import {
@@ -60,6 +61,7 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
     if (!matchedResident || !summary || !allYears) return;
 
     const currentSl = getMemberSerialForYear(matchedResident, inquiryYear);
+    const yearStudents = getEnrolledStudentsForYear(matchedResident, inquiryYear);
     const unpaidMonths = summary.months
       .filter((m) => !m.paid)
       .map((m) => m.monthName)
@@ -70,8 +72,8 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
       `*FEE DUES STATEMENT (${inquiryYear})*\n\n` +
       `Member: *${matchedResident.name}*\n` +
       `Register Sl: #${currentSl} (ID: ${matchedResident.permanentId})\n` +
-      (matchedResident.students.length > 0
-        ? `Students: ${matchedResident.students.map((s) => `${s.name} (${s.class})`).join(', ')}\n`
+      (yearStudents.length > 0
+        ? `Students: ${yearStudents.map((s) => `${s.name} (${s.class})`).join(', ')}\n`
         : `Category: Mahallu Fee\n`) +
       `---------------------------------\n` +
       `Total ${inquiryYear} Due: *₹${summary.totalDue}*\n` +
@@ -156,8 +158,8 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
 
                 <div className="text-right">
                   <span className="text-[11px] font-bold text-emerald-800 block">
-                    {matchedResident.students.length > 0
-                      ? `${matchedResident.students.length} Students`
+                    {getEnrolledStudentsForYear(matchedResident, inquiryYear).length > 0
+                      ? `${getEnrolledStudentsForYear(matchedResident, inquiryYear).length} Students`
                       : 'Mahallu Rate'}
                   </span>
                 </div>

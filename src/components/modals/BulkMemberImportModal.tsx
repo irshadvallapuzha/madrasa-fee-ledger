@@ -46,6 +46,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
   const [matchBy, setMatchBy] = useState<'name_id' | 'serial'>('name_id');
   const [addUnmatched, setAddUnmatched] = useState<boolean>(true);
   const [updateContactDetails, setUpdateContactDetails] = useState<boolean>(true);
+  const [updateYearStudents, setUpdateYearStudents] = useState<boolean>(true);
 
   const [pastedText, setPastedText] = useState<string>('');
   const [rawInputText, setRawInputText] = useState<string>('');
@@ -353,6 +354,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
         yearlySerials,
         hasExplicitPermanentId,
         hasExplicitSerial,
+        hasExplicitStudentsInfo: explicitStudentNames.length > 0 || hasExplicitFee,
       };
 
       parsed.push(resident);
@@ -465,6 +467,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
       matchBy,
       addUnmatched,
       updateContactDetails,
+      updateYearStudents,
     });
 
     if (importMode === 'update_year') {
@@ -729,6 +732,17 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
                         />
                         <span>Update House &amp; Phone</span>
                       </label>
+                      {parsedMembers.some((m) => m.hasExplicitStudentsInfo) && (
+                        <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={updateYearStudents}
+                            onChange={(e) => setUpdateYearStudents(e.target.checked)}
+                            className="rounded text-emerald-700"
+                          />
+                          <span>Update {importYear} Students (from Fee/Students)</span>
+                        </label>
+                      )}
                       <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-800">
                         <input
                           type="checkbox"

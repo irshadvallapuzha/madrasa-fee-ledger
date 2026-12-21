@@ -5,7 +5,9 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  getEnrolledStudentsForYear,
   getLiveCollectorBook,
+  getStudentsForYear,
   isEntryForCollector,
   isMonthPaymentForCollector,
 } from '../utils/feeCalculator';
@@ -33,25 +35,9 @@ import {
   Unlock,
   UserCheck,
   Calendar,
+  Copy,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
-
-const MADRASA_CLASSES = [
-  'Class 1',
-  'Class 2',
-  'Class 3',
-  'Class 4',
-  'Class 5',
-  'Class 6',
-  'Class 7',
-  'Class 8',
-  'Class 9',
-  'Class 10',
-];
-
-const getRandomClass = (): string => {
-  return MADRASA_CLASSES[Math.floor(Math.random() * MADRASA_CLASSES.length)];
-};
 
 interface LedgerTableProps {
   onQuickPay: (resident: Resident) => void;
@@ -69,6 +55,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     collectors,
     ledgerEntries,
     institutionProfile,
+    years,
     selectedYear,
     selectedMonthIdx,
     feeRules,
@@ -77,7 +64,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     setSelectedResidentId,
     toggleMonthPaymentDirect,
     batchSetMonthsPaidDirect,
-    updateResident,
+    updateYearStudentCount,
+    copyYearStudents,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
@@ -92,72 +80,50 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     serialNumber: number;
   } | null>(null);
 
-  // Update students count in 12-month matrix (Assign names A, B, C... and random classes)
-  const handleUpdateStudentCount = (resident: Resident, targetCount: number) => {
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const currentStudents = (resident.students || []).filter((s) => s.stoppedYear === null);
-    const stoppedStudents = (resident.students || []).filter((s) => s.stoppedYear !== null);
-    const updatedActive: Student[] = [];
+  const otherYears = useMemo(
+    () => years.filter((y) => y !== selectedYear).sort((a, b) => a - b),
+    [years, selectedYear]
+  );
+  const [copySourceYear, setCopySourceYear] = useState<number>(() => {
+    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
+    if (selectedYear < maxYr) return maxYr;
+    return years.includes(selectedYear - 1) ? selectedYear - 1 : selectedYear;
+  });
+  const [copyOnlyEmpty, setCopyOnlyEmpty] = useState<boolean>(true);
+  const [copyBannerMsg, setCopyBannerMsg] = useState<string | null>(null);
 
-    for (let i = 0; i < targetCount; i++) {
-      const letter = letters[i] || `Std ${i + 1}`;
-      const existing = currentStudents[i];
-      updatedActive.push({
-        id: existing?.id || `std_${resident.id}_${i + 1}_${Date.now()}`,
-        name: existing?.name || letter,
-        class: existing?.class && existing.class !== 'Class' ? existing.class : getRandomClass(),
-        joinedYear: existing?.joinedYear || selectedYear,
-        joinedMonthIdx: existing?.joinedMonthIdx ?? 0,
-        stoppedYear: null,
-        stoppedMonthIdx: null,
-      });
+  useEffect(() => {
+    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
+    if (selectedYear < maxYr) {
+      setCopySourceYear(maxYr);
+    } else if (years.includes(selectedYear - 1)) {
+      setCopySourceYear(selectedYear - 1);
+    } else if (otherYears.length > 0) {
+      setCopySourceYear(otherYears[otherYears.length - 1]);
     }
+    setCopyBannerMsg(null);
+  }, [selectedYear, years, otherYears]);
 
-    updateResident(resident.id, {
-      students: [...updatedActive, ...stoppedStudents],
-    });
-  };
-
-  // Update specific student class in 12-month matrix
-  const handleUpdateStudentClass = (resident: Resident, studentIndex: number, newClass: string) => {
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const updatedStudents = (resident.students || []).map((std, idx) => {
-      if (idx === studentIndex) {
-        return {
-          ...std,
-          name: letters[idx] || `Std ${idx + 1}`,
-          class: newClass,
-        };
-      }
-      return std;
-    });
-
-    updateResident(resident.id, {
-      students: updatedStudents,
-    });
-  };
-
-  // Auto-assign A, B, C... names & random classes to all residents for 2026 report
-  const handleStandardizeAllStudentsFor2026 = () => {
-    const confirmApply = window.confirm(
-      `⚡ Standardize Students for 2026 Report:\n\n` +
-      `This will update all active students across the register to letters (A, B, C...) and assign random classes (Class 1-10) to any unassigned students.\n\n` +
-      `This will cleanly prepare your 2026 class report.\n\n` +
-      `Do you want to proceed?`
+  const handleCopyStudentsIntoSelectedYear = () => {
+    if (!copySourceYear || copySourceYear === selectedYear) return;
+    const scopeLabel = copyOnlyEmpty
+      ? `only families currently at 0 Std in ${selectedYear}`
+      : `all families in ${selectedYear} (replacing ${selectedYear} Std counts)`;
+    if (
+      !window.confirm(
+        `Copy student data from Year ${copySourceYear} to Year ${selectedYear}?\n\n` +
+          `This will save students separately for Year ${selectedYear} (${scopeLabel}).\n` +
+          `Year ${copySourceYear} and all other years stay safely isolated.`
+      )
+    ) {
+      return;
+    }
+    const res = copyYearStudents(copySourceYear, selectedYear, { onlyFillEmpty: copyOnlyEmpty });
+    setCopyBannerMsg(
+      res.updatedCount > 0
+        ? `Copied students from ${copySourceYear} to ${selectedYear} (${res.updatedCount} families saved separately).`
+        : `All families already match or had existing students in ${selectedYear}.`
     );
-    if (!confirmApply) return;
-
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    residents.forEach((res) => {
-      if (res.students && res.students.length > 0) {
-        const updatedStudents = res.students.map((std, idx) => ({
-          ...std,
-          name: letters[idx] || `Std ${idx + 1}`,
-          class: std.class && std.class !== 'Class' ? std.class : getRandomClass(),
-        }));
-        updateResident(res.id, { students: updatedStudents });
-      }
-    });
   };
 
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
@@ -369,7 +335,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           const matchesName = resident.name.toLowerCase().includes(q);
           const matchesEnglish = resident.englishName && resident.englishName.toLowerCase().includes(q);
           const matchesHouse = resident.houseName && resident.houseName.toLowerCase().includes(q);
-          const matchesStudents = resident.students.some((s) => s.name.toLowerCase().includes(q));
+          const matchesStudents = getStudentsForYear(resident, selectedYear).some((s) =>
+            s.name.toLowerCase().includes(q)
+          );
 
           if (!matchesSerial && !matchesName && !matchesEnglish && !matchesHouse && !matchesStudents) {
             return false;
@@ -814,10 +782,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 
                       {/* Enrolled Students & Stopped tags */}
                       <td className="py-3.5 px-4 max-w-xs">
-                        {resident.students.length > 0 ? (
+                        {(() => {
+                          const yearStudents = getStudentsForYear(resident, selectedYear);
+                          const displayStudents = yearStudents.filter(
+                            (s) =>
+                              s.joinedYear <= selectedYear &&
+                              (s.stoppedYear === null || s.stoppedYear >= selectedYear)
+                          );
+                          return displayStudents.length > 0 ? (
                           <div className="space-y-1">
                             <div className="space-y-0.5">
-                              {resident.students.map((std) => {
+                              {displayStudents.map((std) => {
                                 const isStopped =
                                   std.stoppedYear !== null && std.stoppedMonthIdx !== null;
                                 return (
@@ -861,7 +836,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         ) : (
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[11px] text-slate-400 italic">
-                              Mahallu Tier (No active students)
+                              Mahallu Tier (No active students in {selectedYear})
                             </span>
                             {isAdmin && (
                               <button
@@ -875,7 +850,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               </button>
                             )}
                           </div>
-                        )}
+                        );
+                        })()}
                       </td>
 
                       {/* Active Count */}
@@ -1022,6 +998,50 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       ) : (
         /* 12-MONTH MATRIX INTERACTIVE GRID VIEW */
         <div className="relative">
+          {isAdmin && otherYears.length > 0 && (
+            <div className="px-4 py-2.5 bg-emerald-50/80 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-emerald-950 flex items-center gap-1.5">
+                  <Copy className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Year {selectedYear} Students (Saved Separately):</span>
+                </span>
+                <select
+                  value={copySourceYear}
+                  onChange={(e) => setCopySourceYear(Number(e.target.value))}
+                  className="bg-white border border-emerald-300 rounded-md px-2 py-1 text-xs font-bold text-slate-800"
+                >
+                  {otherYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      From {yr}
+                    </option>
+                  ))}
+                </select>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={copyOnlyEmpty}
+                    onChange={(e) => setCopyOnlyEmpty(e.target.checked)}
+                    className="rounded text-emerald-700"
+                  />
+                  <span>Only fill 0 Std rows</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleCopyStudentsIntoSelectedYear}
+                  className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded-md font-bold text-[11px] shadow-2xs cursor-pointer transition"
+                >
+                  Copy {copySourceYear} &rarr; {selectedYear}
+                </button>
+              </div>
+              {copyBannerMsg ? (
+                <span className="text-[11px] font-bold text-emerald-800">{copyBannerMsg}</span>
+              ) : (
+                <span className="text-[11px] text-slate-500">
+                  Editing Std updates {selectedYear} only; past &amp; future years stay safe.
+                </span>
+              )}
+            </div>
+          )}
           <div className="overflow-auto max-h-[68dvh] sm:max-h-[72vh] relative">
             <table className="w-full min-w-[1128px] table-fixed text-left text-xs border-separate border-spacing-0">
               <thead className="bg-slate-950 text-slate-200 uppercase text-[10px] font-bold tracking-wider">
@@ -1048,9 +1068,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 {filteredData.map((resident) => {
                   const yearSummary = calculateYearlySummary(resident, selectedYear, feeRules);
                   const slNumber = getMemberSerialForYear(resident, selectedYear);
-                  const activeStudentsCount = (resident.students || []).filter(
-                    (s) => s.stoppedYear === null
-                  ).length;
+                  const activeStudentsCount = getEnrolledStudentsForYear(resident, selectedYear).length;
 
                   return (
                     <tr key={resident.id} className="hover:bg-slate-50 transition group">
@@ -1086,7 +1104,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                           value={activeStudentsCount}
                           onChange={(e) => {
                             const val = parseInt(e.target.value, 10);
-                            handleUpdateStudentCount(resident, isNaN(val) ? 0 : Math.max(0, val));
+                            updateYearStudentCount(
+                              resident.id,
+                              selectedYear,
+                              isNaN(val) ? 0 : Math.max(0, val)
+                            );
                           }}
                           className="w-10 py-1 text-center font-bold text-xs bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-emerald-600 rounded focus:ring-1 focus:ring-emerald-500 focus:outline-none transition shadow-2xs"
                           title="Type student count (0 for Mahallu ₹100, 1+ for Madrasa ₹150/std)"

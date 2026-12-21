@@ -8,6 +8,7 @@ import {
 import {
   calculateYearlySummary,
   getActiveStudentsInMonth,
+  getStudentsForYear,
   formatCurrency,
   formatMonthsSpan,
 } from '../../utils/feeCalculator';
@@ -48,11 +49,11 @@ export const MatrixBatchConfirmModal: React.FC<MatrixBatchConfirmModalProps> = (
 
   // Detect earliest month in this year where at least one student is active
   const studentStartMonthInYear = useMemo(() => {
-    if (!resident || !resident.students || resident.students.length === 0) {
-      return 0;
-    }
+    if (!resident) return 0;
+    const yearStudents = getStudentsForYear(resident, year);
+    if (yearStudents.length === 0) return 0;
     for (let m = 0; m <= targetMonthIdx; m++) {
-      if (getActiveStudentsInMonth(resident.students, year, m).length > 0) {
+      if (getActiveStudentsInMonth(yearStudents, year, m).length > 0) {
         return m;
       }
     }

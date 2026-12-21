@@ -6,6 +6,7 @@ import {
   calculateMonthlyFee,
   formatCurrency,
   formatCrossYearMonthsSpan,
+  getEnrolledStudentsForYear,
   getSelectablePayYears,
   normalizeSortedYearMonths,
 } from '../../utils/feeCalculator';
@@ -277,7 +278,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                           #{getMemberSerialForYear(r, payYear)} ({r.permanentId}) - {r.name}
                         </span>
                         <span className="text-[10px] text-slate-500">
-                          {r.students.length} Students
+                          {getEnrolledStudentsForYear(r, payYear).length} Students
                         </span>
                       </button>
                     ))
@@ -313,8 +314,8 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xs font-bold text-teal-800 block">
-                    {selectedResident.students.length > 0
-                      ? `${selectedResident.students.length} Students`
+                    {getEnrolledStudentsForYear(selectedResident, payYear).length > 0
+                      ? `${getEnrolledStudentsForYear(selectedResident, payYear).length} Students`
                       : 'Mahallu Rate'}
                   </span>
                   {selectedResident.houseName && (

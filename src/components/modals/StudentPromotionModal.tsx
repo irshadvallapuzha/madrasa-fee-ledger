@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { CLASSES_LIST } from '../../types';
+import { getStudentsForYear } from '../../utils/feeCalculator';
 import {
   GraduationCap,
   X,
@@ -40,12 +41,12 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
   const [class10Actions, setClass10Actions] = useState<Record<string, 'promote' | 'graduate'>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Collect all active students across all residents
+  // Collect all active students across all residents for the selected year
   const activeStudentsList: StudentPromotionItem[] = useMemo(() => {
     const list: StudentPromotionItem[] = [];
 
     residents.forEach((res) => {
-      res.students.forEach((std) => {
+      getStudentsForYear(res, selectedYear).forEach((std) => {
         if (std.stoppedYear === null) {
           const currentClassIdx = CLASSES_LIST.indexOf(std.class as any);
           let nextClass = std.class;
@@ -71,7 +72,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
     });
 
     return list;
-  }, [residents, class10Actions]);
+  }, [residents, selectedYear, class10Actions]);
 
   // Initialize selected keys with all active students on first open
   React.useEffect(() => {
@@ -162,7 +163,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
         };
       });
 
-    const result = promoteStudentsClassWise(promotions);
+    const result = promoteStudentsClassWise(promotions, selectedYear);
     setSuccessMessage(
       `Successfully promoted ${result.count} student(s) to their next standard!`
     );
