@@ -1,14 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES } from '../../types';
 import { formatCurrency, isEntryForCollector } from '../../utils/feeCalculator';
+import {
+  buildCollectionReportText,
+  shareAsText,
+  shareOrDownloadPdfFromElement,
+} from '../../utils/shareReportUtils';
+import { ShareFormatActions } from '../ShareFormatActions';
 import {
   X,
   Printer,
   FileSpreadsheet,
   Building2,
   Calendar,
-  Share2,
   CheckCircle2,
 } from 'lucide-react';
 
@@ -27,12 +32,13 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
 
-  const [periodFilter, setPeriodFilter] = useState<'month' | 'today' | 'all' | 'custom'>('month');
+  const [periodFilter, setPeriodFilter] = useState<'month' | 'year' | 'today' | 'all' | 'custom'>('month');
   const [customStartDate, setCustomStartDate] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   });
   const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
+  const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
   // Filter entries for this Usthad
   const usthadEntries = useMemo(() => {
@@ -45,6 +51,9 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
       }
       if (periodFilter === 'month') {
         return entry.year === selectedYear && entry.collectionMonth.startsWith(activeMonthName);
+      }
+      if (periodFilter === 'year') {
+        return entry.year === selectedYear;
       }
       if (periodFilter === 'custom') {
         if (!customStartDate || !customEndDate) return true;
@@ -71,34 +80,55 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     return new Set(usthadEntries.map((e) => e.residentId)).size;
   }, [usthadEntries]);
 
+  const periodLabel =
+    periodFilter === 'today'
+      ? `Today (${todayStr})`
+      : periodFilter === 'month'
+      ? `${activeMonthName} ${selectedYear}`
+      : periodFilter === 'year'
+      ? `Full Year ${selectedYear}`
+      : periodFilter === 'custom'
+      ? `${customStartDate} to ${customEndDate}`
+      : `All Years`;
+
   const handlePrint = () => {
     window.print();
   };
 
-  const handleWhatsAppShare = () => {
-    const periodLabel =
-      periodFilter === 'today'
-        ? `Today (${todayStr})`
-        : periodFilter === 'month'
-        ? `${activeMonthName} ${selectedYear}`
-        : periodFilter === 'custom'
-        ? `Date Range: ${customStartDate} to ${customEndDate}`
-        : `All Collections (${selectedYear})`;
+  const handleShareText = async () => {
+    const text = buildCollectionReportText({
+      institutionProfile,
+      title: 'USTHAD COLLECTION SETTLEMENT REPORT',
+      periodLabel,
+      collectorLabel: `${currentUser.name} (${currentUser.assignedBook || 'Book'})`,
+      totalAmount,
+      totalFamilies: uniqueFamiliesReached,
+      rows: usthadEntries.map((e) => ({
+        slNo: e.slNo,
+        permanentId: e.permanentId,
+        residentName: e.residentName,
+        receiptBook: e.receiptBook,
+        receiptNo: e.receiptNo,
+        date: e.date,
+        monthsCovered: e.monthsCovered,
+        amount: e.amount,
+      })),
+    });
+    await shareAsText({
+      title: `${currentUser.name} Collection Report (${periodLabel})`,
+      text,
+    });
+  };
 
-    const text = encodeURIComponent(
-      `*${institutionProfile.institutionName} - ${institutionProfile.regNo}*\n` +
-      `*USTHAD COLLECTION SETTLEMENT REPORT*\n\n` +
-      `Collector: *${currentUser.name}* (${currentUser.assignedBook || 'Book'})\n` +
-      `Period: *${periodLabel}*\n` +
-      `---------------------------------\n` +
-      `Total Collection: *₹${totalAmount}*\n` +
-      `Total Receipts: *${usthadEntries.length}*\n` +
-      `Families Reached: *${uniqueFamiliesReached}*\n` +
-      `---------------------------------\n` +
-      `_Official settlement report generated from Madrasa Fee Ledger system._`
-    );
-
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+  const handleSharePdf = async () => {
+    if (!reportBodyRef.current) return;
+    const safeName = (currentUser.name || 'Collector').replace(/[^a-zA-Z0-9]+/g, '_');
+    await shareOrDownloadPdfFromElement({
+      element: reportBodyRef.current,
+      fileName: `${safeName}_Collection_${selectedYear}.pdf`,
+      title: `${currentUser.name} Collection Report (${periodLabel})`,
+      mode: 'share',
+    });
   };
 
   if (!isOpen) return null;
@@ -126,14 +156,11 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleWhatsAppShare}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition cursor-pointer shadow-sm"
-              title="Share report summary on WhatsApp"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">WhatsApp</span>
-            </button>
+            <ShareFormatActions
+              label="Share"
+              onShareText={handleShareText}
+              onSharePdf={handleSharePdf}
+            />
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-emerald-600 text-white text-xs font-bold transition cursor-pointer shadow-sm"
@@ -180,6 +207,17 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setPeriodFilter('year')}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                  periodFilter === 'year'
+                    ? 'bg-emerald-800 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Year {selectedYear}
+              </button>
+              <button
+                type="button"
                 onClick={() => setPeriodFilter('all')}
                 className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
                   periodFilter === 'all'
@@ -187,7 +225,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                All Records
+                All Years
               </button>
               <button
                 type="button"
@@ -229,7 +267,10 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         </div>
 
         {/* Printable Document Body */}
-        <div className="p-6 sm:p-8 overflow-y-auto flex-1 font-serif text-slate-900 print:p-4 print:overflow-visible">
+        <div
+          ref={reportBodyRef}
+          className="p-6 sm:p-8 overflow-y-auto flex-1 font-serif text-slate-900 print:p-4 print:overflow-visible"
+        >
           {/* Institutional Header */}
           <div className="border-b-2 border-emerald-950 pb-4 mb-5 text-center">
             <div className="flex items-center justify-center gap-2 mb-1">
@@ -265,13 +306,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
               <div>
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">Statement Period:</span>
                 <span className="font-bold text-slate-900">
-                  {periodFilter === 'today'
-                    ? `Date: ${todayStr}`
-                    : periodFilter === 'month'
-                    ? `${activeMonthName} ${selectedYear}`
-                    : periodFilter === 'custom'
-                    ? `${customStartDate} to ${customEndDate}`
-                    : `Year ${selectedYear} (All)`}
+                  {periodLabel}
                 </span>
               </div>
             </div>

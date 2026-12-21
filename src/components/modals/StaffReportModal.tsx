@@ -1,6 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { formatCurrency } from '../../utils/feeCalculator';
+import {
+  buildCollectionReportText,
+  shareAsText,
+  shareOrDownloadPdfFromElement,
+} from '../../utils/shareReportUtils';
+import { ShareFormatActions } from '../ShareFormatActions';
 import {
   X,
   Printer,
@@ -21,6 +27,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
 
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
   const [selectedCollector, setSelectedCollector] = useState<string>('ALL');
+  const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
@@ -54,6 +61,43 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
     window.print();
   };
 
+  const handleShareText = async () => {
+    const periodLabel = selectedMonth === 'ALL' ? `All Months (${selectedYear})` : selectedMonth;
+    const text = buildCollectionReportText({
+      institutionProfile,
+      title: `STAFF COLLECTION REPORT (FORM SCR-${selectedYear})`,
+      periodLabel,
+      collectorLabel: selectedCollector === 'ALL' ? 'All Staff Collectors' : selectedCollector,
+      totalAmount,
+      totalFamilies: uniqueFamiliesReached,
+      rows: filteredEntries.map((e) => ({
+        slNo: e.slNo,
+        permanentId: e.permanentId,
+        residentName: e.residentName,
+        receiptBook: e.receiptBook,
+        receiptNo: e.receiptNo,
+        date: e.date,
+        monthsCovered: e.monthsCovered,
+        collectorName: e.collectorUsthad,
+        amount: e.amount,
+      })),
+    });
+    await shareAsText({
+      title: `Staff Collection Report (${periodLabel})`,
+      text,
+    });
+  };
+
+  const handleSharePdf = async () => {
+    if (!reportBodyRef.current) return;
+    await shareOrDownloadPdfFromElement({
+      element: reportBodyRef.current,
+      fileName: `Staff_Collection_Report_${selectedYear}.pdf`,
+      title: `Staff Collection Report (${selectedYear})`,
+      mode: 'share',
+    });
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -79,6 +123,11 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <ShareFormatActions
+              label="Share"
+              onShareText={handleShareText}
+              onSharePdf={handleSharePdf}
+            />
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-xs transition cursor-pointer shadow"
@@ -137,7 +186,10 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
         </div>
 
         {/* PRINTABLE DOCUMENT BODY */}
-        <div className="p-6 sm:p-8 overflow-y-auto flex-1 text-slate-800 print:overflow-visible print:p-4">
+        <div
+          ref={reportBodyRef}
+          className="p-6 sm:p-8 overflow-y-auto flex-1 text-slate-800 print:overflow-visible print:p-4"
+        >
           {/* Official Letterhead Header */}
           <div className="text-center pb-4 border-b-2 border-emerald-900 mb-6">
             <div className="flex items-center justify-center gap-3 mb-1">

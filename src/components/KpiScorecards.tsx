@@ -242,9 +242,10 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
                 type="button"
                 onClick={onOpenUsthadReport}
                 className="flex-1 px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition"
+                title="View details and Share as PDF or Text"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>My Report</span>
+                <span>Report &amp; Share</span>
               </button>
             )}
           </div>

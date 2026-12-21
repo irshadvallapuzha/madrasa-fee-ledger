@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { formatCurrency } from '../../utils/feeCalculator';
+import {
+  shareAsText,
+  shareOrDownloadPdfFromElement,
+} from '../../utils/shareReportUtils';
+import { ShareFormatActions } from '../ShareFormatActions';
 import {
   X,
   Printer,
@@ -41,6 +46,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const { updateResident, institutionProfile } = useMadrasa();
   const [phoneNumber, setPhoneNumber] = useState<string>('');
   const [phoneSaved, setPhoneSaved] = useState(false);
+  const slipRef = useRef<HTMLDivElement | null>(null);
 
   // Sync phone number when receipt data changes
   React.useEffect(() => {
@@ -91,10 +97,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     window.open(url, '_blank');
   };
 
-  // General share to WhatsApp contacts
-  const handleGeneralWhatsAppShare = () => {
-    const text = encodeURIComponent(getReceiptMessage());
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+  // General share in text / WhatsApp or PDF
+  const handleGeneralWhatsAppShare = async () => {
+    await shareAsText({
+      title: `Receipt #${data.receiptNo} - ${data.residentName}`,
+      text: getReceiptMessage(),
+    });
+  };
+
+  const handleSharePdf = async () => {
+    if (!slipRef.current) return;
+    await shareOrDownloadPdfFromElement({
+      element: slipRef.current,
+      fileName: `Receipt_${data.receiptNo || 'Slip'}.pdf`,
+      title: `Fee Receipt #${data.receiptNo} - ${data.residentName}`,
+      mode: 'share',
+    });
   };
 
   // Save phone number to resident profile
@@ -115,6 +133,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <span>Official Receipt Generated</span>
           </span>
           <div className="flex items-center gap-2">
+            <ShareFormatActions
+              compact
+              label="Share"
+              onShareText={handleGeneralWhatsAppShare}
+              onSharePdf={handleSharePdf}
+            />
             <button
               onClick={handlePrint}
               className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -188,7 +212,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         </div>
 
         {/* OFFICIAL PRINTABLE RECEIPT SLIP */}
-        <div className="p-6 bg-[#fffdf7] border-2 border-emerald-900/30 m-3 rounded-xl text-slate-800 text-xs font-sans print:m-0 print:border-2 print:border-black">
+        <div
+          ref={slipRef}
+          className="p-6 bg-[#fffdf7] border-2 border-emerald-900/30 m-3 rounded-xl text-slate-800 text-xs font-sans print:m-0 print:border-2 print:border-black"
+        >
           {/* Slip Header */}
           <div className="text-center pb-3 border-b border-emerald-900/40 mb-3">
             <div className="flex items-center justify-center gap-2 mb-0.5">

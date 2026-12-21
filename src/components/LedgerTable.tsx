@@ -6,7 +6,15 @@ import {
   calculateYearlySummary,
   formatCurrency,
   isEntryForCollector,
+  isMonthPaymentForCollector,
 } from '../utils/feeCalculator';
+import {
+  buildCollectionReportText,
+  shareAsText,
+  shareCollectionRowsAsPdf,
+  ShareCollectionRow,
+} from '../utils/shareReportUtils';
+import { ShareFormatActions } from './ShareFormatActions';
 import { exportYearRegisterToCSV } from '../utils/exportUtils';
 import {
   Search,
@@ -58,6 +66,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const {
     residents,
     ledgerEntries,
+    institutionProfile,
     selectedYear,
     selectedMonthIdx,
     feeRules,
@@ -153,17 +162,6 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const activeMonthShort = MONTH_SHORT_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
 
-  const matchesPaymentCollector = (staff?: string, receiptBook?: string): boolean => {
-    if (currentUser.assignedBook && receiptBook === currentUser.assignedBook) {
-      return true;
-    }
-    return Boolean(
-      currentUser.name &&
-        staff &&
-        staff.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
-    );
-  };
-
   // Details map of members collected by the active Collector
   const collectorDetailsByResident = useMemo(() => {
     const map = new Map<
@@ -257,7 +255,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 
       keysToCheck.forEach((k) => {
         const p = res.months[k];
-        if (p?.paid && matchesPaymentCollector(p.staff, p.receiptBook)) {
+        if (isMonthPaymentForCollector(p, currentUser)) {
           addDetail(
             res.id,
             p.amount,
@@ -422,6 +420,103 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     activeMonthKey,
   ]);
 
+  const buildLedgerShareRows = (): ShareCollectionRow[] => {
+    return filteredData.map((r) => {
+      const sl = getMemberSerialForYear(r, selectedYear);
+      if (!isAdmin) {
+        const d = collectorDetailsByResident.get(r.id);
+        return {
+          slNo: sl,
+          permanentId: r.permanentId,
+          residentName: r.name,
+          receiptBook: d?.receiptBook || currentUser.assignedBook || 'Book',
+          receiptNo: d?.receiptNo || '',
+          date: d?.latestDate || '',
+          monthsCovered: d?.monthsLabels.join(', ') || activeMonthName,
+          amount: d?.totalAmount || 0,
+        };
+      }
+      if (adminPaidMode === 'cash_date') {
+        const c = adminCashDateByResident.get(r.id);
+        return {
+          slNo: sl,
+          permanentId: r.permanentId,
+          residentName: r.name,
+          receiptBook: c?.receiptBook || 'Book',
+          receiptNo: c?.receiptNo || '',
+          date: c?.latestDate || '',
+          monthsCovered: `${c?.entriesCount || 1} mo(s) paid`,
+          collectorName: c?.staff,
+          amount: c?.totalAmount || 0,
+        };
+      }
+      const mp = r.months[activeMonthKey];
+      return {
+        slNo: sl,
+        permanentId: r.permanentId,
+        residentName: r.name,
+        receiptBook: mp?.receiptBook || 'Book',
+        receiptNo: mp?.receiptSheet || '',
+        date: mp?.date || '',
+        monthsCovered: activeMonthKey,
+        collectorName: mp?.staff,
+        amount: mp?.amount || 0,
+      };
+    });
+  };
+
+  const getSharePeriodAndTitle = () => {
+    if (!isAdmin) {
+      return {
+        title: `COLLECTED BY ${currentUser.name.toUpperCase()}`,
+        periodLabel:
+          collectorScope === 'year'
+            ? `Full Year ${selectedYear}`
+            : `${activeMonthName} ${selectedYear}`,
+        collectorLabel: `${currentUser.name} (${currentUser.assignedBook || 'Book'})`,
+      };
+    }
+    return {
+      title:
+        adminPaidMode === 'cash_date'
+          ? `CASH RECEIVED IN ${activeMonthName.toUpperCase()} ${selectedYear}`
+          : `MEMBERS PAID FOR ${activeMonthName.toUpperCase()} ${selectedYear}`,
+      periodLabel: `${activeMonthName} ${selectedYear}`,
+      collectorLabel: undefined,
+    };
+  };
+
+  const handleShareCollectedText = async () => {
+    const meta = getSharePeriodAndTitle();
+    const rows = buildLedgerShareRows();
+    const text = buildCollectionReportText({
+      institutionProfile,
+      title: meta.title,
+      periodLabel: meta.periodLabel,
+      collectorLabel: meta.collectorLabel,
+      totalAmount: tabCollectionTotal,
+      totalFamilies: rows.length,
+      rows,
+    });
+    await shareAsText({ title: `${meta.title} (${meta.periodLabel})`, text });
+  };
+
+  const handleShareCollectedPdf = async () => {
+    const meta = getSharePeriodAndTitle();
+    const rows = buildLedgerShareRows();
+    await shareCollectionRowsAsPdf({
+      institutionProfile,
+      title: meta.title,
+      periodLabel: meta.periodLabel,
+      collectorLabel: meta.collectorLabel,
+      totalAmount: tabCollectionTotal,
+      totalFamilies: rows.length,
+      rows,
+      fileName: `Collected_${selectedYear}_${activeMonthShort}.pdf`,
+      mode: 'share',
+    });
+  };
+
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-12">
       {/* Table Toolbar with View Switcher Tabs */}
@@ -555,29 +650,37 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                     {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
                   </span>
                 </div>
-                <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setCollectorScope('month')}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
-                      collectorScope === 'month'
-                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {activeMonthShort} {selectedYear}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCollectorScope('year')}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
-                      collectorScope === 'year'
-                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    All {selectedYear}
-                  </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setCollectorScope('month')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                        collectorScope === 'month'
+                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {activeMonthShort} {selectedYear}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCollectorScope('year')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                        collectorScope === 'year'
+                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      All {selectedYear}
+                    </button>
+                  </div>
+                  <ShareFormatActions
+                    compact
+                    label="Share"
+                    onShareText={handleShareCollectedText}
+                    onSharePdf={handleShareCollectedPdf}
+                  />
                 </div>
               </>
             ) : (
@@ -591,29 +694,37 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                     {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
                   </span>
                 </div>
-                <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setAdminPaidMode('fee_month')}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
-                      adminPaidMode === 'fee_month'
-                        ? 'bg-white text-emerald-800 font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {activeMonthShort} Fee Paid ({adminFeePaidCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdminPaidMode('cash_date')}
-                    className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
-                      adminPaidMode === 'cash_date'
-                        ? 'bg-white text-blue-800 font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Paid on {activeMonthShort} Date ({adminCashDateByResident.size})
-                  </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setAdminPaidMode('fee_month')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                        adminPaidMode === 'fee_month'
+                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {activeMonthShort} Fee Paid ({adminFeePaidCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminPaidMode('cash_date')}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                        adminPaidMode === 'cash_date'
+                          ? 'bg-white text-blue-800 font-bold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Paid on {activeMonthShort} Date ({adminCashDateByResident.size})
+                    </button>
+                  </div>
+                  <ShareFormatActions
+                    compact
+                    label="Share"
+                    onShareText={handleShareCollectedText}
+                    onSharePdf={handleShareCollectedPdf}
+                  />
                 </div>
               </>
             )}

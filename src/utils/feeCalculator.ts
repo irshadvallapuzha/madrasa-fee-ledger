@@ -3,6 +3,7 @@ import {
   Resident,
   FeeRuleYear,
   LedgerEntry,
+  MonthPayment,
   AuthUser,
   MONTH_NAMES,
   MONTH_SHORT_NAMES,
@@ -258,18 +259,46 @@ export function formatCurrency(amount: number): string {
 }
 
 /**
+ * Shared collector ownership check against staff name and dedicated receipt book.
+ * Never matches on `createdByUid`, because initial cloud uploads or Admin-assisted
+ * entries carry an Admin UID on collections belonging to other Usthads.
+ */
+function matchesCollectorStaffAndBook(
+  staffName: string | undefined,
+  receiptBook: string | undefined,
+  user: AuthUser
+): boolean {
+  const entryStaff = (staffName || '').trim().toLowerCase();
+  const userName = (user.name || '').trim().toLowerCase();
+  const entryBook = (receiptBook || '').trim().toLowerCase();
+  const userBook = (user.assignedBook || '').trim().toLowerCase();
+
+  if (userName && entryStaff && entryStaff === userName) {
+    return true;
+  }
+
+  const isSharedBook =
+    !userBook || userBook === 'hard copy' || userBook === 'direct pay';
+  if (!isSharedBook && entryBook && entryBook === userBook) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Checks whether a ledger entry belongs to a given signed-in Collector/Usthad.
  */
 export function isEntryForCollector(entry: LedgerEntry, user: AuthUser): boolean {
-  if (user.uid && entry.createdByUid && entry.createdByUid === user.uid) {
-    return true;
-  }
-  if (user.assignedBook && entry.receiptBook === user.assignedBook) {
-    return true;
-  }
+  return matchesCollectorStaffAndBook(entry.collectorUsthad, entry.receiptBook, user);
+}
+
+/**
+ * Checks whether a Resident's MonthPayment belongs to a given Collector/Usthad.
+ */
+export function isMonthPaymentForCollector(payment: MonthPayment, user: AuthUser): boolean {
   return Boolean(
-    user.name &&
-      entry.collectorUsthad &&
-      entry.collectorUsthad.trim().toLowerCase() === user.name.trim().toLowerCase()
+    payment?.paid &&
+      matchesCollectorStaffAndBook(payment.staff, payment.receiptBook, user)
   );
 }
