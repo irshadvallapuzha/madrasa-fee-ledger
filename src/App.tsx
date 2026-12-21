@@ -240,10 +240,7 @@ const MadrasaAppContent: React.FC = () => {
         )}
 
         {/* KPI Summary Scorecards */}
-        <KpiScorecards
-          onOpenProfile={() => setIsProfileOpen(true)}
-          onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
-        />
+        <KpiScorecards />
 
         {/* Quick Lookup & 3-Column Collection Desk */}
         <CollectionDesk

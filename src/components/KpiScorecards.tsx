@@ -18,8 +18,6 @@ import {
   TrendingUp,
   Wallet,
   Receipt,
-  UserCheck,
-  FileSpreadsheet,
   Eye,
 } from 'lucide-react';
 
@@ -33,15 +31,7 @@ function formatShortDateLabel(dateStr: string): string {
   });
 }
 
-interface KpiScorecardsProps {
-  onOpenProfile?: () => void;
-  onOpenUsthadReport?: () => void;
-}
-
-export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
-  onOpenProfile,
-  onOpenUsthadReport,
-}) => {
+export const KpiScorecards: React.FC = () => {
   const {
     residents,
     collectors,
@@ -139,8 +129,6 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
       todayReceipts: collectorDateSummary?.receiptCount || 0,
       bookNo: matchedCollector?.receiptBook || currentUser.assignedBook || 'Book #',
       nextSheetNo: matchedCollector?.currentReceiptNo,
-      photoUrl: matchedCollector?.photoUrl ?? currentUser.photoUrl ?? null,
-      phone: matchedCollector?.phone || currentUser.phone || '',
     };
   }, [
     isCollectorDesk,
@@ -154,16 +142,8 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
   ]);
 
   if (isCollectorDesk && collectorSummary) {
-    const initials = (currentUser.name || 'US')
-      .trim()
-      .split(/\s+/)
-      .map((p) => p[0] || '')
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
-
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         {/* 1. Collector's Yearly Collection */}
         <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700" />
@@ -285,54 +265,6 @@ export const KpiScorecards: React.FC<KpiScorecardsProps> = ({
               <Eye className="w-3 h-3" />
               <span>View ({collectorSummary.todayReceipts})</span>
             </button>
-          </div>
-        </div>
-
-        {/* 4. Collector Profile Card & Actions */}
-        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/90 hover:shadow-md hover:border-slate-300 transition-all relative overflow-hidden flex flex-col justify-between">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-slate-800 via-blue-900 to-emerald-700" />
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center overflow-hidden border border-emerald-300 flex-shrink-0">
-              {collectorSummary.photoUrl ? (
-                <img
-                  src={collectorSummary.photoUrl}
-                  alt={currentUser.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span>{initials}</span>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="font-bold text-slate-900 text-xs truncate">{currentUser.name}</div>
-              <div className="text-[10px] text-slate-500 truncate">
-                {collectorSummary.phone || currentUser.email || 'Authorized Collector'}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 flex items-center gap-2">
-            {onOpenProfile && (
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                className="flex-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>My Profile</span>
-              </button>
-            )}
-            {onOpenUsthadReport && (
-              <button
-                type="button"
-                onClick={onOpenUsthadReport}
-                className="flex-1 px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-[11px] flex items-center justify-center gap-1 cursor-pointer transition"
-                title="View details and Share as PDF or Text"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Report &amp; Share</span>
-              </button>
-            )}
           </div>
         </div>
 
