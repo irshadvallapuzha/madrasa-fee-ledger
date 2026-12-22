@@ -117,16 +117,12 @@ export const InstitutionProfileForm: React.FC = () => {
 
       {/* Institution Logo / Photo */}
       <div className="flex items-center gap-3 p-2.5 bg-white border border-emerald-200 rounded-xl">
-        <div className="w-14 h-14 rounded-xl bg-slate-950 border border-emerald-400/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
-          {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt="Institution Logo"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <Building2 className="w-7 h-7 text-emerald-400" />
-          )}
+        <div className="w-14 h-14 rounded-full bg-slate-950 border border-emerald-400/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
+          <img
+            src={logoUrl || './app-icon.svg'}
+            alt="Institution Logo"
+            className="w-full h-full rounded-full object-cover"
+          />
         </div>
         <div className="flex-1 min-w-0 space-y-1.5">
           <span className="font-bold text-slate-800 block text-[11px]">

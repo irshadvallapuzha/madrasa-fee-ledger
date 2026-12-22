@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import {
-  Building2,
   Eye,
   EyeOff,
   AlertTriangle,
@@ -109,24 +108,21 @@ export const LoginPage: React.FC = () => {
 
         {/* Institution Showcase Banner (Exact Website Branding & Photo) */}
         <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white px-6 pt-6 pb-5 text-center border-b border-slate-800">
-          {/* Institution Photo */}
-          <div className="w-24 h-24 mx-auto rounded-2xl bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
-            {institutionProfile.logoUrl ? (
-              <img
-                src={institutionProfile.logoUrl}
-                alt={institutionProfile.institutionName}
-                className="w-full h-full rounded-xl object-cover"
-              />
-            ) : (
-              <div className="w-full h-full rounded-xl bg-gradient-to-br from-emerald-600/30 to-slate-900 flex items-center justify-center text-emerald-300">
-                <Building2 className="w-11 h-11" />
-              </div>
-            )}
+          {/* Rounded Institution Logo / Photo */}
+          <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
+            <img
+              src={institutionProfile.logoUrl || './app-icon.svg'}
+              alt={`IRSHADUSWIBYAN-${displayRegNo}`}
+              className="w-full h-full rounded-full object-cover"
+            />
           </div>
 
           <h1 className="text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
-            {institutionProfile.institutionName}
+            IRSHADUSWIBYAN-{displayRegNo}
           </h1>
+          <div className="mt-1 text-[11px] font-semibold tracking-wider uppercase text-emerald-300/90">
+            Irshaduswibyan Madrasa
+          </div>
 
           <div className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold tracking-wide">
             Reg. No: {displayRegNo}

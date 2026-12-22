@@ -453,14 +453,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
-  // Keep document title synchronized with institution profile
+  // Keep browser tab & web app open title short and concise
   useEffect(() => {
-    if (typeof document !== 'undefined' && institutionProfile.institutionName) {
-      document.title = institutionProfile.regNo
-        ? `${institutionProfile.institutionName} (${institutionProfile.regNo})`
-        : institutionProfile.institutionName;
+    if (typeof document !== 'undefined') {
+      const reg = (institutionProfile.regNo || '3774').trim();
+      document.title = reg ? `IRSHADUSWIBYAN-${reg}` : 'IRSHADUSWIBYAN-3774';
     }
-  }, [institutionProfile.institutionName, institutionProfile.regNo]);
+  }, [institutionProfile.regNo]);
 
   const isAuthenticated = Boolean(firebaseUser && staffProfile && !needsBootstrapSetup);
   const isCloudAdmin = staffProfile?.role === 'admin';

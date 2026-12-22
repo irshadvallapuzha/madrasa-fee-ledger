@@ -20,7 +20,6 @@ import { ReceiptModal, ReceiptData } from './components/modals/ReceiptModal';
 import { exportYearRegisterToCSV } from './utils/exportUtils';
 import { Resident } from './types';
 import {
-  Building2,
   ShieldCheck,
   Loader2,
   AlertTriangle,
@@ -68,21 +67,18 @@ const MadrasaAppContent: React.FC = () => {
   const [migrationMsg, setMigrationMsg] = useState<string | null>(null);
 
   if (authLoading) {
+    const shortBrandName = `IRSHADUSWIBYAN-${(institutionProfile.regNo || '3774').trim()}`;
     return (
       <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
-        <div className="w-16 h-16 rounded-2xl bg-slate-900/90 border border-emerald-400/30 flex items-center justify-center shadow-xl overflow-hidden">
-          {institutionProfile.logoUrl ? (
-            <img
-              src={institutionProfile.logoUrl}
-              alt={institutionProfile.institutionName}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
-          )}
+        <div className="w-20 h-20 rounded-full bg-slate-900/90 border-2 border-emerald-400/50 flex items-center justify-center shadow-xl overflow-hidden p-0.5">
+          <img
+            src={institutionProfile.logoUrl || './app-icon.svg'}
+            alt={shortBrandName}
+            className="w-full h-full rounded-full object-cover"
+          />
         </div>
-        <div className="font-serif font-bold text-base tracking-wide uppercase text-center">
-          {institutionProfile.institutionName}
+        <div className="font-serif font-bold text-lg tracking-wide uppercase text-center">
+          {shortBrandName}
         </div>
         {(institutionProfile.address || institutionProfile.place) && (
           <div className="text-xs text-slate-300 text-center">
@@ -260,15 +256,11 @@ const MadrasaAppContent: React.FC = () => {
       <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-6 text-xs print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
-            {institutionProfile.logoUrl ? (
-              <img
-                src={institutionProfile.logoUrl}
-                alt={institutionProfile.institutionName}
-                className="w-5 h-5 rounded object-cover border border-emerald-500/40"
-              />
-            ) : (
-              <Building2 className="w-4 h-4 text-emerald-400" />
-            )}
+            <img
+              src={institutionProfile.logoUrl || './app-icon.svg'}
+              alt={institutionProfile.institutionName}
+              className="w-5 h-5 rounded-full object-cover border border-emerald-500/40"
+            />
             <span className="font-serif font-bold text-white tracking-wide uppercase">
               {institutionProfile.institutionName} • Reg: {institutionProfile.regNo}
             </span>

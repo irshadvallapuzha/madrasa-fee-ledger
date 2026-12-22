@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="55%" stop-color="#065f46" />
+      <stop offset="100%" stop-color="#022c22" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+  </defs>
+  <!-- Circular Outer Badge -->
+  <circle cx="256" cy="256" r="244" fill="url(#bgGrad)" stroke="url(#goldGrad)" stroke-width="18" />
+  <circle cx="256" cy="256" r="218" fill="none" stroke="#fde68a" stroke-opacity="0.35" stroke-width="4" />
+
+  <!-- Open School Book -->
+  <g transform="translate(0, 18)">
+    <!-- Back Book Cover -->
+    <path d="M92 316 C142 302, 206 306, 256 336 C306 306, 370 302, 420 316 L420 184 C368 168, 306 174, 256 206 C206 174, 144 168, 92 184 Z" fill="#064e3b" stroke="#a7f3d0" stroke-width="7" stroke-linejoin="round" />
+    <!-- Left Page -->
+    <path d="M108 298 C152 284, 208 288, 252 318 L252 190 C208 158, 152 152, 108 166 Z" fill="#ffffff" />
+    <!-- Right Page -->
+    <path d="M404 298 C360 284, 304 288, 260 318 L260 190 C304 158, 360 152, 404 166 Z" fill="#f8fafc" />
+    <!-- Subtle Page Lines -->
+    <path d="M132 200 C166 192, 202 196, 228 212" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+    <path d="M132 232 C166 224, 202 228, 228 244" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+    <path d="M132 264 C166 256, 202 260, 228 276" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+    <path d="M380 200 C346 192, 310 196, 284 212" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+    <path d="M380 232 C346 224, 310 228, 284 244" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+    <path d="M380 264 C346 256, 310 260, 284 276" fill="none" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+  </g>
+
+  <!-- Centered Gold Fountain Pen Nib & Barrel -->
+  <g>
+    <path d="M256 96 L284 158 L270 178 L242 178 L228 158 Z" fill="url(#goldGrad)" stroke="#022c22" stroke-width="4" stroke-linejoin="round" />
+    <line x1="256" y1="98" x2="256" y2="144" stroke="#022c22" stroke-width="4" stroke-linecap="round" />
+    <circle cx="256" cy="147" r="6" fill="#022c22" />
+    <rect x="236" y="178" width="40" height="14" rx="5" fill="#fde68a" stroke="#022c22" stroke-width="3.5" />
+    <path d="M240 192 L272 192 L268 298 C268 308, 244 308, 244 298 Z" fill="url(#goldGrad)" stroke="#022c22" stroke-width="4" stroke-linejoin="round" />
+  </g>
+</svg>

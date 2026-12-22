@@ -3,7 +3,6 @@ import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
 import { getLiveCollectorBook } from '../utils/feeCalculator';
 import {
-  Building2,
   PlusCircle,
   CreditCard,
   FileSpreadsheet,
@@ -112,23 +111,19 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between gap-2">
           {/* Institution Brand */}
           <div className="flex items-center space-x-3">
-            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 p-0.5 shadow-lg shadow-emerald-950/40 flex items-center justify-center flex-shrink-0">
-              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center text-emerald-400 font-bold text-lg overflow-hidden">
-                {institutionProfile.logoUrl ? (
-                  <img
-                    src={institutionProfile.logoUrl}
-                    alt={institutionProfile.institutionName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
-                )}
+            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 p-0.5 shadow-lg shadow-emerald-950/40 flex items-center justify-center flex-shrink-0">
+              <div className="w-full h-full bg-slate-950 rounded-full flex items-center justify-center text-emerald-400 font-bold text-lg overflow-hidden">
+                <img
+                  src={institutionProfile.logoUrl || './app-icon.svg'}
+                  alt={institutionProfile.institutionName}
+                  className="w-full h-full rounded-full object-cover"
+                />
               </div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg lg:text-xl font-bold tracking-tight text-white font-serif uppercase leading-tight">
-                  {institutionProfile.institutionName}
+                  IRSHADUSWIBYAN-{(institutionProfile.regNo || '3774').trim()}
                 </h1>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-semibold border border-emerald-400/30">
                   Reg: {institutionProfile.regNo}
@@ -521,20 +516,16 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="p-4 border-b border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-9 w-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shadow overflow-hidden flex-shrink-0">
-                    {institutionProfile.logoUrl ? (
-                      <img
-                        src={institutionProfile.logoUrl}
-                        alt={institutionProfile.institutionName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Building2 className="w-5 h-5" />
-                    )}
+                  <div className="h-9 w-9 rounded-full bg-slate-950 border border-emerald-400/50 text-white flex items-center justify-center font-bold shadow overflow-hidden flex-shrink-0">
+                    <img
+                      src={institutionProfile.logoUrl || './app-icon.svg'}
+                      alt={institutionProfile.institutionName}
+                      className="w-full h-full rounded-full object-cover"
+                    />
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-sm tracking-tight leading-tight truncate">
-                      {institutionProfile.institutionName}
+                      IRSHADUSWIBYAN-{(institutionProfile.regNo || '3774').trim()}
                     </h3>
                     <span className="text-[10px] text-emerald-300 font-semibold block truncate">
                       Reg No: {institutionProfile.regNo}
