@@ -514,13 +514,14 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 Class: {student.class} • Status:{' '}
                                 {isStopped ? (
                                   <span className="text-slate-600 font-bold">
-                                    Stopped ({MONTH_NAMES[student.stoppedMonthIdx ?? 0]} {student.stoppedYear})
+                                    Stopped ({MONTH_NAMES[student.stoppedMonthIdx ?? 0]} {student.stoppedYear}) • Started{' '}
+                                    {MONTH_NAMES[student.joinedMonthIdx ?? 0]} {student.joinedYear}
                                   </span>
                                 ) : (
                                   <span className="text-emerald-700 font-bold">
                                     {hasRejoinHistory
                                       ? formatStudentTimelineLabel(student)
-                                      : `Studying (Joined ${MONTH_NAMES[student.joinedMonthIdx]} ${student.joinedYear})`}
+                                      : `Studying (Started ${MONTH_NAMES[student.joinedMonthIdx ?? 0]} ${student.joinedYear})`}
                                   </span>
                                 )}
                               </div>

@@ -799,15 +799,16 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                 </div>
                                 <div className="text-[11px] text-slate-500 mt-0.5">
                                   {isStopped ? (
-                                    <span className="text-slate-500 font-semibold">
+                                    <span className="text-slate-600 font-semibold">
                                       Stopped: {MONTH_NAMES[student.stoppedMonthIdx ?? 0]}{' '}
-                                      {student.stoppedYear}
+                                      {student.stoppedYear} • Started{' '}
+                                      {MONTH_NAMES[student.joinedMonthIdx ?? 0]} {student.joinedYear}
                                     </span>
                                   ) : (
                                     <span className="text-teal-700 font-medium">
                                       {hasRejoinHistory
                                         ? formatStudentTimelineLabel(student)
-                                        : `Studying • Joined ${MONTH_NAMES[student.joinedMonthIdx]} ${student.joinedYear}`}
+                                        : `Studying • Started ${MONTH_NAMES[student.joinedMonthIdx ?? 0]} ${student.joinedYear}`}
                                     </span>
                                   )}
                                 </div>

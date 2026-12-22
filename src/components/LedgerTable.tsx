@@ -815,6 +815,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     <span className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0.2 rounded border border-slate-200">
                                       {std.class}
                                     </span>
+                                    <span
+                                      className="bg-blue-50 text-blue-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-blue-200"
+                                      title={`Started ${MONTH_NAMES[std.joinedMonthIdx ?? 0]} ${std.joinedYear}`}
+                                    >
+                                      Started {MONTH_SHORT_NAMES[std.joinedMonthIdx ?? 0]} '{String(std.joinedYear).slice(2)}
+                                    </span>
                                     {isStopped ? (
                                       <span className="bg-slate-100 text-slate-700 text-[9px] px-1 py-0.2 rounded font-semibold border border-slate-300">
                                         Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} '{std.stoppedYear?.toString().slice(2)}
@@ -822,10 +828,6 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     ) : std.periods && std.periods.length > 1 ? (
                                       <span className="bg-emerald-50 text-emerald-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-emerald-200">
                                         {formatStudentTimelineLabel(std)}
-                                      </span>
-                                    ) : std.joinedYear === selectedYear && std.joinedMonthIdx > 0 ? (
-                                      <span className="bg-blue-50 text-blue-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-blue-200">
-                                        From {MONTH_SHORT_NAMES[std.joinedMonthIdx]} '{String(std.joinedYear).slice(2)}
                                       </span>
                                     ) : null}
                                   </div>

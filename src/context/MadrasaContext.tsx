@@ -2751,9 +2751,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const cloned: Student = {
           ...s,
           joinedYear: Math.min(s.joinedYear || newYear, newYear),
-          joinedMonthIdx: 0,
+          joinedMonthIdx: s.joinedMonthIdx ?? 0,
           stoppedYear: null,
           stoppedMonthIdx: null,
+          periods: s.periods ? s.periods.map((p) => ({ ...p })) : undefined,
         };
         if (!promoteStudents) return cloned;
         const classIdx = CLASSES_LIST.indexOf(s.class as any);
