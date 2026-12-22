@@ -111,7 +111,7 @@ export const LoginPage: React.FC = () => {
           {/* Rounded Institution Logo / Photo */}
           <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
             <img
-              src={institutionProfile.logoUrl || './icon-512.png'}
+              src={institutionProfile.logoUrl || './icon-512.png?v=4'}
               alt={`IRSHADUSWIBYAN-${displayRegNo}`}
               className="w-full h-full rounded-full object-cover"
             />

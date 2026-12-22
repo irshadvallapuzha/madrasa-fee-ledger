@@ -72,7 +72,7 @@ const MadrasaAppContent: React.FC = () => {
       <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
         <div className="w-20 h-20 rounded-full bg-slate-900/90 border-2 border-emerald-400/50 flex items-center justify-center shadow-xl overflow-hidden p-0.5">
           <img
-            src={institutionProfile.logoUrl || './icon-512.png'}
+            src={institutionProfile.logoUrl || './icon-512.png?v=4'}
             alt={shortBrandName}
             className="w-full h-full rounded-full object-cover"
           />
@@ -257,7 +257,7 @@ const MadrasaAppContent: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
             <img
-              src={institutionProfile.logoUrl || './icon-512.png'}
+              src={institutionProfile.logoUrl || './icon-512.png?v=4'}
               alt={institutionProfile.institutionName}
               className="w-5 h-5 rounded-full object-cover border border-emerald-500/40"
             />
