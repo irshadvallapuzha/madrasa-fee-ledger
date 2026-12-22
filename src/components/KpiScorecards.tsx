@@ -299,7 +299,7 @@ export const KpiScorecards: React.FC = () => {
     totalYearExpected += summary.totalExpected;
 
     // 2. Active Month obligation calculations
-    const { fee, activeCount } = calculateMonthlyFee(
+    const { fee, activeCount, isExemptNoFee } = calculateMonthlyFee(
       resident,
       selectedYear,
       selectedMonthIdx,
@@ -309,7 +309,7 @@ export const KpiScorecards: React.FC = () => {
 
     if (activeCount > 0) {
       studentFamiliesCount++;
-    } else {
+    } else if (!isExemptNoFee) {
       mahalluFamiliesCount++;
     }
 

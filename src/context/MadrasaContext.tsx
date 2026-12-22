@@ -53,6 +53,7 @@ import {
   DEFAULT_INSTITUTION_PROFILE,
   MONTH_NAMES,
   CLASSES_LIST,
+  StudentPeriod,
 } from '../types';
 import {
   INITIAL_RESIDENTS,
@@ -70,6 +71,7 @@ import {
   formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
   getEnrolledStudentsForYear,
+  getStudentPeriods,
   getStudentsForYear,
   normalizeLookupText,
   normalizeSortedYearMonths,
@@ -179,6 +181,7 @@ interface MadrasaContextType {
     englishName?: string;
     houseName?: string;
     phone?: string;
+    exemptMahalluFee?: boolean;
     students?: Omit<Student, 'id'>[];
     succession?: Succession;
     insertAtSerial?: number;
@@ -211,6 +214,13 @@ interface MadrasaContextType {
     studentId: string,
     stoppedYear?: number | null,
     stoppedMonthIdx?: number | null,
+    targetYear?: number
+  ) => void;
+  restartStudent: (
+    residentId: string,
+    studentId: string,
+    restartYear: number,
+    restartMonthIdx: number,
     targetYear?: number
   ) => void;
   deleteStudent: (residentId: string, studentId: string, targetYear?: number) => void;
@@ -365,6 +375,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [residents, setResidents] = useState<Resident[]>(
     () => legacyBackup?.residents || INITIAL_RESIDENTS
   );
+  const residentsRef = useRef<Resident[]>(residents);
+  residentsRef.current = residents;
   const [collectors, setCollectors] = useState<CollectorUsthad[]>(
     () => legacyBackup?.collectors || INITIAL_COLLECTORS
   );
@@ -1392,6 +1404,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     englishName?: string;
     houseName?: string;
     phone?: string;
+    exemptMahalluFee?: boolean;
     students?: Omit<Student, 'id'>[];
     succession?: Succession;
     insertAtSerial?: number;
@@ -1441,12 +1454,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       yearlySerials: { [selectedYear]: nextSerial },
       yearlyStudents:
         createdStudents.length > 0 ? { [selectedYear]: createdStudents } : undefined,
+      exemptMahalluFee: Boolean(data.exemptMahalluFee),
       successions: data.succession ? [data.succession] : [],
       students: createdStudents,
       months: {},
     };
 
-    setResidents([...updatedResidents, newResident]);
+    const nextList = [...updatedResidents, newResident];
+    residentsRef.current = nextList;
+    setResidents(nextList);
     setSelectedResidentId(newId);
 
     runCloudWrite(async () => {
@@ -1460,10 +1476,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateResident = (id: string, updates: Partial<Resident>) => {
-    const existing = residents.find((r) => r.id === id);
+    const existing = residentsRef.current.find((r) => r.id === id);
     if (!existing) return;
     const updated = { ...existing, ...updates };
-    setResidents((prev) => prev.map((r) => (r.id === id ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === id ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -1687,6 +1705,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
 
           if (options?.updateYearStudents && row.hasExplicitStudentsInfo) {
+            if (row.exemptMahalluFee !== undefined) {
+              updated.exemptMahalluFee = row.exemptMahalluFee;
+            }
             const importedForYear = (row.students || []).map((s) => ({
               ...s,
               joinedYear: targetYear,
@@ -1819,14 +1840,16 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ) => {
     const newStudentId = `std_${residentId}_${Date.now()}`;
     const newStudent: Student = { ...studentData, id: newStudentId };
-    const existing = residents.find((r) => r.id === residentId);
+    const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
     const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) => [
       ...curr,
       newStudent,
     ]);
-    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -1839,13 +1862,39 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updates: Partial<Student>,
     targetYear = selectedYear
   ) => {
-    const existing = residents.find((r) => r.id === residentId);
+    const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
     const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
-      curr.map((s) => (s.id === studentId ? { ...s, ...updates } : s))
+      curr.map((s) => {
+        if (s.id !== studentId) return s;
+        const merged = { ...s, ...updates };
+        // Keep periods timeline synchronized cleanly unless explicit periods passed
+        if (!updates.periods && s.periods && s.periods.length > 0) {
+          const syncedPeriods = s.periods.map((p) => ({ ...p }));
+          if (syncedPeriods.length === 1) {
+            syncedPeriods[0] = {
+              joinedYear: merged.joinedYear,
+              joinedMonthIdx: merged.joinedMonthIdx,
+              stoppedYear: merged.stoppedYear ?? null,
+              stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
+            };
+          } else {
+            const lastIdx = syncedPeriods.length - 1;
+            syncedPeriods[lastIdx] = {
+              ...syncedPeriods[lastIdx],
+              stoppedYear: merged.stoppedYear ?? null,
+              stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
+            };
+          }
+          merged.periods = syncedPeriods;
+        }
+        return merged;
+      })
     );
-    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -1859,23 +1908,86 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     stoppedMonthIdx?: number | null,
     targetYear = selectedYear
   ) => {
-    const existing = residents.find((r) => r.id === residentId);
+    const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
     const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
       curr.map((s) => {
         if (s.id !== studentId) return s;
+        const periods = getStudentPeriods(s);
+        const lastIdx = periods.length - 1;
         if (s.stoppedYear !== null) {
-          return { ...s, stoppedYear: null, stoppedMonthIdx: null };
+          // Clear mistake stop on the latest period
+          periods[lastIdx] = {
+            ...periods[lastIdx],
+            stoppedYear: null,
+            stoppedMonthIdx: null,
+          };
+          return {
+            ...s,
+            stoppedYear: null,
+            stoppedMonthIdx: null,
+            periods: periods.length > 1 ? periods : undefined,
+          };
         }
+        const nextStopYr = stoppedYear !== undefined ? stoppedYear : targetYear;
+        const nextStopMo = stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx;
+        periods[lastIdx] = {
+          ...periods[lastIdx],
+          stoppedYear: nextStopYr,
+          stoppedMonthIdx: nextStopMo,
+        };
         return {
           ...s,
-          stoppedYear: stoppedYear !== undefined ? stoppedYear : targetYear,
-          stoppedMonthIdx: stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx,
+          stoppedYear: nextStopYr,
+          stoppedMonthIdx: nextStopMo,
+          periods: periods.length > 1 ? periods : s.periods,
         };
       })
     );
-    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
+
+    runCloudWrite(async () => {
+      await saveResidentFull(updated, false);
+    });
+  };
+
+  const restartStudent = (
+    residentId: string,
+    studentId: string,
+    restartYear: number,
+    restartMonthIdx: number,
+    targetYear = selectedYear
+  ) => {
+    const existing = residentsRef.current.find((r) => r.id === residentId);
+    if (!existing) return;
+
+    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
+      curr.map((s) => {
+        if (s.id !== studentId) return s;
+        const existingPeriods = getStudentPeriods(s);
+        const nextPeriods: StudentPeriod[] = [
+          ...existingPeriods,
+          {
+            joinedYear: restartYear,
+            joinedMonthIdx: restartMonthIdx,
+            stoppedYear: null,
+            stoppedMonthIdx: null,
+          },
+        ];
+        return {
+          ...s,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
+          periods: nextPeriods,
+        };
+      })
+    );
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -1887,13 +1999,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     studentId: string,
     targetYear = selectedYear
   ) => {
-    const existing = residents.find((r) => r.id === residentId);
+    const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
     const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
       curr.filter((s) => s.id !== studentId)
     );
-    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -1901,7 +2015,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateYearStudentCount = (residentId: string, year: number, targetCount: number) => {
-    const existing = residents.find((r) => r.id === residentId);
+    const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -1929,12 +2043,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           joinedMonthIdx: prevStd?.joinedYear && prevStd.joinedYear <= year ? (prevStd.joinedMonthIdx ?? 0) : 0,
           stoppedYear: null,
           stoppedMonthIdx: null,
+          periods: prevStd?.periods ? prevStd.periods.map((p) => ({ ...p })) : undefined,
         });
       }
       return [...nextActive, ...preservedInactive];
     });
 
-    setResidents((prev) => prev.map((r) => (r.id === residentId ? updated : r)));
+    const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
+    residentsRef.current = nextList;
+    setResidents(nextList);
 
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
@@ -2805,6 +2922,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addStudent,
         updateStudent,
         toggleStudentStatus,
+        restartStudent,
         deleteStudent,
         updateYearStudentCount,
         copyYearStudents,

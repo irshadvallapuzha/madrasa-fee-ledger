@@ -251,9 +251,20 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
 
       const houseName = houseCol >= 0 && houseCol < row.length ? row[houseCol] : '';
       const phone = phoneCol >= 0 && phoneCol < row.length ? row[phoneCol] : '';
-      const hasExplicitFee = feeCol >= 0 && feeCol < row.length && Boolean(row[feeCol]?.trim());
+      const rawFeeStr = feeCol >= 0 && feeCol < row.length ? row[feeCol].trim() : '';
+      const hasExplicitFee = Boolean(rawFeeStr);
+      const lowerFeeStr = rawFeeStr.toLowerCase();
+      const parsedFeeVal = parseFloat(rawFeeStr);
+      const isExemptNoMahallu =
+        hasExplicitFee &&
+        (lowerFeeStr.includes('no mahallu') ||
+          lowerFeeStr.includes('exempt') ||
+          lowerFeeStr.includes('student only') ||
+          (!Number.isNaN(parsedFeeVal) && parsedFeeVal === 0));
       const monthlyFeeRate = hasExplicitFee
-        ? parseFloat(row[feeCol]) || activeRule.mahalluFee
+        ? isExemptNoMahallu
+          ? 0
+          : parsedFeeVal || activeRule.mahalluFee
         : activeRule.mahalluFee;
       const paidUpTo = paidCol >= 0 && paidCol < row.length ? row[paidCol] : '';
       const previousArrears =
@@ -350,6 +361,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
         phone,
         students,
         openingArrears: previousArrears,
+        exemptMahalluFee: isExemptNoMahallu ? true : undefined,
         months: monthsObj,
         yearlySerials,
         hasExplicitPermanentId,
@@ -824,6 +836,8 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
                         const monthlyRate =
                           m.students.length > 0
                             ? m.students.length * yearRule.studentFee
+                            : m.exemptMahalluFee
+                            ? 0
                             : yearRule.mahalluFee;
 
                         return (

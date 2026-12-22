@@ -12,7 +12,9 @@ import {
   calculateAllYearsBalance,
   formatCurrency,
   formatCrossYearMonthsSpan,
+  formatStudentTimelineLabel,
   getEnrolledStudentsForYear,
+  getFeeRuleForYear,
   getSelectablePayYears,
   getStudentsForYear,
   normalizeSortedYearMonths,
@@ -65,7 +67,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     addStudent,
     updateStudent,
     toggleStudentStatus,
+    restartStudent,
     deleteStudent,
+    updateResident,
     updateCollector,
   } = useMadrasa();
 
@@ -75,30 +79,36 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [historyYear, setHistoryYear] = useState<number>(selectedYear);
 
-  useEffect(() => {
-    setHistoryYear(selectedYear);
-    setNewStudentStartMonth(selectedMonthIdx);
-    setNewStudentStartYear(selectedYear);
-    setStopMonth(selectedMonthIdx);
-    setStopYear(selectedYear);
-  }, [selectedYear, selectedMonthIdx]);
-
-  // Col 1: Add new student inline form state
+  // Col 1: Add new student inline form state (default January = full year)
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentClass, setNewStudentClass] = useState<string>('Class 1');
-  const [newStudentStartMonth, setNewStudentStartMonth] = useState<number>(selectedMonthIdx);
+  const [newStudentStartMonth, setNewStudentStartMonth] = useState<number>(0);
   const [newStudentStartYear, setNewStudentStartYear] = useState<number>(selectedYear);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
 
-  // Edit / Stop student state
+  // Edit / Stop / Restart student state
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [stoppingStudentId, setStoppingStudentId] = useState<string | null>(null);
   const [stopMonth, setStopMonth] = useState<number>(selectedMonthIdx);
   const [stopYear, setStopYear] = useState<number>(selectedYear);
+  const [restartingStudentId, setRestartingStudentId] = useState<string | null>(null);
+  const [restartMonth, setRestartMonth] = useState<number>(selectedMonthIdx);
+  const [restartYear, setRestartYear] = useState<number>(selectedYear);
+
+  useEffect(() => {
+    setHistoryYear(selectedYear);
+    setNewStudentStartMonth(0);
+    setNewStudentStartYear(selectedYear);
+    setStopMonth(selectedMonthIdx);
+    setStopYear(selectedYear);
+    setRestartMonth(selectedMonthIdx);
+    setRestartYear(selectedYear);
+  }, [selectedYear, selectedMonthIdx]);
 
   useEffect(() => {
     setEditingStudentId(null);
     setStoppingStudentId(null);
+    setRestartingStudentId(null);
   }, [selectedResidentId]);
 
   // Col 3: Multi-month collection form state (supports cross-year receipts)
@@ -580,33 +590,65 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               )}
             </div>
 
-            {/* Dynamic Expected Monthly Fee Badge */}
-            <div className="mt-4 p-3 rounded-xl bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white shadow-sm border border-slate-800">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] uppercase font-semibold text-slate-300 tracking-wider">
-                    Monthly Expected Fee ({MONTH_NAMES[selectedMonthIdx]})
-                  </span>
-                  <div className="text-xl font-extrabold text-emerald-400 flex items-center gap-1.5">
-                    <span>{formatCurrency(activeMonthCalculation?.fee || 0)}</span>
-                    <span className="text-xs font-normal text-slate-400">/ month</span>
+            {/* Dynamic Expected Monthly Fee Badge + Fee Structure */}
+            {(() => {
+              const deskRule = getFeeRuleForYear(selectedYear, feeRules);
+              return (
+                <div className="mt-4 p-3 rounded-xl bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white shadow-sm border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] uppercase font-semibold text-slate-300 tracking-wider">
+                        Expected Fee ({MONTH_NAMES[selectedMonthIdx]} {selectedYear})
+                      </span>
+                      <div className="text-xl font-extrabold text-emerald-400 flex items-center gap-1.5">
+                        <span>{formatCurrency(activeMonthCalculation?.fee || 0)}</span>
+                        <span className="text-xs font-normal text-slate-400">/ month</span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span
+                        className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          activeMonthCalculation?.isExemptNoFee
+                            ? 'bg-slate-700 text-slate-200 border border-slate-600'
+                            : activeMonthCalculation?.isMahalluRate
+                            ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white'
+                            : 'bg-teal-600 text-white'
+                        }`}
+                      >
+                        {activeMonthCalculation?.isExemptNoFee
+                          ? 'No Mahallu Fee'
+                          : activeMonthCalculation?.isMahalluRate
+                          ? 'Mahallu Rate'
+                          : `${activeMonthCalculation?.activeCount} Studying`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-[10px] text-slate-300">
+                    <span>
+                      Rate ({selectedYear}): ₹{deskRule.studentFee}/std •{' '}
+                      {currentResident.exemptMahalluFee
+                        ? 'No Mahallu Fee (₹0)'
+                        : `Mahallu ₹${deskRule.mahalluFee}`}
+                    </span>
+                    {isAdmin && (
+                      <label className="inline-flex items-center gap-1 cursor-pointer text-emerald-300 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(currentResident.exemptMahalluFee)}
+                          onChange={(e) =>
+                            updateResident(currentResident.id, {
+                              exemptMahalluFee: e.target.checked,
+                            })
+                          }
+                          className="rounded text-emerald-500"
+                        />
+                        <span>No Mahallu Fee</span>
+                      </label>
+                    )}
                   </div>
                 </div>
-                <div className="text-right">
-                  <span
-                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                      activeMonthCalculation?.isMahalluRate
-                        ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white'
-                        : 'bg-teal-600 text-white'
-                    }`}
-                  >
-                    {activeMonthCalculation?.isMahalluRate
-                      ? 'Mahallu Rate'
-                      : `${activeMonthCalculation?.activeCount} Studying`}
-                  </span>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Enrolled Students Section */}
             {(() => {
@@ -710,7 +752,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                     const isStopped =
                       student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                     const isEditingStop = stoppingStudentId === student.id;
+                    const isRestarting = restartingStudentId === student.id;
                     const isEditingFull = editingStudentId === student.id;
+                    const hasRejoinHistory = Boolean(student.periods && student.periods.length > 1);
 
                     return (
                       <div
@@ -748,20 +792,22 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                     </span>
                                   ) : (
                                     <span className="text-teal-700 font-medium">
-                                      Studying • Joined {MONTH_NAMES[student.joinedMonthIdx]}{' '}
-                                      {student.joinedYear}
+                                      {hasRejoinHistory
+                                        ? formatStudentTimelineLabel(student)
+                                        : `Studying • Joined ${MONTH_NAMES[student.joinedMonthIdx]} ${student.joinedYear}`}
                                     </span>
                                   )}
                                 </div>
                               </div>
 
                               {isAdmin && (
-                                <div className="flex items-center gap-1 flex-shrink-0">
+                                <div className="flex items-center gap-1 flex-shrink-0 flex-wrap justify-end">
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setEditingStudentId(student.id);
                                       setStoppingStudentId(null);
+                                      setRestartingStudentId(null);
                                     }}
                                     className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition"
                                     title="Edit Student Name, Class & Join/Stop Date"
@@ -770,30 +816,29 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                     <span>Edit</span>
                                   </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (isStopped) {
-                                        toggleStudentStatus(
-                                          currentResident.id,
-                                          student.id,
-                                          null,
-                                          null,
-                                          selectedYear
-                                        );
+                                  {isStopped ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRestartingStudentId(isRestarting ? null : student.id);
                                         setStoppingStudentId(null);
-                                      } else {
+                                      }}
+                                      className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    >
+                                      {isRestarting ? 'Cancel' : 'Restart / Rejoin'}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
                                         setStoppingStudentId(isEditingStop ? null : student.id);
-                                      }
-                                    }}
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${
-                                      isStopped
-                                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
-                                        : 'bg-teal-700 hover:bg-teal-800 text-white'
-                                    }`}
-                                  >
-                                    {isStopped ? 'Mark Studying' : isEditingStop ? 'Cancel' : 'Mark Stopped'}
-                                  </button>
+                                        setRestartingStudentId(null);
+                                      }}
+                                      className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition bg-teal-700 hover:bg-teal-800 text-white"
+                                    >
+                                      {isEditingStop ? 'Cancel' : 'Mark Stopped'}
+                                    </button>
+                                  )}
 
                                   {isStopped && (
                                     <button
@@ -802,6 +847,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                         setStopMonth(student.stoppedMonthIdx ?? selectedMonthIdx);
                                         setStopYear(student.stoppedYear ?? selectedYear);
                                         setStoppingStudentId(isEditingStop ? null : student.id);
+                                        setRestartingStudentId(null);
                                       }}
                                       className="px-1.5 py-0.5 text-[10px] text-slate-600 hover:text-slate-900 border border-slate-300 rounded cursor-pointer"
                                       title="Change the month student stopped studying"
@@ -865,17 +911,39 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
                                 <div className="flex items-center justify-between pt-1">
                                   <span className="text-[10px] text-slate-600">
-                                    Mahallu fee applies from this month onwards.
+                                    {currentResident.exemptMahalluFee
+                                      ? 'No Mahallu fee (₹0) applies from this month onwards.'
+                                      : 'Mahallu fee applies from this month onwards.'}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      const periods = (student.periods && student.periods.length > 0
+                                        ? student.periods
+                                        : [
+                                            {
+                                              joinedYear: student.joinedYear,
+                                              joinedMonthIdx: student.joinedMonthIdx,
+                                              stoppedYear: null,
+                                              stoppedMonthIdx: null,
+                                            },
+                                          ]
+                                      ).map((p, idx, arr) =>
+                                        idx === arr.length - 1
+                                          ? {
+                                              ...p,
+                                              stoppedYear: Number(stopYear),
+                                              stoppedMonthIdx: Number(stopMonth),
+                                            }
+                                          : { ...p }
+                                      );
                                       updateStudent(
                                         currentResident.id,
                                         student.id,
                                         {
                                           stoppedYear: Number(stopYear),
                                           stoppedMonthIdx: Number(stopMonth),
+                                          periods,
                                         },
                                         selectedYear
                                       );
@@ -884,6 +952,80 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                     className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs transition cursor-pointer"
                                   >
                                     Save Stop Month
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Inline Restart / Rejoin Month & Year Selector */}
+                            {isRestarting && isAdmin && (
+                              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs space-y-2 animate-fadeIn mt-1">
+                                <span className="font-bold text-emerald-950 block text-[11px]">
+                                  Select Restart / Rejoin Month & Year:
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <div>
+                                    <label className="text-[10px] text-emerald-900 block mb-0.5 font-semibold">
+                                      Restart Month:
+                                    </label>
+                                    <select
+                                      value={restartMonth}
+                                      onChange={(e) => setRestartMonth(Number(e.target.value))}
+                                      className="w-full bg-white border border-emerald-300 rounded px-1.5 py-0.5 text-xs focus:outline-none"
+                                    >
+                                      {MONTH_NAMES.map((m, idx) => (
+                                        <option key={m} value={idx}>
+                                          {m}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-emerald-900 block mb-0.5 font-semibold">
+                                      Restart Year:
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min="2015"
+                                      max="2035"
+                                      value={restartYear}
+                                      onChange={(e) => setRestartYear(Number(e.target.value))}
+                                      className="w-full bg-white border border-emerald-300 rounded px-2 py-0.5 text-xs font-mono font-bold"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      toggleStudentStatus(
+                                        currentResident.id,
+                                        student.id,
+                                        null,
+                                        null,
+                                        selectedYear
+                                      );
+                                      setRestartingStudentId(null);
+                                    }}
+                                    className="text-[10px] text-blue-700 hover:underline font-semibold cursor-pointer"
+                                  >
+                                    Undo stop (mistake)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      restartStudent(
+                                        currentResident.id,
+                                        student.id,
+                                        Number(restartYear),
+                                        Number(restartMonth),
+                                        selectedYear
+                                      );
+                                      setRestartingStudentId(null);
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded text-xs transition cursor-pointer"
+                                  >
+                                    Save Restart Date
                                   </button>
                                 </div>
                               </div>
@@ -952,30 +1094,59 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               </div>
             </div>
 
+            {/* Fee Structure Info for History Year */}
+            {(() => {
+              const histRule = getFeeRuleForYear(historyYear, feeRules);
+              return (
+                <div className="mb-3 px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-[10px] text-slate-700 flex items-center justify-between flex-wrap gap-1">
+                  <span className="font-bold">
+                    {historyYear} Rate: ₹{histRule.studentFee}/std •{' '}
+                    {currentResident.exemptMahalluFee
+                      ? 'No Mahallu Fee (₹0)'
+                      : `Mahallu ₹${histRule.mahalluFee}`}
+                  </span>
+                  <span className="text-slate-500">
+                    Expected: {formatCurrency(yearlySummaryForHistory?.totalExpected || 0)}
+                  </span>
+                </div>
+              );
+            })()}
+
             {/* List of 12 Months for historyYear */}
             <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1">
               {yearlySummaryForHistory?.months.map((mStatus) => {
                 const isPaid = mStatus.paid;
+                const isNoFee = !isPaid && mStatus.isExemptNoFee;
+                const histRule = getFeeRuleForYear(historyYear, feeRules);
+                const histSerial = getMemberSerialForYear(currentResident, historyYear);
+                const tierDetail = mStatus.isExemptNoFee
+                  ? 'No Mahallu Fee • ₹0'
+                  : mStatus.isMahalluRate
+                  ? `Mahallu • ₹${histRule.mahalluFee}`
+                  : `${mStatus.activeStudentCount} Std × ₹${histRule.studentFee}`;
+
                 return (
                   <div
                     key={mStatus.monthKey}
                     className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between transition ${
                       isPaid
                         ? 'bg-teal-50/70 border-teal-200 text-teal-950'
+                        : isNoFee
+                        ? 'bg-slate-50 border-slate-200 text-slate-500'
                         : 'bg-white border-slate-200 hover:border-slate-400 text-slate-800'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-2 h-2 rounded-full ${
-                          isPaid ? 'bg-teal-500' : 'bg-rose-500'
+                          isPaid ? 'bg-teal-500' : isNoFee ? 'bg-slate-300' : 'bg-rose-500'
                         }`}
                       />
                       <div>
-                        <div className="font-bold flex items-center gap-1.5">
+                        <div className="font-bold flex items-center gap-1.5 flex-wrap">
                           <span>{mStatus.monthName}</span>
                           <span className="text-[10px] text-slate-500 font-normal">
-                            ({mStatus.isMahalluRate ? 'Mahallu' : `${mStatus.activeStudentCount} Std`})
+                            ({tierDetail})
                           </span>
                         </div>
                         {isPaid && mStatus.paymentDetails && (
@@ -1001,7 +1172,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                   receiptBook: mStatus.paymentDetails!.receiptBook,
                                   collector: mStatus.paymentDetails!.staff,
                                   residentName: currentResident.name,
-                                  folio: `${historyYear}/#${currentYearSerial} (${currentResident.permanentId})`,
+                                  folio: `${historyYear}/#${histSerial} (${currentResident.permanentId})`,
                                   monthsSpan: mStatus.paymentDetails!.monthsPaidSpan || `${mStatus.monthName} ${historyYear}`,
                                   amount: mStatus.paidAmount,
                                   date: mStatus.paymentDetails!.date,
@@ -1033,6 +1204,10 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                             </button>
                           )}
                         </div>
+                      ) : isNoFee ? (
+                        <span className="bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded text-[11px] border border-slate-200">
+                          NO FEE ₹0
+                        </span>
                       ) : (
                         <span className="bg-rose-50 text-rose-700 font-bold px-2 py-0.5 rounded text-[11px] border border-rose-200">
                           PENDING ₹{mStatus.expectedFee}
@@ -1136,7 +1311,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                   const isChecked = selectedMonthsToPay.some(
                     (i) => i.year === deskPayYear && i.monthIdx === idx
                   );
-                  const { fee } = calculateMonthlyFee(
+                  const { fee, activeCount, isExemptNoFee } = calculateMonthlyFee(
                     currentResident,
                     deskPayYear,
                     idx,
@@ -1154,12 +1329,18 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                           ? 'bg-teal-50 text-teal-800 border-teal-200 opacity-60 cursor-not-allowed'
                           : isChecked
                           ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white border-emerald-600 shadow-sm font-bold ring-2 ring-emerald-300/60'
+                          : isExemptNoFee
+                          ? 'bg-slate-100 text-slate-400 border-slate-200'
                           : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                       }`}
                     >
                       <span>{mShort}</span>
-                      <span className="text-[10px] font-normal opacity-80">
-                        {isAlreadyPaid ? 'Paid' : `₹${fee}`}
+                      <span className="text-[10px] font-normal opacity-85">
+                        {isAlreadyPaid
+                          ? 'Paid'
+                          : isExemptNoFee
+                          ? '₹0 Exempt'
+                          : `${activeCount > 0 ? `${activeCount}S ` : ''}₹${fee}`}
                       </span>
                     </button>
                   );

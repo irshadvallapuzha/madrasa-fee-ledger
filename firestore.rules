@@ -86,8 +86,9 @@ rules_version = '2';
 //      - yearlyNames: map | null (optional, <= 50 entries)
 //      - yearlySerials: map | null (optional, <= 50 entries)
 //      - yearlyStudents: map | null (optional, <= 50 entries)
+//      - exemptMahalluFee: bool | null (optional)
 //      - successions: list | null (optional, <= 20 entries)
-//      - students: list (required, <= 25 student maps)
+//      - students: list (required, <= 25 student maps; optional periods <= 10)
 //      - openingArrears: number | null (optional, 0..10000000)
 //      - months: map (required, <= 240 month payment entries)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
@@ -345,12 +346,26 @@ service cloud.firestore {
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
 
+    function isValidStudentPeriodMap(p) {
+      return p is map &&
+             p.keys().hasAll(['joinedYear', 'joinedMonthIdx']) &&
+             p.keys().hasOnly([
+               'joinedYear', 'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx'
+             ]) &&
+             p.joinedYear is int && p.joinedYear >= 1950 && p.joinedYear <= 2150 &&
+             p.joinedMonthIdx is int && p.joinedMonthIdx >= 0 && p.joinedMonthIdx <= 11 &&
+             (!('stoppedYear' in p) || p.stoppedYear == null ||
+              (p.stoppedYear is int && p.stoppedYear >= 1950 && p.stoppedYear <= 2150)) &&
+             (!('stoppedMonthIdx' in p) || p.stoppedMonthIdx == null ||
+              (p.stoppedMonthIdx is int && p.stoppedMonthIdx >= 0 && p.stoppedMonthIdx <= 11));
+    }
+
     function isValidStudentMap(s) {
       return s is map &&
              s.keys().hasAll(['id', 'name', 'class', 'joinedYear', 'joinedMonthIdx']) &&
              s.keys().hasOnly([
                'id', 'name', 'class', 'joinedYear',
-               'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx'
+               'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx', 'periods'
              ]) &&
              validStringValue(s.id, 1, 64) &&
              validStringValue(s.name, 1, 120) &&
@@ -360,7 +375,11 @@ service cloud.firestore {
              (!('stoppedYear' in s) || s.stoppedYear == null ||
               (s.stoppedYear is int && s.stoppedYear >= 1950 && s.stoppedYear <= 2150)) &&
              (!('stoppedMonthIdx' in s) || s.stoppedMonthIdx == null ||
-              (s.stoppedMonthIdx is int && s.stoppedMonthIdx >= 0 && s.stoppedMonthIdx <= 11));
+              (s.stoppedMonthIdx is int && s.stoppedMonthIdx >= 0 && s.stoppedMonthIdx <= 11)) &&
+             (!('periods' in s) || s.periods == null ||
+              (s.periods is list &&
+               s.periods.size() <= 10 &&
+               (s.periods.size() == 0 || isValidStudentPeriodMap(s.periods[0]))));
     }
 
     function isValidSuccessionMap(s) {
@@ -380,7 +399,8 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'id', 'permanentId', 'serialNumber', 'formattedSerial',
                'name', 'englishName', 'houseName', 'phone',
-               'yearlyNames', 'yearlySerials', 'yearlyStudents', 'successions',
+               'yearlyNames', 'yearlySerials', 'yearlyStudents',
+               'exemptMahalluFee', 'successions',
                'students', 'openingArrears', 'months',
                'createdAt', 'updatedAt'
              ]) &&
@@ -400,6 +420,8 @@ service cloud.firestore {
               (data.yearlySerials is map && data.yearlySerials.size() <= 50)) &&
              (!('yearlyStudents' in data) || data.yearlyStudents == null ||
               (data.yearlyStudents is map && data.yearlyStudents.size() <= 50)) &&
+             (!('exemptMahalluFee' in data) || data.exemptMahalluFee == null ||
+              data.exemptMahalluFee is bool) &&
              (!('successions' in data) || data.successions == null ||
               (data.successions is list &&
                data.successions.size() <= 20 &&

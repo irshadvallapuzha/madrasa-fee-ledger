@@ -12,7 +12,12 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { StudentInlineEditor } from '../StudentInlineEditor';
-import { getStudentsForYear } from '../../utils/feeCalculator';
+import {
+  calculateMonthlyFee,
+  formatStudentTimelineLabel,
+  getFeeRuleForYear,
+  getStudentsForYear,
+} from '../../utils/feeCalculator';
 
 interface EditResidentModalProps {
   isOpen: boolean;
@@ -27,6 +32,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
 }) => {
   const {
     residents,
+    feeRules,
     selectedYear,
     selectedMonthIdx,
     currentUser,
@@ -36,6 +42,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
     addStudent,
     updateStudent,
     toggleStudentStatus,
+    restartStudent,
     deleteStudent,
   } = useMadrasa();
 
@@ -47,6 +54,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
   const [houseName, setHouseName] = useState('');
   const [phone, setPhone] = useState('');
   const [yearlySerial, setYearlySerial] = useState<number>(1);
+  const [exemptMahalluFee, setExemptMahalluFee] = useState(false);
 
   // Succession
   const [hasSuccession, setHasSuccession] = useState(false);
@@ -54,10 +62,10 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
   const [relation, setRelation] = useState('');
   const [successionYear, setSuccessionYear] = useState<number>(selectedYear);
 
-  // New Student inline
+  // New Student inline (default January = full year)
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentClass, setNewStudentClass] = useState<string>('Class 1');
-  const [newStudentStartMonth, setNewStudentStartMonth] = useState<number>(selectedMonthIdx);
+  const [newStudentStartMonth, setNewStudentStartMonth] = useState<number>(0);
   const [newStudentStartYear, setNewStudentStartYear] = useState<number>(selectedYear);
 
   // Student inline full edit state & draft sync
@@ -67,10 +75,13 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
     updates: Partial<Student>;
   } | null>(null);
 
-  // Stop month state per student
+  // Stop / Restart month state per student
   const [editingStopStudentId, setEditingStopStudentId] = useState<string | null>(null);
   const [studentStopMonth, setStudentStopMonth] = useState<number>(selectedMonthIdx);
   const [studentStopYear, setStudentStopYear] = useState<number>(selectedYear);
+  const [restartingStudentId, setRestartingStudentId] = useState<string | null>(null);
+  const [studentRestartMonth, setStudentRestartMonth] = useState<number>(selectedMonthIdx);
+  const [studentRestartYear, setStudentRestartYear] = useState<number>(selectedYear);
 
   // Delete confirm state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -89,12 +100,15 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
     setEditingStudentId(null);
     setPendingStudentDraft(null);
     setEditingStopStudentId(null);
+    setRestartingStudentId(null);
     setShowDeleteConfirm(false);
     setReorderOnDelete(true);
-    setNewStudentStartMonth(selectedMonthIdx);
+    setNewStudentStartMonth(0);
     setNewStudentStartYear(selectedYear);
     setStudentStopMonth(selectedMonthIdx);
     setStudentStopYear(selectedYear);
+    setStudentRestartMonth(selectedMonthIdx);
+    setStudentRestartYear(selectedYear);
   }, [residentId, isOpen, selectedYear, selectedMonthIdx]);
 
   useEffect(() => {
@@ -104,6 +118,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
       setHouseName(resident.houseName || '');
       setPhone(resident.phone || '');
       setYearlySerial(getMemberSerialForYear(resident, selectedYear));
+      setExemptMahalluFee(Boolean(resident.exemptMahalluFee));
 
       if (resident.successions && resident.successions.length > 0) {
         const succ = resident.successions[0];
@@ -127,7 +142,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
     if (!isAdmin) return;
 
     if (editingStudentId && pendingStudentDraft && pendingStudentDraft.studentId === editingStudentId) {
-      updateStudent(resident.id, editingStudentId, pendingStudentDraft.updates);
+      updateStudent(resident.id, editingStudentId, pendingStudentDraft.updates, selectedYear);
       setEditingStudentId(null);
       setPendingStudentDraft(null);
     }
@@ -149,6 +164,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
       englishName: englishName.trim() || undefined,
       houseName: houseName.trim() || undefined,
       phone: phone.trim() || undefined,
+      exemptMahalluFee,
       yearlySerials: {
         ...(resident.yearlySerials || {}),
         [selectedYear]: yearlySerial,
@@ -279,6 +295,48 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
               />
             </div>
 
+            {/* Fee Tier & Mahallu Exemption */}
+            {(() => {
+              const yearRule = getFeeRuleForYear(selectedYear, feeRules);
+              const previewResident = { ...resident, exemptMahalluFee };
+              const monthCalc = calculateMonthlyFee(
+                previewResident,
+                selectedYear,
+                selectedMonthIdx,
+                feeRules
+              );
+              return (
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                  <div className="flex items-center justify-between flex-wrap gap-1 text-[11px]">
+                    <span className="font-bold text-slate-800">
+                      Fee Structure ({selectedYear}): ₹{yearRule.studentFee}/std •{' '}
+                      {exemptMahalluFee ? 'No Mahallu Fee (₹0)' : `Mahallu ₹${yearRule.mahalluFee}`}
+                    </span>
+                    <span className="font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      {MONTH_NAMES[selectedMonthIdx].slice(0, 3)}: ₹{monthCalc.fee} (
+                      {monthCalc.activeCount > 0
+                        ? `${monthCalc.activeCount} Std`
+                        : monthCalc.isExemptNoFee
+                        ? 'No Fee'
+                        : 'Mahallu'}
+                      )
+                    </span>
+                  </div>
+                  <label className="flex items-start gap-2 cursor-pointer font-semibold text-slate-700 text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={exemptMahalluFee}
+                      onChange={(e) => setExemptMahalluFee(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+                    />
+                    <span>
+                      No Mahallu Fee (Student-Only — charges ₹0 in months before joining or while stopped)
+                    </span>
+                  </label>
+                </div>
+              );
+            })()}
+
             {/* Succession Section */}
             <div className="pt-2 border-t border-slate-200">
               <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 mb-2">
@@ -357,7 +415,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                   placeholder="New child name..."
                   value={newStudentName}
                   onChange={(e) => setNewStudentName(e.target.value)}
-                  className="sm:col-span-5 px-2.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                  className="sm:col-span-4 px-2.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs"
                 />
                 <select
                   value={newStudentClass}
@@ -374,7 +432,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                   value={newStudentStartMonth}
                   onChange={(e) => setNewStudentStartMonth(Number(e.target.value))}
                   className="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1 text-xs"
-                  title="Start Month"
+                  title="Start Month (Jan = full year, or pick e.g. Apr)"
                 >
                   {MONTH_NAMES.map((m, idx) => (
                     <option key={m} value={idx}>
@@ -382,6 +440,15 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                     </option>
                   ))}
                 </select>
+                <input
+                  type="number"
+                  min={2015}
+                  max={2035}
+                  value={newStudentStartYear}
+                  onChange={(e) => setNewStudentStartYear(Number(e.target.value))}
+                  className="sm:col-span-1 bg-slate-50 border border-slate-300 rounded-lg px-1 py-1 text-xs font-mono text-center"
+                  title="Start Year"
+                />
                 <button
                   type="button"
                   onClick={handleAddNewStudent}
@@ -397,7 +464,9 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                   const isStopped =
                     student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                   const isEditingStop = editingStopStudentId === student.id;
+                  const isRestarting = restartingStudentId === student.id;
                   const isEditingFull = editingStudentId === student.id;
+                  const hasRejoinHistory = Boolean(student.periods && student.periods.length > 1);
 
                   return (
                     <div
@@ -435,7 +504,9 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                   </span>
                                 ) : (
                                   <span className="text-emerald-700 font-bold">
-                                    Studying (Joined {MONTH_NAMES[student.joinedMonthIdx]} {student.joinedYear})
+                                    {hasRejoinHistory
+                                      ? formatStudentTimelineLabel(student)
+                                      : `Studying (Joined ${MONTH_NAMES[student.joinedMonthIdx]} ${student.joinedYear})`}
                                   </span>
                                 )}
                               </div>
@@ -447,6 +518,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 onClick={() => {
                                   setEditingStudentId(student.id);
                                   setEditingStopStudentId(null);
+                                  setRestartingStudentId(null);
                                 }}
                                 className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                                 title="Edit Student Name, Class & Dates"
@@ -455,30 +527,29 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 <span>Edit</span>
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isStopped) {
-                                    toggleStudentStatus(
-                                      resident.id,
-                                      student.id,
-                                      null,
-                                      null,
-                                      selectedYear
-                                    );
+                              {isStopped ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRestartingStudentId(isRestarting ? null : student.id);
                                     setEditingStopStudentId(null);
-                                  } else {
+                                  }}
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                                >
+                                  {isRestarting ? 'Cancel' : 'Restart'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
                                     setEditingStopStudentId(isEditingStop ? null : student.id);
-                                  }
-                                }}
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                                  isStopped
-                                    ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300'
-                                    : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                }`}
-                              >
-                                {isStopped ? 'Reactivate' : isEditingStop ? 'Cancel' : 'Stop'}
-                              </button>
+                                    setRestartingStudentId(null);
+                                  }}
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                                >
+                                  {isEditingStop ? 'Cancel' : 'Stop'}
+                                </button>
+                              )}
 
                               <button
                                 type="button"
@@ -518,20 +589,83 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    updateStudent(
+                                    toggleStudentStatus(
                                       resident.id,
                                       student.id,
-                                      {
-                                        stoppedYear: Number(studentStopYear),
-                                        stoppedMonthIdx: Number(studentStopMonth),
-                                      },
+                                      Number(studentStopYear),
+                                      Number(studentStopMonth),
                                       selectedYear
                                     );
                                     setEditingStopStudentId(null);
                                   }}
                                   className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[10px] cursor-pointer"
                                 >
-                                  Save
+                                  Save Stop
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Restart / Rejoin Month/Year Selector */}
+                          {isRestarting && (
+                            <div className="p-2 bg-emerald-50 border border-emerald-200 rounded space-y-1.5 text-[11px]">
+                              <div className="flex items-center justify-between gap-1 flex-wrap">
+                                <span className="font-bold text-emerald-950">Restart / Rejoin From:</span>
+                                <div className="flex items-center gap-1">
+                                  <select
+                                    value={studentRestartMonth}
+                                    onChange={(e) => setStudentRestartMonth(Number(e.target.value))}
+                                    className="bg-white border border-emerald-300 rounded px-1.5 py-0.5 text-xs"
+                                  >
+                                    {MONTH_NAMES.map((m, idx) => (
+                                      <option key={m} value={idx}>
+                                        {m.slice(0, 3)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="number"
+                                    min="2015"
+                                    max="2035"
+                                    value={studentRestartYear}
+                                    onChange={(e) => setStudentRestartYear(Number(e.target.value))}
+                                    className="w-16 bg-white border border-emerald-300 rounded px-1 py-0.5 text-xs font-mono"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      restartStudent(
+                                        resident.id,
+                                        student.id,
+                                        Number(studentRestartYear),
+                                        Number(studentRestartMonth),
+                                        selectedYear
+                                      );
+                                      setRestartingStudentId(null);
+                                    }}
+                                    className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-bold text-[10px] cursor-pointer"
+                                  >
+                                    Save Restart
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-slate-600">
+                                <span>Keeps earlier stopped months unpaid/exempt cleanly.</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    toggleStudentStatus(
+                                      resident.id,
+                                      student.id,
+                                      null,
+                                      null,
+                                      selectedYear
+                                    );
+                                    setRestartingStudentId(null);
+                                  }}
+                                  className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                                >
+                                  Undo stop (mistake)
                                 </button>
                               </div>
                             </div>

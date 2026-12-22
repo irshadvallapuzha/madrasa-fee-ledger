@@ -1,3 +1,10 @@
+export interface StudentPeriod {
+  joinedYear: number;
+  joinedMonthIdx: number; // 0 = Jan, 11 = Dec
+  stoppedYear: number | null;
+  stoppedMonthIdx: number | null; // 0 = Jan, 11 = Dec
+}
+
 export interface Student {
   id: string; // e.g. "std_227_1"
   name: string;
@@ -6,6 +13,7 @@ export interface Student {
   joinedMonthIdx: number; // 0 = Jan, 11 = Dec
   stoppedYear: number | null;
   stoppedMonthIdx: number | null; // 0 = Jan, 11 = Dec
+  periods?: StudentPeriod[]; // Tracks stop & rejoin cycles cleanly across months
 }
 
 export interface MonthPayment {
@@ -39,6 +47,7 @@ export interface Resident {
   yearlyNames?: Record<number, string>;
   yearlySerials?: Record<number, number>; // Maps year to the member's serial number in that year e.g. { 2026: 25, 2027: 26 }
   yearlyStudents?: Record<number, Student[]>; // Isolated per-year student list snapshots (e.g. { 2025: [...], 2026: [...] })
+  exemptMahalluFee?: boolean; // When true, student-only family pays ₹0 instead of ₹100 Mahallu fee in months with 0 active students
   successions?: Succession[];
   students: Student[];
   openingArrears?: number; // Previous historical arrears from physical ledger (₹)

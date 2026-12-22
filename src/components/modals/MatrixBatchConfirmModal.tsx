@@ -71,13 +71,14 @@ export const MatrixBatchConfirmModal: React.FC<MatrixBatchConfirmModalProps> = (
   useEffect(() => {
     if (!isOpen || !resident || !yearSummary) return;
 
-    // Auto-select unpaid months starting from student enrollment start month (e.g. Feb skips Jan)
+    // Auto-select unpaid chargeable months starting from student enrollment start month
     const defaults = yearSummary.months
       .filter(
         (m) =>
           m.monthIdx <= targetMonthIdx &&
           !m.paid &&
-          (m.monthIdx === targetMonthIdx || m.monthIdx >= studentStartMonthInYear)
+          (m.monthIdx === targetMonthIdx ||
+            (m.monthIdx >= studentStartMonthInYear && m.expectedFee > 0))
       )
       .map((m) => m.monthIdx);
 
@@ -104,7 +105,9 @@ export const MatrixBatchConfirmModal: React.FC<MatrixBatchConfirmModalProps> = (
 
   const selectFromMonth = (startIdx: number) => {
     const next = unpaidCandidates
-      .filter((m) => m.monthIdx === targetMonthIdx || m.monthIdx >= startIdx)
+      .filter(
+        (m) => m.monthIdx === targetMonthIdx || (m.monthIdx >= startIdx && m.expectedFee > 0)
+      )
       .map((m) => m.monthIdx);
     setSelectedMonths(next);
   };
@@ -248,7 +251,7 @@ export const MatrixBatchConfirmModal: React.FC<MatrixBatchConfirmModalProps> = (
                         : 'text-slate-400'
                     }`}
                   >
-                    ₹{m.expectedFee}
+                    {m.isExemptNoFee ? 'No Fee (₹0)' : `₹${m.expectedFee}`}
                   </div>
                 </button>
               );

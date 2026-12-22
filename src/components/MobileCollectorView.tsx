@@ -7,6 +7,7 @@ import {
   formatCurrency,
   formatCrossYearMonthsSpan,
   getEnrolledStudentsForYear,
+  getFeeRuleForYear,
   getSelectablePayYears,
   normalizeSortedYearMonths,
 } from '../utils/feeCalculator';
@@ -319,20 +320,42 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
             </div>
           )}
 
-          {/* Student Status */}
-          <div className="mt-3 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs">
-              <GraduationCap className="w-4 h-4 text-emerald-700" />
-              <span className="font-semibold text-slate-800">
-                {getEnrolledStudentsForYear(currentResident, selectedYear).length > 0
-                  ? `${getEnrolledStudentsForYear(currentResident, selectedYear).length} Madrasa Students`
-                  : 'Mahallu Rate'}
-              </span>
-            </div>
-            <span className="text-xs font-bold text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded">
-              ₹{calculateMonthlyFee(currentResident, selectedYear, selectedMonthIdx, feeRules).fee}/mo
-            </span>
-          </div>
+          {/* Student Status & Year Fee Structure */}
+          {(() => {
+            const yrStdCount = getEnrolledStudentsForYear(currentResident, selectedYear).length;
+            const mobCalc = calculateMonthlyFee(
+              currentResident,
+              selectedYear,
+              selectedMonthIdx,
+              feeRules
+            );
+            const mobRule = getFeeRuleForYear(selectedYear, feeRules);
+            return (
+              <div className="mt-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <GraduationCap className="w-4 h-4 text-emerald-700" />
+                    <span className="font-semibold text-slate-800">
+                      {yrStdCount > 0
+                        ? `${yrStdCount} Madrasa Students`
+                        : currentResident.exemptMahalluFee
+                        ? 'No Mahallu Fee'
+                        : 'Mahallu Rate'}
+                    </span>
+                  </div>
+                  <span className="text-xs font-bold text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded">
+                    ₹{mobCalc.fee}/mo
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {selectedYear} Rate: ₹{mobRule.studentFee}/std •{' '}
+                  {currentResident.exemptMahalluFee
+                    ? 'Student-Only (₹0 when not studying)'
+                    : `Mahallu ₹${mobRule.mahalluFee}`}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -388,7 +411,9 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
                 onClick={() => {
                   const unpaids = MONTH_NAMES.map((_, i) => i)
                     .filter(
-                      (i) => !currentResident.months[`${MONTH_NAMES[i]} ${mobilePayYear}`]?.paid
+                      (i) =>
+                        !currentResident.months[`${MONTH_NAMES[i]} ${mobilePayYear}`]?.paid &&
+                        calculateMonthlyFee(currentResident, mobilePayYear, i, feeRules).fee > 0
                     )
                     .map((mIdx) => ({ year: mobilePayYear, monthIdx: mIdx }));
                   const otherYears = selectedMonths.filter((i) => i.year !== mobilePayYear);
@@ -408,7 +433,7 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
               const isSelected = selectedMonths.some(
                 (i) => i.year === mobilePayYear && i.monthIdx === idx
               );
-              const { fee } = calculateMonthlyFee(
+              const { fee, isExemptNoFee } = calculateMonthlyFee(
                 currentResident,
                 mobilePayYear,
                 idx,
@@ -426,12 +451,14 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
                       ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 opacity-60'
                       : isSelected
                       ? 'bg-emerald-600 text-white border-2 border-emerald-700 shadow-md ring-2 ring-emerald-300'
+                      : isExemptNoFee
+                      ? 'bg-slate-100 text-slate-400 border border-slate-200'
                       : 'bg-slate-50 text-slate-800 border border-slate-200 hover:bg-slate-100'
                   }`}
                 >
                   <span className="text-sm">{mShort}</span>
                   <span className="text-[10px] font-normal">
-                    {isPaid ? 'PAID' : `₹${fee}`}
+                    {isPaid ? 'PAID' : isExemptNoFee ? 'No Fee' : `₹${fee}`}
                   </span>
                 </button>
               );

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { CLASSES_LIST, MONTH_NAMES, Student } from '../types';
+import { CLASSES_LIST, MONTH_NAMES, Student, StudentPeriod } from '../types';
+import { getStudentPeriods } from '../utils/feeCalculator';
 import { Check, X } from 'lucide-react';
 
 interface StudentInlineEditorProps {
@@ -42,14 +43,42 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
     nextStopped = isStopped,
     nextStoppedMonth = stoppedMonthIdx,
     nextStoppedYear = stoppedYear
-  ): Partial<Student> => ({
-    name: nextName.trim() || student.name,
-    class: nextClass,
-    joinedMonthIdx: Number(nextJoinedMonth),
-    joinedYear: Number(nextJoinedYear) || student.joinedYear,
-    stoppedYear: nextStopped ? Number(nextStoppedYear) || student.joinedYear : null,
-    stoppedMonthIdx: nextStopped ? Number(nextStoppedMonth) : null,
-  });
+  ): Partial<Student> => {
+    const lastPeriodStopYr = nextStopped ? Number(nextStoppedYear) || student.joinedYear : null;
+    const lastPeriodStopMo = nextStopped ? Number(nextStoppedMonth) : null;
+
+    let syncedPeriods: StudentPeriod[] | undefined = student.periods
+      ? student.periods.map((p) => ({ ...p }))
+      : undefined;
+
+    if (syncedPeriods && syncedPeriods.length > 0) {
+      if (syncedPeriods.length === 1) {
+        syncedPeriods[0] = {
+          joinedYear: Number(nextJoinedYear) || student.joinedYear,
+          joinedMonthIdx: Number(nextJoinedMonth),
+          stoppedYear: lastPeriodStopYr,
+          stoppedMonthIdx: lastPeriodStopMo,
+        };
+      } else {
+        const lastIdx = syncedPeriods.length - 1;
+        syncedPeriods[lastIdx] = {
+          ...syncedPeriods[lastIdx],
+          stoppedYear: lastPeriodStopYr,
+          stoppedMonthIdx: lastPeriodStopMo,
+        };
+      }
+    }
+
+    return {
+      name: nextName.trim() || student.name,
+      class: nextClass,
+      joinedMonthIdx: Number(nextJoinedMonth),
+      joinedYear: Number(nextJoinedYear) || student.joinedYear,
+      stoppedYear: lastPeriodStopYr,
+      stoppedMonthIdx: lastPeriodStopMo,
+      ...(syncedPeriods ? { periods: syncedPeriods } : {}),
+    };
+  };
 
   useEffect(() => {
     if (onDraftChange && name.trim()) {
@@ -212,6 +241,22 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
           </div>
         )}
       </div>
+
+      {student.periods && student.periods.length > 1 && (
+        <div className="p-1.5 bg-blue-50 border border-blue-200 rounded text-[10px] text-blue-900">
+          <span className="font-bold block">Study &amp; Rejoin History:</span>
+          {getStudentPeriods(student)
+            .map(
+              (p, i) =>
+                `#${i + 1}: ${MONTH_NAMES[p.joinedMonthIdx].slice(0, 3)} ${p.joinedYear}${
+                  p.stoppedYear !== null && p.stoppedMonthIdx !== null
+                    ? ` -> Stopped ${MONTH_NAMES[p.stoppedMonthIdx].slice(0, 3)} ${p.stoppedYear}`
+                    : ' -> Studying'
+                }`
+            )
+            .join(' | ')}
+        </div>
+      )}
 
       <div className="flex items-center justify-end gap-1.5 pt-1">
         <button

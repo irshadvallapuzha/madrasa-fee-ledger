@@ -61,7 +61,7 @@ function sanitizeStudent(
   residentId: string,
   idx: number
 ) {
-  return {
+  const base: Record<string, unknown> = {
     id: clampString(s.id, 64, `std_${residentId}_${idx + 1}`),
     name: clampString(s.name, 120, `Student ${idx + 1}`),
     class: clampString(s.class, 30, 'Class 1'),
@@ -76,6 +76,23 @@ function sanitizeStudent(
         ? null
         : Math.min(11, Math.max(0, Math.trunc(Number(s.stoppedMonthIdx)))),
   };
+
+  if (Array.isArray(s.periods) && s.periods.length > 0) {
+    base.periods = s.periods.slice(0, 10).map((p) => ({
+      joinedYear: Math.min(2150, Math.max(1950, Math.trunc(Number(p.joinedYear) || 2026))),
+      joinedMonthIdx: Math.min(11, Math.max(0, Math.trunc(Number(p.joinedMonthIdx) || 0))),
+      stoppedYear:
+        p.stoppedYear === null || p.stoppedYear === undefined
+          ? null
+          : Math.min(2150, Math.max(1950, Math.trunc(Number(p.stoppedYear)))),
+      stoppedMonthIdx:
+        p.stoppedMonthIdx === null || p.stoppedMonthIdx === undefined
+          ? null
+          : Math.min(11, Math.max(0, Math.trunc(Number(p.stoppedMonthIdx)))),
+    }));
+  }
+
+  return base;
 }
 
 export function toFirestoreResident(
@@ -139,6 +156,9 @@ export function toFirestoreResident(
     if (Object.keys(cleanYearlyStudents).length > 0) {
       payload.yearlyStudents = cleanYearlyStudents;
     }
+  }
+  if (resident.exemptMahalluFee !== undefined) {
+    payload.exemptMahalluFee = Boolean(resident.exemptMahalluFee);
   }
   if (cleanSuccessions.length > 0) {
     payload.successions = cleanSuccessions;
@@ -487,6 +507,7 @@ export async function saveResidentFull(
       englishName: resident.englishName?.trim() ? resident.englishName.trim().slice(0, 150) : null,
       houseName: resident.houseName?.trim() ? resident.houseName.trim().slice(0, 150) : null,
       phone: resident.phone?.trim() ? resident.phone.trim().slice(0, 30) : null,
+      exemptMahalluFee: resident.exemptMahalluFee ? true : false,
     };
     try {
       await updateDoc(docRef, updatePayload);

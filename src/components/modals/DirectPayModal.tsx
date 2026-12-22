@@ -7,6 +7,7 @@ import {
   formatCurrency,
   formatCrossYearMonthsSpan,
   getEnrolledStudentsForYear,
+  getFeeRuleForYear,
   getSelectablePayYears,
   normalizeSortedYearMonths,
 } from '../../utils/feeCalculator';
@@ -315,8 +316,10 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 <div className="text-right">
                   <span className="text-xs font-bold text-teal-800 block">
                     {getEnrolledStudentsForYear(selectedResident, payYear).length > 0
-                      ? `${getEnrolledStudentsForYear(selectedResident, payYear).length} Students`
-                      : 'Mahallu Rate'}
+                      ? `${getEnrolledStudentsForYear(selectedResident, payYear).length} Students (₹${getFeeRuleForYear(payYear, feeRules).studentFee}/std)`
+                      : selectedResident.exemptMahalluFee
+                      ? 'No Mahallu Fee (₹0)'
+                      : `Mahallu Rate (₹${getFeeRuleForYear(payYear, feeRules).mahalluFee})`}
                   </span>
                   {selectedResident.houseName && (
                     <span className="text-[10px] text-slate-500">{selectedResident.houseName}</span>
@@ -381,7 +384,9 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                   onClick={() => {
                     const unpaids = MONTH_NAMES.map((_, i) => i)
                       .filter(
-                        (i) => !selectedResident.months[`${MONTH_NAMES[i]} ${payYear}`]?.paid
+                        (i) =>
+                          !selectedResident.months[`${MONTH_NAMES[i]} ${payYear}`]?.paid &&
+                          calculateMonthlyFee(selectedResident, payYear, i, feeRules).fee > 0
                       )
                       .map((mIdx) => ({ year: payYear, monthIdx: mIdx }));
                     const otherYears = selectedMonths.filter((i) => i.year !== payYear);
@@ -400,7 +405,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 const isChecked = selectedMonths.some(
                   (i) => i.year === payYear && i.monthIdx === idx
                 );
-                const { fee } = calculateMonthlyFee(
+                const { fee, isExemptNoFee } = calculateMonthlyFee(
                   selectedResident,
                   payYear,
                   idx,
@@ -418,12 +423,14 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                         ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
                         : isChecked
                         ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-2 ring-emerald-300'
+                        : isExemptNoFee
+                        ? 'bg-slate-50 text-slate-400 border-slate-200'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 cursor-pointer'
                     }`}
                   >
                     <span>{mShort}</span>
                     <span className="text-[10px] font-normal">
-                      {isPaid ? 'Paid' : `₹${fee}`}
+                      {isPaid ? 'Paid' : isExemptNoFee ? 'No Fee' : `₹${fee}`}
                     </span>
                   </button>
                 );

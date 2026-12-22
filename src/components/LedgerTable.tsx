@@ -5,7 +5,9 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   formatCurrency,
+  formatStudentTimelineLabel,
   getEnrolledStudentsForYear,
+  getFeeRuleForYear,
   getLiveCollectorBook,
   getStudentsForYear,
   isEntryForCollector,
@@ -320,12 +322,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             if (!isPaidThisMonth) return false;
           }
         }
-        if (tableTab === 'pending' && isPaidThisMonth) return false;
-
-        // Tier filter
+        // Tier & pending filter
         const activeCalc = calculateMonthlyFee(resident, selectedYear, selectedMonthIdx, feeRules);
+        if (tableTab === 'pending' && (isPaidThisMonth || activeCalc.fee === 0)) return false;
         if (tierFilter === 'STUDENT' && activeCalc.activeCount === 0) return false;
-        if (tierFilter === 'MAHALLU' && activeCalc.activeCount > 0) return false;
+        if (tierFilter === 'MAHALLU' && (activeCalc.activeCount > 0 || activeCalc.isExemptNoFee)) {
+          return false;
+        }
 
         // Text search
         if (tableSearch.trim()) {
@@ -812,11 +815,19 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     <span className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0.2 rounded border border-slate-200">
                                       {std.class}
                                     </span>
-                                    {isStopped && (
+                                    {isStopped ? (
                                       <span className="bg-slate-100 text-slate-700 text-[9px] px-1 py-0.2 rounded font-semibold border border-slate-300">
                                         Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} '{std.stoppedYear?.toString().slice(2)}
                                       </span>
-                                    )}
+                                    ) : std.periods && std.periods.length > 1 ? (
+                                      <span className="bg-emerald-50 text-emerald-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-emerald-200">
+                                        {formatStudentTimelineLabel(std)}
+                                      </span>
+                                    ) : std.joinedYear === selectedYear && std.joinedMonthIdx > 0 ? (
+                                      <span className="bg-blue-50 text-blue-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-blue-200">
+                                        From {MONTH_SHORT_NAMES[std.joinedMonthIdx]} '{String(std.joinedYear).slice(2)}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 );
                               })}
@@ -854,18 +865,22 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         })()}
                       </td>
 
-                      {/* Active Count */}
+                      {/* Active Count & Monthly Fee */}
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
                             monthlyCalc.activeCount > 0
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : monthlyCalc.isExemptNoFee
+                              ? 'bg-slate-100 text-slate-500 border border-slate-200'
                               : 'bg-slate-100 text-slate-600'
                           }`}
                         >
                           {monthlyCalc.activeCount > 0
-                            ? `${monthlyCalc.activeCount} Studying`
-                            : '0 (Mahallu)'}
+                            ? `${monthlyCalc.activeCount} Studying (₹${monthlyCalc.fee})`
+                            : monthlyCalc.isExemptNoFee
+                            ? 'No Mahallu Fee (₹0)'
+                            : `0 (Mahallu ₹${monthlyCalc.fee})`}
                         </span>
                       </td>
 
@@ -1036,8 +1051,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               {copyBannerMsg ? (
                 <span className="text-[11px] font-bold text-emerald-800">{copyBannerMsg}</span>
               ) : (
-                <span className="text-[11px] text-slate-500">
-                  Editing Std updates {selectedYear} only; past &amp; future years stay safe.
+                <span className="text-[11px] text-slate-600 font-medium">
+                  Rate ({selectedYear}): ₹{getFeeRuleForYear(selectedYear, feeRules).studentFee}/std •{' '}
+                  ₹{getFeeRuleForYear(selectedYear, feeRules).mahalluFee} Mahallu • ₹0 Exempt
                 </span>
               )}
             </div>
@@ -1111,7 +1127,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             );
                           }}
                           className="w-10 py-1 text-center font-bold text-xs bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-emerald-600 rounded focus:ring-1 focus:ring-emerald-500 focus:outline-none transition shadow-2xs"
-                          title="Type student count (0 for Mahallu ₹100, 1+ for Madrasa ₹150/std)"
+                          title={`Type student count (0 = ${
+                            resident.exemptMahalluFee
+                              ? 'No Mahallu Fee ₹0'
+                              : `Mahallu ₹${getFeeRuleForYear(selectedYear, feeRules).mahalluFee}`
+                          }, 1+ = ₹${getFeeRuleForYear(selectedYear, feeRules).studentFee}/std)`}
                         />
                       </td>
 
@@ -1156,12 +1176,22 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                   </button>
                                 )}
                               </div>
+                            ) : m.expectedFee === 0 ? (
+                              <span
+                                className="w-full py-1.5 px-0.5 rounded bg-slate-50 text-slate-400 font-semibold text-[10px] border border-slate-200 flex items-center justify-center"
+                                title="₹0 (No Mahallu Fee / Student not started or paused)"
+                              >
+                                ₹0
+                              </span>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => {
                                   const hasPriorUnpaid = yearSummary.months.some(
-                                    (prevM) => prevM.monthIdx < m.monthIdx && !prevM.paid
+                                    (prevM) =>
+                                      prevM.monthIdx < m.monthIdx &&
+                                      !prevM.paid &&
+                                      prevM.expectedFee > 0
                                   );
                                   if (hasPriorUnpaid) {
                                     setPendingMatrixPrompt({

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { CLASSES_LIST, MONTH_NAMES, Student, Succession } from '../../types';
+import { getFeeRuleForYear } from '../../utils/feeCalculator';
 import { X, UserPlus, GraduationCap, Plus, Trash2, History } from 'lucide-react';
 
 interface AddResidentModalProps {
@@ -12,7 +13,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { residents, selectedYear, selectedMonthIdx, addResident } = useMadrasa();
+  const { residents, selectedYear, feeRules, addResident } = useMadrasa();
 
   const maxSerial = residents.reduce((max, r) => Math.max(max, r.serialNumber || 0), 0);
   const nextSerial = maxSerial + 1;
@@ -22,6 +23,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
   const [houseName, setHouseName] = useState('');
   const [phone, setPhone] = useState('');
   const [insertSerial, setInsertSerial] = useState<number>(nextSerial);
+  const [exemptMahalluFee, setExemptMahalluFee] = useState(false);
 
   // Succession fields
   const [hasSuccession, setHasSuccession] = useState(false);
@@ -29,14 +31,22 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
   const [relation, setRelation] = useState('s/o Late Mustafa');
   const [successionYear, setSuccessionYear] = useState<number>(selectedYear);
 
-  // Student fields
+  // Student fields (default January = full year)
   const [students, setStudents] = useState<Array<Omit<Student, 'id'>>>([]);
   const [studentName, setStudentName] = useState('');
   const [studentClass, setStudentClass] = useState<string>('Class 1');
-  const [studentStartMonth, setStudentStartMonth] = useState<number>(selectedMonthIdx);
+  const [studentStartMonth, setStudentStartMonth] = useState<number>(0);
   const [studentStartYear, setStudentStartYear] = useState<number>(selectedYear);
 
   if (!isOpen) return null;
+
+  const yearRule = getFeeRuleForYear(selectedYear, feeRules);
+  const previewMonthlyFee =
+    students.length > 0
+      ? students.length * yearRule.studentFee
+      : exemptMahalluFee
+      ? 0
+      : yearRule.mahalluFee;
 
   const handleAddStudent = () => {
     if (!studentName.trim()) return;
@@ -77,6 +87,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
       englishName: englishName.trim() || undefined,
       houseName: houseName.trim() || undefined,
       phone: phone.trim() || undefined,
+      exemptMahalluFee,
       students,
       succession,
       insertAtSerial: insertSerial,
@@ -87,6 +98,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
     setEnglishName('');
     setHouseName('');
     setPhone('');
+    setExemptMahalluFee(false);
     setStudents([]);
     setHasSuccession(false);
   };
@@ -246,6 +258,30 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
             )}
           </div>
 
+          {/* Fee Rule & Mahallu Exemption */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <div className="flex items-center justify-between text-[11px] flex-wrap gap-1">
+              <span className="font-bold text-slate-800">
+                Fee Structure ({selectedYear}): ₹{yearRule.studentFee}/std •{' '}
+                {exemptMahalluFee ? 'No Mahallu Fee (₹0)' : `Mahallu ₹${yearRule.mahalluFee}`}
+              </span>
+              <span className="font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                Current: ₹{previewMonthlyFee}/mo
+              </span>
+            </div>
+            <label className="flex items-start gap-2 cursor-pointer text-[11px] font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={exemptMahalluFee}
+                onChange={(e) => setExemptMahalluFee(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+              />
+              <span>
+                No Mahallu Fee (Student-Only — charges ₹0 before joining month or after stopping)
+              </span>
+            </label>
+          </div>
+
           {/* Enrolled Students */}
           <div className="pt-2 border-t border-slate-200">
             <div className="flex items-center justify-between mb-2">
@@ -264,7 +300,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                 placeholder="Child Name..."
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
-                className="sm:col-span-5 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                className="sm:col-span-4 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
               />
               <select
                 value={studentClass}
@@ -280,8 +316,8 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
               <select
                 value={studentStartMonth}
                 onChange={(e) => setStudentStartMonth(Number(e.target.value))}
-                className="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1.5 text-xs"
-                title="Start Month"
+                className="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1.5 text-xs"
+                title="Start Month (Jan = full year, or pick e.g. Apr)"
               >
                 {MONTH_NAMES.map((m, idx) => (
                   <option key={m} value={idx}>
@@ -289,6 +325,15 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                   </option>
                 ))}
               </select>
+              <input
+                type="number"
+                min={2015}
+                max={2035}
+                value={studentStartYear}
+                onChange={(e) => setStudentStartYear(Number(e.target.value))}
+                className="sm:col-span-1 px-1.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-center"
+                title="Start Year"
+              />
               <button
                 type="button"
                 onClick={handleAddStudent}
@@ -310,6 +355,9 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                       <span className="font-bold text-emerald-950">{std.name}</span>
                       <span className="ml-2 bg-emerald-200 text-emerald-800 text-[10px] px-1.5 py-0.5 rounded font-semibold">
                         {std.class}
+                      </span>
+                      <span className="ml-2 text-[10px] text-slate-600">
+                        From {MONTH_NAMES[std.joinedMonthIdx].slice(0, 3)} {std.joinedYear}
                       </span>
                     </div>
                     <button

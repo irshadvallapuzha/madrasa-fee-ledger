@@ -1,5 +1,6 @@
 import {
   Student,
+  StudentPeriod,
   Resident,
   CollectorUsthad,
   FeeRuleYear,
@@ -34,25 +35,71 @@ export function getFeeRuleForYear(year: number, rules: FeeRuleYear[] = DEFAULT_F
   }
 }
 
+function isMonthInPeriod(period: StudentPeriod, year: number, monthIdx: number): boolean {
+  if (year < period.joinedYear) return false;
+  if (year === period.joinedYear && monthIdx < period.joinedMonthIdx) return false;
+
+  if (period.stoppedYear !== null && period.stoppedMonthIdx !== null) {
+    if (year > period.stoppedYear) return false;
+    if (year === period.stoppedYear && monthIdx >= period.stoppedMonthIdx) return false;
+  }
+
+  return true;
+}
+
+function cloneStudent(s: Student): Student {
+  return {
+    ...s,
+    periods: s.periods ? s.periods.map((p) => ({ ...p })) : undefined,
+  };
+}
+
 /**
  * Checks if a specific student is actively studying during a given year and month.
+ * Supports multiple stop & restart cycles via `student.periods`.
  */
 export function isStudentActiveInMonth(
   student: Student,
   year: number,
   monthIdx: number
 ): boolean {
-  // Check joined date
-  if (year < student.joinedYear) return false;
-  if (year === student.joinedYear && monthIdx < student.joinedMonthIdx) return false;
-
-  // Check stopped date
-  if (student.stoppedYear !== null && student.stoppedMonthIdx !== null) {
-    if (year > student.stoppedYear) return false;
-    if (year === student.stoppedYear && monthIdx >= student.stoppedMonthIdx) return false;
+  if (student.periods && student.periods.length > 0) {
+    return student.periods.some((p) => isMonthInPeriod(p, year, monthIdx));
   }
+  return isMonthInPeriod(student, year, monthIdx);
+}
 
-  return true;
+/**
+ * Returns normalized study periods for a student.
+ */
+export function getStudentPeriods(student: Student): StudentPeriod[] {
+  if (student.periods && student.periods.length > 0) {
+    return student.periods.map((p) => ({ ...p }));
+  }
+  return [
+    {
+      joinedYear: student.joinedYear,
+      joinedMonthIdx: student.joinedMonthIdx ?? 0,
+      stoppedYear: student.stoppedYear ?? null,
+      stoppedMonthIdx: student.stoppedMonthIdx ?? null,
+    },
+  ];
+}
+
+/**
+ * Formats a concise human-readable timeline for a student (including stop & restart cycles).
+ */
+export function formatStudentTimelineLabel(student: Student): string {
+  const periods = getStudentPeriods(student);
+  return periods
+    .map((p) => {
+      const start = `${MONTH_SHORT_NAMES[p.joinedMonthIdx ?? 0]} ${p.joinedYear}`;
+      if (p.stoppedYear !== null && p.stoppedMonthIdx !== null) {
+        return `${start}–Stopped ${MONTH_SHORT_NAMES[p.stoppedMonthIdx]} ${p.stoppedYear}`;
+      }
+      return periods.length > 1 ? `Rejoined ${start}` : `From ${start}`;
+    })
+    .join(' • ');
 }
 
 /**
@@ -81,12 +128,18 @@ export function getStudentsForYear(resident: Resident, year: number): Student[] 
 }
 
 /**
- * Returns students who belong to `year` (joined on/before `year` and not stopped before/during `year`).
+ * Returns students who belong to `year` (active now or in later months of `year`).
  */
 export function getEnrolledStudentsForYear(resident: Resident, year: number): Student[] {
-  return getStudentsForYear(resident, year).filter(
-    (s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year)
-  );
+  return getStudentsForYear(resident, year).filter((s) => {
+    if (s.periods && s.periods.length > 0) {
+      return (
+        (s.stoppedYear === null || s.stoppedYear > year) &&
+        s.periods.some((p) => p.joinedYear <= year && (p.stoppedYear === null || p.stoppedYear > year))
+      );
+    }
+    return s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear > year);
+  });
 }
 
 /**
@@ -94,8 +147,15 @@ export function getEnrolledStudentsForYear(resident: Resident, year: number): St
  */
 export function getLegacyYearSnapshot(resident: Resident, year: number): Student[] {
   return (resident.students || [])
-    .filter((s) => s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear >= year))
-    .map((s) => ({ ...s }));
+    .filter((s) => {
+      if (s.periods && s.periods.length > 0) {
+        return s.periods.some(
+          (p) => p.joinedYear <= year && (p.stoppedYear === null || p.stoppedYear >= year)
+        );
+      }
+      return s.joinedYear <= year && (s.stoppedYear === null || s.stoppedYear >= year);
+    })
+    .map(cloneStudent);
 }
 
 /**
@@ -108,7 +168,7 @@ export function updateResidentStudentsForYear(
   allYears: number[],
   updater: (currentYearStudents: Student[]) => Student[]
 ): Resident {
-  const cloneList = (list: Student[]): Student[] => list.map((s) => ({ ...s }));
+  const cloneList = (list: Student[]): Student[] => list.map(cloneStudent);
   const nextYearlyStudents: Record<number, Student[]> = {};
 
   if (resident.yearlyStudents) {
@@ -151,6 +211,7 @@ export function updateResidentStudentsForYear(
 /**
  * Computes the exact monthly fee for a resident in a given year and month.
  * If active students > 0: activeStudentCount * studentFee
+ * Else if exemptMahalluFee: 0 (No Mahallu Fee)
  * Else: mahalluFee
  */
 export function calculateMonthlyFee(
@@ -162,6 +223,7 @@ export function calculateMonthlyFee(
   fee: number;
   activeCount: number;
   isMahalluRate: boolean;
+  isExemptNoFee: boolean;
   activeStudents: Student[];
   rule: FeeRuleYear;
 } {
@@ -175,7 +237,19 @@ export function calculateMonthlyFee(
       fee: activeCount * rule.studentFee,
       activeCount,
       isMahalluRate: false,
+      isExemptNoFee: false,
       activeStudents,
+      rule,
+    };
+  }
+
+  if (resident.exemptMahalluFee) {
+    return {
+      fee: 0,
+      activeCount: 0,
+      isMahalluRate: false,
+      isExemptNoFee: true,
+      activeStudents: [],
       rule,
     };
   }
@@ -184,6 +258,7 @@ export function calculateMonthlyFee(
     fee: rule.mahalluFee,
     activeCount: 0,
     isMahalluRate: true,
+    isExemptNoFee: false,
     activeStudents: [],
     rule,
   };
@@ -199,6 +274,7 @@ export interface MonthStatus {
   dueAmount: number;
   activeStudentCount: number;
   isMahalluRate: boolean;
+  isExemptNoFee: boolean;
   paymentDetails?: Resident['months'][string];
 }
 
@@ -224,11 +300,17 @@ export function calculateYearlySummary(
   let totalExpected = 0;
   let totalPaid = 0;
   let paidMonthsCount = 0;
+  let unpaidMonthsCount = 0;
 
   for (let m = 0; m < 12; m++) {
     const monthName = MONTH_NAMES[m];
     const monthKey = `${monthName} ${year}`;
-    const { fee, activeCount, isMahalluRate } = calculateMonthlyFee(resident, year, m, rules);
+    const { fee, activeCount, isMahalluRate, isExemptNoFee } = calculateMonthlyFee(
+      resident,
+      year,
+      m,
+      rules
+    );
     const payment = resident.months[monthKey];
 
     const isPaid = !!payment?.paid;
@@ -237,7 +319,11 @@ export function calculateYearlySummary(
 
     totalExpected += fee;
     totalPaid += paidAmt;
-    if (isPaid) paidMonthsCount++;
+    if (isPaid) {
+      paidMonthsCount++;
+    } else if (fee > 0) {
+      unpaidMonthsCount++;
+    }
 
     months.push({
       monthIdx: m,
@@ -249,6 +335,7 @@ export function calculateYearlySummary(
       dueAmount: dueAmt,
       activeStudentCount: activeCount,
       isMahalluRate,
+      isExemptNoFee,
       paymentDetails: payment,
     });
   }
@@ -261,7 +348,7 @@ export function calculateYearlySummary(
     totalPaid,
     totalDue,
     paidMonthsCount,
-    unpaidMonthsCount: 12 - paidMonthsCount,
+    unpaidMonthsCount,
     months,
   };
 }
