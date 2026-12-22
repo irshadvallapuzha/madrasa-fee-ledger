@@ -1941,7 +1941,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...s,
           stoppedYear: nextStopYr,
           stoppedMonthIdx: nextStopMo,
-          periods: periods.length > 1 ? periods : s.periods,
+          periods: periods.length > 1 ? periods : undefined,
         };
       })
     );
