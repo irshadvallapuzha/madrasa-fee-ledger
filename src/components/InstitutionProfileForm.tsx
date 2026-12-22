@@ -119,7 +119,7 @@ export const InstitutionProfileForm: React.FC = () => {
       <div className="flex items-center gap-3 p-2.5 bg-white border border-emerald-200 rounded-xl">
         <div className="w-14 h-14 rounded-full bg-slate-950 border border-emerald-400/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
           <img
-            src={logoUrl || './app-icon.svg'}
+            src={logoUrl || './icon-512.png'}
             alt="Institution Logo"
             className="w-full h-full rounded-full object-cover"
           />
@@ -155,9 +155,10 @@ export const InstitutionProfileForm: React.FC = () => {
                 disabled={!isCloudAdmin}
                 onClick={() => setLogoUrl(null)}
                 className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-lg text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                title="Clear uploaded photo and use the Book & Pen App Icon"
               >
                 <Trash2 className="w-3 h-3" />
-                <span>Remove</span>
+                <span>Use App Logo</span>
               </button>
             )}
           </div>
