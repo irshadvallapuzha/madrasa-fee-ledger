@@ -18,6 +18,7 @@ import {
   getSelectablePayYears,
   getStudentsForYear,
   normalizeSortedYearMonths,
+  studentExistsInEarlierYear,
 } from '../utils/feeCalculator';
 import { ReceiptData } from './modals/ReceiptModal';
 import {
@@ -94,6 +95,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const [restartingStudentId, setRestartingStudentId] = useState<string | null>(null);
   const [restartMonth, setRestartMonth] = useState<number>(selectedMonthIdx);
   const [restartYear, setRestartYear] = useState<number>(selectedYear);
+  const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     setHistoryYear(selectedYear);
@@ -109,6 +111,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     setEditingStudentId(null);
     setStoppingStudentId(null);
     setRestartingStudentId(null);
+    setConfirmDeleteStudentId(null);
   }, [selectedResidentId]);
 
   // Col 3: Multi-month collection form state (supports cross-year receipts)
@@ -736,6 +739,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                     </div>
                   </div>
 
+                  <p className="text-[10px] text-slate-500">
+                    Joined date automatically populates matching years with exact month (e.g. Apr 2024 updates 2024 from Apr, plus 2025 &amp; 2026).
+                  </p>
                   <button
                     type="submit"
                     className="w-full bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-800 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition cursor-pointer shadow-sm"
@@ -753,6 +759,13 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                       student.stoppedYear !== null && student.stoppedMonthIdx !== null;
                     const isEditingStop = stoppingStudentId === student.id;
                     const isRestarting = restartingStudentId === student.id;
+                    const isConfirmingDelete = confirmDeleteStudentId === student.id;
+                    const hasEarlierYears = studentExistsInEarlierYear(
+                      currentResident,
+                      student.id,
+                      selectedYear,
+                      years
+                    );
                     const isEditingFull = editingStudentId === student.id;
                     const hasRejoinHistory = Boolean(student.periods && student.periods.length > 1);
 
@@ -858,17 +871,82 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      deleteStudent(currentResident.id, student.id, selectedYear)
-                                    }
+                                    onClick={() => {
+                                      if (hasEarlierYears) {
+                                        setConfirmDeleteStudentId(
+                                          isConfirmingDelete ? null : student.id
+                                        );
+                                        setStoppingStudentId(null);
+                                        setRestartingStudentId(null);
+                                      } else {
+                                        deleteStudent(
+                                          currentResident.id,
+                                          student.id,
+                                          selectedYear,
+                                          false
+                                        );
+                                      }
+                                    }}
                                     className="p-1 text-slate-400 hover:text-red-600 transition cursor-pointer"
-                                    title={`Remove from Year ${selectedYear} only (earlier & later saved years stay intact)`}
+                                    title={
+                                      hasEarlierYears
+                                        ? `Remove from Year ${selectedYear}+ (keeps earlier years safe)`
+                                        : 'Delete Student'
+                                    }
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
                               )}
                             </div>
+
+                            {/* Safe Delete Options when student exists in earlier years */}
+                            {isConfirmingDelete && isAdmin && (
+                              <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg space-y-1.5 text-[11px] animate-fadeIn">
+                                <span className="font-bold text-rose-900 block">
+                                  Keep earlier years (before {selectedYear}) or delete everywhere?
+                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteStudent(
+                                        currentResident.id,
+                                        student.id,
+                                        selectedYear,
+                                        false
+                                      );
+                                      setConfirmDeleteStudentId(null);
+                                    }}
+                                    className="px-2 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded font-bold text-[10px] cursor-pointer"
+                                  >
+                                    Remove {selectedYear}+ Only (Keep Earlier)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteStudent(
+                                        currentResident.id,
+                                        student.id,
+                                        selectedYear,
+                                        true
+                                      );
+                                      setConfirmDeleteStudentId(null);
+                                    }}
+                                    className="px-2 py-1 bg-white hover:bg-rose-100 text-rose-700 border border-rose-300 rounded font-semibold text-[10px] cursor-pointer"
+                                  >
+                                    Delete Everywhere
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteStudentId(null)}
+                                    className="px-2 py-1 text-slate-600 hover:text-slate-900 text-[10px] cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            )}
 
                             {/* Inline Stop Month & Year Selector */}
                             {isEditingStop && isAdmin && (

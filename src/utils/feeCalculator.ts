@@ -209,6 +209,199 @@ export function updateResidentStudentsForYear(
 }
 
 /**
+ * Returns true if the student has any enrollment period overlapping `year`.
+ */
+export function studentBelongsInYear(student: Student, year: number): boolean {
+  const periods = getStudentPeriods(student);
+  return periods.some(
+    (p) => p.joinedYear <= year && (p.stoppedYear === null || p.stoppedYear >= year)
+  );
+}
+
+/**
+ * Materializes per-year student lists across all configured years before a multi-year sync or deletion.
+ */
+function buildMaterializedYearMap(
+  resident: Resident,
+  allYears: number[],
+  extraYear?: number
+): { map: Record<number, Student[]>; yearsList: number[]; latestYear: number } {
+  const map: Record<number, Student[]> = {};
+  if (resident.yearlyStudents) {
+    Object.entries(resident.yearlyStudents).forEach(([yrKey, list]) => {
+      const yrNum = Number(yrKey);
+      if (!Number.isNaN(yrNum) && Array.isArray(list)) {
+        map[yrNum] = list.map(cloneStudent);
+      }
+    });
+  }
+
+  const yearsSet = new Set<number>(allYears);
+  if (extraYear !== undefined) yearsSet.add(extraYear);
+  Object.keys(map).forEach((k) => {
+    const n = Number(k);
+    if (!Number.isNaN(n)) yearsSet.add(n);
+  });
+
+  const yearsList = Array.from(yearsSet).sort((a, b) => a - b);
+  yearsList.forEach((yr) => {
+    if (map[yr] === undefined) {
+      const legacy = getLegacyYearSnapshot(resident, yr);
+      if (legacy.length > 0) {
+        map[yr] = legacy;
+      }
+    }
+  });
+
+  const latestYear = yearsList.length > 0 ? Math.max(...yearsList) : extraYear || 2026;
+  return { map, yearsList, latestYear };
+}
+
+/**
+ * Checks whether a student already appears in any configured year earlier than `selectedYear`.
+ */
+export function studentExistsInEarlierYear(
+  resident: Resident,
+  studentId: string,
+  selectedYear: number,
+  allYears: number[]
+): boolean {
+  return allYears.some(
+    (yr) =>
+      yr < selectedYear &&
+      getStudentsForYear(resident, yr).some((s) => s.id === studentId && studentBelongsInYear(s, yr))
+  );
+}
+
+/**
+ * Adds a student across every configured year matching their Joined..Stopped range,
+ * preserving their exact Joined Month & Year (e.g. April 2024 populates 2024 from Apr, 2025, 2026...).
+ */
+export function addStudentAcrossYears(
+  resident: Resident,
+  newStudent: Student,
+  targetYear: number,
+  allYears: number[]
+): Resident {
+  const { map, yearsList, latestYear } = buildMaterializedYearMap(resident, allYears, targetYear);
+
+  yearsList.forEach((yr) => {
+    if (studentBelongsInYear(newStudent, yr) || yr === targetYear) {
+      const list = map[yr] ? [...map[yr]] : [];
+      if (!list.some((s) => s.id === newStudent.id)) {
+        list.push(cloneStudent(newStudent));
+      }
+      map[yr] = list;
+    }
+  });
+
+  return {
+    ...resident,
+    yearlyStudents: map,
+    students: (map[latestYear] || []).map(cloneStudent),
+  };
+}
+
+/**
+ * Updates a student in `targetYear` and syncs their Joined/Stopped timeline across all matching years,
+ * keeping exact Joined Month (never resetting to Jan) and respecting per-year class promotions/deletions.
+ */
+export function updateStudentAcrossYears(
+  resident: Resident,
+  studentId: string,
+  targetYear: number,
+  allYears: number[],
+  transformFn: (curr: Student) => Student
+): Resident {
+  const targetListBefore = getStudentsForYear(resident, targetYear);
+  const prevStudent = targetListBefore.find((s) => s.id === studentId);
+  if (!prevStudent) {
+    return resident;
+  }
+
+  const updatedStudent = transformFn(cloneStudent(prevStudent));
+  const { map, yearsList, latestYear } = buildMaterializedYearMap(resident, allYears, targetYear);
+
+  yearsList.forEach((yr) => {
+    const currList = map[yr] ? [...map[yr]] : [];
+    const idx = currList.findIndex((s) => s.id === studentId);
+    const belongsNow = studentBelongsInYear(updatedStudent, yr);
+
+    if (belongsNow) {
+      if (idx >= 0) {
+        const existingInYr = currList[idx];
+        currList[idx] = cloneStudent({
+          ...existingInYr,
+          name: updatedStudent.name,
+          class: yr === targetYear ? updatedStudent.class : existingInYr.class,
+          joinedYear: updatedStudent.joinedYear,
+          joinedMonthIdx: updatedStudent.joinedMonthIdx,
+          stoppedYear: updatedStudent.stoppedYear ?? null,
+          stoppedMonthIdx: updatedStudent.stoppedMonthIdx ?? null,
+          periods: updatedStudent.periods
+            ? updatedStudent.periods.map((p) => ({ ...p }))
+            : undefined,
+        });
+        map[yr] = currList;
+      } else {
+        const hadExplicitYrSnapshot = Boolean(
+          resident.yearlyStudents?.[yr] ??
+            (resident.yearlyStudents as Record<string, Student[]> | undefined)?.[String(yr)]
+        );
+        const wasManuallyDeletedFromLaterYr =
+          yr > targetYear && hadExplicitYrSnapshot && studentBelongsInYear(prevStudent, yr);
+
+        if (yr <= targetYear || !wasManuallyDeletedFromLaterYr) {
+          currList.push(cloneStudent(updatedStudent));
+          map[yr] = currList;
+        }
+      }
+    } else if (idx >= 0) {
+      currList.splice(idx, 1);
+      map[yr] = currList;
+    }
+  });
+
+  return {
+    ...resident,
+    yearlyStudents: map,
+    students: (map[latestYear] || []).map(cloneStudent),
+  };
+}
+
+/**
+ * Deletes a student strictly from `targetYear` onward (preserving earlier years),
+ * or removes them from every year when `deleteEverywhere` is true.
+ */
+export function deleteStudentAcrossYears(
+  resident: Resident,
+  studentId: string,
+  targetYear: number,
+  allYears: number[],
+  deleteEverywhere = false
+): Resident {
+  const { map, yearsList, latestYear } = buildMaterializedYearMap(resident, allYears, targetYear);
+
+  yearsList.forEach((yr) => {
+    if (deleteEverywhere || yr >= targetYear) {
+      if (map[yr] !== undefined) {
+        map[yr] = map[yr].filter((s) => s.id !== studentId);
+      } else if (yr === targetYear) {
+        map[yr] = getStudentsForYear(resident, yr)
+          .filter((s) => s.id !== studentId)
+          .map(cloneStudent);
+      }
+    }
+  });
+
+  return {
+    ...resident,
+    yearlyStudents: map,
+    students: (map[latestYear] || []).map(cloneStudent),
+  };
+}
+
+/**
  * Computes the exact monthly fee for a resident in a given year and month.
  * If active students > 0: activeStudentCount * studentFee
  * Else if exemptMahalluFee: 0 (No Mahallu Fee)

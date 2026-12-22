@@ -342,6 +342,9 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                 Add
               </button>
             </div>
+            <p className="text-[10px] text-slate-500 mb-2">
+              Joined date auto-syncs across matching years (e.g. Apr 2024 counts in 2024 from Apr, plus 2025 &amp; 2026).
+            </p>
 
             {/* Added Students List */}
             {students.length > 0 && (

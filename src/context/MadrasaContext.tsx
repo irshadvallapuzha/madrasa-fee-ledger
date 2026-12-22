@@ -66,7 +66,9 @@ import {
 import {
   BulkParsedResidentInput,
   YearMonthItem,
+  addStudentAcrossYears,
   calculateMonthlyFee,
+  deleteStudentAcrossYears,
   findMatchingResidentForImport,
   formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
@@ -76,6 +78,7 @@ import {
   normalizeLookupText,
   normalizeSortedYearMonths,
   updateResidentStudentsForYear,
+  updateStudentAcrossYears,
 } from '../utils/feeCalculator';
 
 export type CloudSyncStatus = 'connecting' | 'synced' | 'syncing' | 'error';
@@ -223,7 +226,12 @@ interface MadrasaContextType {
     restartMonthIdx: number,
     targetYear?: number
   ) => void;
-  deleteStudent: (residentId: string, studentId: string, targetYear?: number) => void;
+  deleteStudent: (
+    residentId: string,
+    studentId: string,
+    targetYear?: number,
+    deleteEverywhere?: boolean
+  ) => void;
   updateYearStudentCount: (residentId: string, year: number, targetCount: number) => void;
   copyYearStudents: (
     sourceYear: number,
@@ -1442,7 +1450,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
     }
 
-    const newResident: Resident = {
+    let newResident: Resident = {
       id: newId,
       permanentId,
       serialNumber: nextSerial,
@@ -1452,13 +1460,18 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       houseName: data.houseName,
       phone: data.phone,
       yearlySerials: { [selectedYear]: nextSerial },
-      yearlyStudents:
-        createdStudents.length > 0 ? { [selectedYear]: createdStudents } : undefined,
       exemptMahalluFee: Boolean(data.exemptMahalluFee),
       successions: data.succession ? [data.succession] : [],
       students: createdStudents,
       months: {},
     };
+    if (createdStudents.length > 0) {
+      let seeded = { ...newResident, students: [] as Student[] };
+      createdStudents.forEach((std) => {
+        seeded = addStudentAcrossYears(seeded, std, selectedYear, years);
+      });
+      newResident = seeded;
+    }
 
     const nextList = [...updatedResidents, newResident];
     residentsRef.current = nextList;
@@ -1832,7 +1845,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { count: adjusted.length, addedCount: adjusted.length, updatedCount: 0, success: true };
   };
 
-  // Student operations (each year stored cleanly in resident.yearlyStudents)
+  // Student operations (date-driven sync across matching years + isolated removal from selected year onward)
   const addStudent = (
     residentId: string,
     studentData: Omit<Student, 'id'>,
@@ -1843,10 +1856,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) => [
-      ...curr,
-      newStudent,
-    ]);
+    const updated = addStudentAcrossYears(existing, newStudent, targetYear, years);
     const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
     residentsRef.current = nextList;
     setResidents(nextList);
@@ -1865,33 +1875,35 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
-      curr.map((s) => {
-        if (s.id !== studentId) return s;
-        const merged = { ...s, ...updates };
-        // Keep periods timeline synchronized cleanly unless explicit periods passed
-        if (!updates.periods && s.periods && s.periods.length > 0) {
-          const syncedPeriods = s.periods.map((p) => ({ ...p }));
-          if (syncedPeriods.length === 1) {
-            syncedPeriods[0] = {
-              joinedYear: merged.joinedYear,
-              joinedMonthIdx: merged.joinedMonthIdx,
-              stoppedYear: merged.stoppedYear ?? null,
-              stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
-            };
-          } else {
-            const lastIdx = syncedPeriods.length - 1;
-            syncedPeriods[lastIdx] = {
-              ...syncedPeriods[lastIdx],
-              stoppedYear: merged.stoppedYear ?? null,
-              stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
-            };
-          }
-          merged.periods = syncedPeriods;
+    const updated = updateStudentAcrossYears(existing, studentId, targetYear, years, (s) => {
+      const merged = { ...s, ...updates };
+      if (!updates.periods && s.periods && s.periods.length > 0) {
+        const syncedPeriods = s.periods.map((p) => ({ ...p }));
+        if (syncedPeriods.length === 1) {
+          syncedPeriods[0] = {
+            joinedYear: merged.joinedYear,
+            joinedMonthIdx: merged.joinedMonthIdx,
+            stoppedYear: merged.stoppedYear ?? null,
+            stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
+          };
+        } else {
+          syncedPeriods[0] = {
+            ...syncedPeriods[0],
+            joinedYear: merged.joinedYear,
+            joinedMonthIdx: merged.joinedMonthIdx,
+          };
+          const lastIdx = syncedPeriods.length - 1;
+          syncedPeriods[lastIdx] = {
+            ...syncedPeriods[lastIdx],
+            stoppedYear: merged.stoppedYear ?? null,
+            stoppedMonthIdx: merged.stoppedMonthIdx ?? null,
+          };
         }
-        return merged;
-      })
-    );
+        merged.periods = syncedPeriods;
+      }
+      return merged;
+    });
+
     const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
     residentsRef.current = nextList;
     setResidents(nextList);
@@ -1911,40 +1923,37 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
-      curr.map((s) => {
-        if (s.id !== studentId) return s;
-        const periods = getStudentPeriods(s);
-        const lastIdx = periods.length - 1;
-        if (s.stoppedYear !== null) {
-          // Clear mistake stop on the latest period
-          periods[lastIdx] = {
-            ...periods[lastIdx],
-            stoppedYear: null,
-            stoppedMonthIdx: null,
-          };
-          return {
-            ...s,
-            stoppedYear: null,
-            stoppedMonthIdx: null,
-            periods: periods.length > 1 ? periods : undefined,
-          };
-        }
-        const nextStopYr = stoppedYear !== undefined ? stoppedYear : targetYear;
-        const nextStopMo = stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx;
+    const updated = updateStudentAcrossYears(existing, studentId, targetYear, years, (s) => {
+      const periods = getStudentPeriods(s);
+      const lastIdx = periods.length - 1;
+      if (s.stoppedYear !== null) {
         periods[lastIdx] = {
           ...periods[lastIdx],
-          stoppedYear: nextStopYr,
-          stoppedMonthIdx: nextStopMo,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
         };
         return {
           ...s,
-          stoppedYear: nextStopYr,
-          stoppedMonthIdx: nextStopMo,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
           periods: periods.length > 1 ? periods : undefined,
         };
-      })
-    );
+      }
+      const nextStopYr = stoppedYear !== undefined ? stoppedYear : targetYear;
+      const nextStopMo = stoppedMonthIdx !== undefined ? stoppedMonthIdx : selectedMonthIdx;
+      periods[lastIdx] = {
+        ...periods[lastIdx],
+        stoppedYear: nextStopYr,
+        stoppedMonthIdx: nextStopMo,
+      };
+      return {
+        ...s,
+        stoppedYear: nextStopYr,
+        stoppedMonthIdx: nextStopMo,
+        periods: periods.length > 1 ? periods : undefined,
+      };
+    });
+
     const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
     residentsRef.current = nextList;
     setResidents(nextList);
@@ -1964,27 +1973,25 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
-      curr.map((s) => {
-        if (s.id !== studentId) return s;
-        const existingPeriods = getStudentPeriods(s);
-        const nextPeriods: StudentPeriod[] = [
-          ...existingPeriods,
-          {
-            joinedYear: restartYear,
-            joinedMonthIdx: restartMonthIdx,
-            stoppedYear: null,
-            stoppedMonthIdx: null,
-          },
-        ];
-        return {
-          ...s,
+    const updated = updateStudentAcrossYears(existing, studentId, targetYear, years, (s) => {
+      const existingPeriods = getStudentPeriods(s);
+      const nextPeriods: StudentPeriod[] = [
+        ...existingPeriods,
+        {
+          joinedYear: restartYear,
+          joinedMonthIdx: restartMonthIdx,
           stoppedYear: null,
           stoppedMonthIdx: null,
-          periods: nextPeriods,
-        };
-      })
-    );
+        },
+      ];
+      return {
+        ...s,
+        stoppedYear: null,
+        stoppedMonthIdx: null,
+        periods: nextPeriods,
+      };
+    });
+
     const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
     residentsRef.current = nextList;
     setResidents(nextList);
@@ -1997,13 +2004,18 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const deleteStudent = (
     residentId: string,
     studentId: string,
-    targetYear = selectedYear
+    targetYear = selectedYear,
+    deleteEverywhere = false
   ) => {
     const existing = residentsRef.current.find((r) => r.id === residentId);
     if (!existing) return;
 
-    const updated = updateResidentStudentsForYear(existing, targetYear, years, (curr) =>
-      curr.filter((s) => s.id !== studentId)
+    const updated = deleteStudentAcrossYears(
+      existing,
+      studentId,
+      targetYear,
+      years,
+      deleteEverywhere
     );
     const nextList = residentsRef.current.map((r) => (r.id === residentId ? updated : r));
     residentsRef.current = nextList;
@@ -2090,9 +2102,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...s,
         id: s.id || `std_${r.id}_${targetYear}_${idx + 1}`,
         joinedYear: Math.min(s.joinedYear || targetYear, targetYear),
-        joinedMonthIdx: 0,
+        joinedMonthIdx: s.joinedMonthIdx ?? 0,
         stoppedYear: null,
         stoppedMonthIdx: null,
+        periods: s.periods ? s.periods.map((p) => ({ ...p })) : undefined,
       }));
 
       const updated = updateResidentStudentsForYear(
