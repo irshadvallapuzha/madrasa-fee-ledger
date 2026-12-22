@@ -112,17 +112,14 @@ export const LoginPage: React.FC = () => {
           <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
             <img
               src={institutionProfile.logoUrl || './icon-512.png?v=4'}
-              alt={`IRSHADUSWIBYAN-${displayRegNo}`}
+              alt={institutionProfile.institutionName}
               className="w-full h-full rounded-full object-cover"
             />
           </div>
 
           <h1 className="text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
-            IRSHADUSWIBYAN-{displayRegNo}
+            {institutionProfile.institutionName}
           </h1>
-          <div className="mt-1 text-[11px] font-semibold tracking-wider uppercase text-emerald-300/90">
-            Irshaduswibyan Madrasa
-          </div>
 
           <div className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold tracking-wide">
             Reg. No: {displayRegNo}

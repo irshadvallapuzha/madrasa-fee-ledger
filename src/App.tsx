@@ -67,18 +67,17 @@ const MadrasaAppContent: React.FC = () => {
   const [migrationMsg, setMigrationMsg] = useState<string | null>(null);
 
   if (authLoading) {
-    const shortBrandName = `IRSHADUSWIBYAN-${(institutionProfile.regNo || '3774').trim()}`;
     return (
       <div className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
         <div className="w-20 h-20 rounded-full bg-slate-900/90 border-2 border-emerald-400/50 flex items-center justify-center shadow-xl overflow-hidden p-0.5">
           <img
             src={institutionProfile.logoUrl || './icon-512.png?v=4'}
-            alt={shortBrandName}
+            alt={institutionProfile.institutionName}
             className="w-full h-full rounded-full object-cover"
           />
         </div>
-        <div className="font-serif font-bold text-lg tracking-wide uppercase text-center">
-          {shortBrandName}
+        <div className="font-serif font-bold text-base tracking-wide uppercase text-center">
+          {institutionProfile.institutionName}
         </div>
         {(institutionProfile.address || institutionProfile.place) && (
           <div className="text-xs text-slate-300 text-center">

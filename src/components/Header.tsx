@@ -123,7 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg lg:text-xl font-bold tracking-tight text-white font-serif uppercase leading-tight">
-                  IRSHADUSWIBYAN-{(institutionProfile.regNo || '3774').trim()}
+                  {institutionProfile.institutionName}
                 </h1>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-semibold border border-emerald-400/30">
                   Reg: {institutionProfile.regNo}
@@ -525,7 +525,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-sm tracking-tight leading-tight truncate">
-                      IRSHADUSWIBYAN-{(institutionProfile.regNo || '3774').trim()}
+                      {institutionProfile.institutionName}
                     </h3>
                     <span className="text-[10px] text-emerald-300 font-semibold block truncate">
                       Reg No: {institutionProfile.regNo}
