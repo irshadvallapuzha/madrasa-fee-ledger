@@ -96,6 +96,11 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const [restartMonth, setRestartMonth] = useState<number>(selectedMonthIdx);
   const [restartYear, setRestartYear] = useState<number>(selectedYear);
   const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<string | null>(null);
+  const [previewStudentPhoto, setPreviewStudentPhoto] = useState<{
+    name: string;
+    className: string;
+    photoUrl: string;
+  } | null>(null);
 
   useEffect(() => {
     setHistoryYear(selectedYear);
@@ -112,6 +117,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     setStoppingStudentId(null);
     setRestartingStudentId(null);
     setConfirmDeleteStudentId(null);
+    setPreviewStudentPhoto(null);
   }, [selectedResidentId]);
 
   // Col 3: Multi-month collection form state (supports cross-year receipts)
@@ -789,28 +795,50 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                           />
                         ) : (
                           <>
-                            <div className="flex items-center justify-between gap-1.5">
-                              <div className="min-w-0">
-                                <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-malayalam">{student.name}</span>
-                                  <span className="bg-teal-100/70 text-teal-900 text-[10px] px-1.5 py-0.2 rounded font-semibold border border-teal-200/60">
-                                    {student.class}
-                                  </span>
-                                </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5">
-                                  {isStopped ? (
-                                    <span className="text-slate-600 font-semibold">
-                                      Stopped: {MONTH_NAMES[student.stoppedMonthIdx ?? 0]}{' '}
-                                      {student.stoppedYear} • Started{' '}
-                                      {MONTH_NAMES[student.joinedMonthIdx ?? 0]} {student.joinedYear}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {student.photoUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewStudentPhoto({
+                                        name: student.name,
+                                        className: student.class,
+                                        photoUrl: student.photoUrl!,
+                                      })
+                                    }
+                                    className="w-12 h-12 rounded-xl overflow-hidden border border-emerald-200 bg-white shadow-xs flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-emerald-500 transition"
+                                    title="Tap to view student photo"
+                                  >
+                                    <img
+                                      src={student.photoUrl}
+                                      alt={student.name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-malayalam">{student.name}</span>
+                                    <span className="bg-teal-100/70 text-teal-900 text-[10px] px-1.5 py-0.2 rounded font-semibold border border-teal-200/60">
+                                      {student.class}
                                     </span>
-                                  ) : (
-                                    <span className="text-teal-700 font-medium">
-                                      {hasRejoinHistory
-                                        ? formatStudentTimelineLabel(student)
-                                        : `Studying • Started ${MONTH_NAMES[student.joinedMonthIdx ?? 0]} ${student.joinedYear}`}
-                                    </span>
-                                  )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    {isStopped ? (
+                                      <span className="text-slate-600 font-semibold">
+                                        Stopped: {MONTH_NAMES[student.stoppedMonthIdx ?? 0]}{' '}
+                                        {student.stoppedYear} • Started{' '}
+                                        {MONTH_NAMES[student.joinedMonthIdx ?? 0]} {student.joinedYear}
+                                      </span>
+                                    ) : (
+                                      <span className="text-teal-700 font-medium">
+                                        {hasRejoinHistory
+                                          ? formatStudentTimelineLabel(student)
+                                          : `Studying • Started ${MONTH_NAMES[student.joinedMonthIdx ?? 0]} ${student.joinedYear}`}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 
@@ -1585,6 +1613,44 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md border border-slate-200 shrink-0">
             {residents.length} Members in Register
           </span>
+        </div>
+      )}
+
+      {/* Student Photo Lightbox (Enrolled Students section only) */}
+      {previewStudentPhoto && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewStudentPhoto(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xs w-full overflow-hidden animate-fadeIn"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white px-4 py-2.5 flex items-center justify-between">
+              <div className="min-w-0">
+                <div className="font-bold text-sm font-malayalam truncate">
+                  {previewStudentPhoto.name}
+                </div>
+                <div className="text-[11px] text-emerald-300 font-semibold">
+                  {previewStudentPhoto.className}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewStudentPhoto(null)}
+                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-50 flex justify-center">
+              <img
+                src={previewStudentPhoto.photoUrl}
+                alt={previewStudentPhoto.name}
+                className="w-56 h-56 rounded-2xl object-cover border-2 border-emerald-500/40 shadow-md bg-white"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

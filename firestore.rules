@@ -85,10 +85,11 @@ rules_version = '2';
 //      - phone: string | null (optional, <= 30 chars)
 //      - yearlyNames: map | null (optional, <= 50 entries)
 //      - yearlySerials: map | null (optional, <= 50 entries)
-//      - yearlyStudents: map | null (optional, <= 50 entries)
+//      - yearlyStudents: map | null (optional, <= 50 yearly student-list entries)
 //      - exemptMahalluFee: bool | null (optional)
 //      - successions: list | null (optional, <= 20 entries)
-//      - students: list (required, <= 25 student maps; optional periods <= 10)
+//      - students: list (required, <= 25 student maps; optional periods <= 10,
+//                  optional photoUrl: string | null <= 50000 chars)
 //      - openingArrears: number | null (optional, 0..10000000)
 //      - months: map (required, <= 240 month payment entries)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
@@ -365,7 +366,8 @@ service cloud.firestore {
              s.keys().hasAll(['id', 'name', 'class', 'joinedYear', 'joinedMonthIdx']) &&
              s.keys().hasOnly([
                'id', 'name', 'class', 'joinedYear',
-               'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx', 'periods'
+               'joinedMonthIdx', 'stoppedYear', 'stoppedMonthIdx',
+               'periods', 'photoUrl'
              ]) &&
              validStringValue(s.id, 1, 64) &&
              validStringValue(s.name, 1, 120) &&
@@ -379,7 +381,8 @@ service cloud.firestore {
              (!('periods' in s) || s.periods == null ||
               (s.periods is list &&
                s.periods.size() <= 10 &&
-               (s.periods.size() == 0 || isValidStudentPeriodMap(s.periods[0]))));
+               (s.periods.size() == 0 || isValidStudentPeriodMap(s.periods[0])))) &&
+             isValidOptionalString(s, 'photoUrl', 0, 50000);
     }
 
     function isValidSuccessionMap(s) {

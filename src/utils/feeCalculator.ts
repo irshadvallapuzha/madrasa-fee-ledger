@@ -338,6 +338,10 @@ export function updateStudentAcrossYears(
           joinedMonthIdx: updatedStudent.joinedMonthIdx,
           stoppedYear: updatedStudent.stoppedYear ?? null,
           stoppedMonthIdx: updatedStudent.stoppedMonthIdx ?? null,
+          photoUrl:
+            updatedStudent.photoUrl !== undefined
+              ? updatedStudent.photoUrl
+              : existingInYr.photoUrl ?? null,
           periods: updatedStudent.periods
             ? updatedStudent.periods.map((p) => ({ ...p }))
             : undefined,

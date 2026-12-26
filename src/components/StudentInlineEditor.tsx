@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CLASSES_LIST, MONTH_NAMES, Student, StudentPeriod } from '../types';
 import { getStudentPeriods } from '../utils/feeCalculator';
-import { Check, X } from 'lucide-react';
+import { ImageCropModal } from './modals/ImageCropModal';
+import { Camera, Check, Crop, Trash2, User, X } from 'lucide-react';
 
 interface StudentInlineEditorProps {
   student: Student;
@@ -33,7 +34,11 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
   const [stoppedYear, setStoppedYear] = useState<number>(
     student.stoppedYear ?? new Date().getFullYear()
   );
+  const [photoUrl, setPhotoUrl] = useState<string | null>(student.photoUrl ?? null);
+  const [cropSource, setCropSource] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [nameError, setNameError] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const buildUpdates = (
     nextName = name,
@@ -42,7 +47,8 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
     nextJoinedYear = joinedYear,
     nextStopped = isStopped,
     nextStoppedMonth = stoppedMonthIdx,
-    nextStoppedYear = stoppedYear
+    nextStoppedYear = stoppedYear,
+    nextPhotoUrl: string | null = photoUrl
   ): Partial<Student> => {
     const lastPeriodStopYr = nextStopped ? Number(nextStoppedYear) || student.joinedYear : null;
     const lastPeriodStopMo = nextStopped ? Number(nextStoppedMonth) : null;
@@ -76,6 +82,7 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
       joinedYear: Number(nextJoinedYear) || student.joinedYear,
       stoppedYear: lastPeriodStopYr,
       stoppedMonthIdx: lastPeriodStopMo,
+      photoUrl: nextPhotoUrl,
       ...(syncedPeriods ? { periods: syncedPeriods } : {}),
     };
   };
@@ -85,7 +92,30 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
       onDraftChange(buildUpdates());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, studentClass, joinedMonthIdx, joinedYear, isStopped, stoppedMonthIdx, stoppedYear]);
+  }, [name, studentClass, joinedMonthIdx, joinedYear, isStopped, stoppedMonthIdx, stoppedYear, photoUrl]);
+
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Please choose a valid image file (PNG, JPG, WebP).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setPhotoError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      if (result) {
+        setCropSource(result);
+      }
+    };
+    reader.onerror = () => {
+      setPhotoError('Could not read the selected photo.');
+    };
+    reader.readAsDataURL(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const handleSaveClick = () => {
     if (!name.trim()) {
@@ -258,6 +288,67 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
         </div>
       )}
 
+      {/* Student Photo Upload with Crop */}
+      <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+        <span className="text-[10px] font-bold text-slate-700 block">
+          Student Photo (Optional • Cropped Square):
+        </span>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="w-11 h-11 rounded-xl border border-slate-300 bg-white overflow-hidden flex items-center justify-center flex-shrink-0 shadow-2xs">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt={name || 'Student photo'}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User className="w-5 h-5 text-slate-400" />
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 text-white font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+            >
+              <Camera className="w-3 h-3" />
+              <span>{photoUrl ? 'Change & Crop' : 'Upload & Crop Photo'}</span>
+            </button>
+            {photoUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCropSource(photoUrl)}
+                  className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                  title="Adjust crop or rotate current photo"
+                >
+                  <Crop className="w-3 h-3" />
+                  <span>Crop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhotoUrl(null)}
+                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Remove</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {photoError && (
+          <span className="text-[10px] text-rose-600 font-semibold block">{photoError}</span>
+        )}
+      </div>
+
       <div className="flex items-center justify-end gap-1.5 pt-1">
         <button
           type="button"
@@ -276,6 +367,19 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
           <span>Save Student</span>
         </button>
       </div>
+
+      <ImageCropModal
+        isOpen={Boolean(cropSource)}
+        imageSrc={cropSource}
+        title="Crop Student Photo"
+        outputDim={180}
+        maxLength={28000}
+        onCancel={() => setCropSource(null)}
+        onApply={(croppedDataUrl) => {
+          setPhotoUrl(croppedDataUrl);
+          setCropSource(null);
+        }}
+      />
     </div>
   );
 };

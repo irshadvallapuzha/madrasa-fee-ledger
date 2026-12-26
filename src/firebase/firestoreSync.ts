@@ -92,6 +92,10 @@ function sanitizeStudent(
     }));
   }
 
+  if (typeof s.photoUrl === 'string' && s.photoUrl.trim()) {
+    base.photoUrl = s.photoUrl.trim().slice(0, 50000);
+  }
+
   return base;
 }
 

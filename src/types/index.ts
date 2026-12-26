@@ -14,6 +14,7 @@ export interface Student {
   stoppedYear: number | null;
   stoppedMonthIdx: number | null; // 0 = Jan, 11 = Dec
   periods?: StudentPeriod[]; // Tracks stop & rejoin cycles cleanly across months
+  photoUrl?: string | null; // Lightweight cropped square student photo data URL
 }
 
 export interface MonthPayment {
