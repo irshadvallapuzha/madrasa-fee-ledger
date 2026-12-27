@@ -1,15 +1,30 @@
 {
-  "schema_version": "1.0",
-  "name": "IRSHADUSWIBYAN-3774",
-  "full_name": "Irshaduswibyan Madrasa Thekkumuri-3774",
-  "description": "Official Madrasa monthly fee register, student enrollment, and digital receipt management portal.",
-  "url": "https://irshaduswibyan.web.app/",
-  "authentication": {
-    "required": true,
-    "type": "firebase_email_password"
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "IRSHADUSWIBYAN-3774"
   },
-  "documentation": {
-    "llms_txt": "https://irshaduswibyan.web.app/llms.txt",
-    "manifest": "https://irshaduswibyan.web.app/manifest.webmanifest"
-  }
+  "entries": [
+    {
+      "identifier": "urn:air:irshaduswibyan.web.app:app:fee-register",
+      "displayName": "Irshaduswibyan Madrasa Fee Register (Reg: 3774)",
+      "type": "text/html",
+      "url": "https://irshaduswibyan.web.app/",
+      "description": "Authenticated fee collection register, student enrollment tracking, and digital receipt management portal for Irshaduswibyan Madrasa Thekkumuri-3774.",
+      "representativeQueries": [
+        "Open Irshaduswibyan Madrasa fee ledger",
+        "Sign in to Irshaduswibyan 3774 fee register"
+      ]
+    },
+    {
+      "identifier": "urn:air:irshaduswibyan.web.app:doc:llms",
+      "displayName": "Irshaduswibyan-3774 Portal Overview",
+      "type": "text/plain",
+      "url": "https://irshaduswibyan.web.app/llms.txt",
+      "description": "Markdown overview and navigation links for the Irshaduswibyan Madrasa Fee Register.",
+      "representativeQueries": [
+        "Irshaduswibyan Madrasa fee register documentation",
+        "What does IRSHADUSWIBYAN-3774 provide"
+      ]
+    }
+  ]
 }

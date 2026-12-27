@@ -107,6 +107,7 @@ interface MadrasaContextType {
   isCloudAdmin: boolean;
   isAuthenticated: boolean;
   authLoading: boolean;
+  hasSessionHint: boolean;
   needsBootstrapSetup: boolean;
   unregisteredEmailNotice: string | null;
   firebaseUserEmail: string | null;
@@ -419,6 +420,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [currentUser, setCurrentUser] = useState<AuthUser>(ADMIN_USER);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [hasSessionHint] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem('madrasa_session_hint') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [needsBootstrapSetup, setNeedsBootstrapSetup] = useState<boolean>(false);
   const [unregisteredEmailNotice, setUnregisteredEmailNotice] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('connecting');
@@ -527,12 +535,22 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
+        try {
+          localStorage.removeItem('madrasa_session_hint');
+        } catch {
+          // Ignore storage access errors
+        }
         setStaffProfile(null);
         setNeedsBootstrapSetup(false);
         setUnregisteredEmailNotice(null);
         setCloudStatus('connecting');
         setAuthLoading(false);
         return;
+      }
+      try {
+        localStorage.setItem('madrasa_session_hint', '1');
+      } catch {
+        // Ignore storage access errors
       }
       await loadUserCloudState(user);
     });
@@ -2899,6 +2917,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isCloudAdmin,
         isAuthenticated,
         authLoading,
+        hasSessionHint,
         needsBootstrapSetup,
         unregisteredEmailNotice,
         firebaseUserEmail: firebaseUser?.email || null,

@@ -13,12 +13,15 @@ export interface ShareCollectionRow {
   amount: number;
 }
 
-function escapeHtml(str: string): string {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function createStyledEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  styleText: string,
+  text?: string
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (styleText) el.setAttribute('style', styleText);
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
 /**
@@ -258,77 +261,155 @@ export async function shareCollectionRowsAsPdf(params: {
   container.style.color = '#0f172a';
   container.style.background = '#ffffff';
 
-  const logoHtml = institutionProfile.logoUrl
-    ? `<img src="${institutionProfile.logoUrl}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #10b981;" />`
-    : '';
-
-  const rowsHtml = rows
-    .map(
-      (r, idx) => `
-      <tr style="border-bottom:1px solid #e2e8f0;font-size:11px;">
-        <td style="padding:6px 6px;font-family:monospace;">${idx + 1}</td>
-        <td style="padding:6px 6px;font-family:monospace;font-weight:700;">#${escapeHtml(String(r.slNo))}</td>
-        <td style="padding:6px 8px;font-weight:700;">${escapeHtml(r.residentName)}</td>
-        <td style="padding:6px 8px;font-family:monospace;">${escapeHtml(r.receiptBook)}${r.receiptNo ? ` / #${escapeHtml(r.receiptNo)}` : ''}</td>
-        <td style="padding:6px 8px;">${escapeHtml(r.monthsCovered)}${r.collectorName ? `<div style="font-size:10px;color:#475569;">By: ${escapeHtml(r.collectorName)}</div>` : ''}</td>
-        <td style="padding:6px 6px;font-family:monospace;">${escapeHtml(r.date || '-')}</td>
-        <td style="padding:6px 8px;text-align:right;font-weight:700;font-family:monospace;">${escapeHtml(formatCurrency(r.amount))}</td>
-      </tr>`
+  const header = createStyledEl(
+    'div',
+    'border-bottom:2px solid #064e3b;padding-bottom:10px;margin-bottom:12px;text-align:center;'
+  );
+  const titleRow = createStyledEl(
+    'div',
+    'display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:4px;'
+  );
+  if (institutionProfile.logoUrl) {
+    const img = createStyledEl(
+      'img',
+      'width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid #10b981;'
+    );
+    img.src = institutionProfile.logoUrl;
+    img.alt = institutionProfile.institutionName;
+    titleRow.appendChild(img);
+  }
+  titleRow.appendChild(
+    createStyledEl(
+      'h2',
+      'margin:0;font-size:18px;font-weight:900;color:#022c22;text-transform:uppercase;',
+      institutionProfile.institutionName
     )
-    .join('');
+  );
+  header.appendChild(titleRow);
+  header.appendChild(
+    createStyledEl(
+      'div',
+      'font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;',
+      `Reg No: ${institutionProfile.regNo} • ${institutionProfile.address || institutionProfile.place}`
+    )
+  );
+  header.appendChild(
+    createStyledEl(
+      'div',
+      'margin-top:6px;display:inline-block;padding:4px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;font-size:11px;font-weight:800;color:#065f46;text-transform:uppercase;',
+      title
+    )
+  );
+  container.appendChild(header);
 
-  container.innerHTML = `
-    <div style="border-bottom:2px solid #064e3b;padding-bottom:10px;margin-bottom:12px;text-align:center;">
-      <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:4px;">
-        ${logoHtml}
-        <h2 style="margin:0;font-size:18px;font-weight:900;color:#022c22;text-transform:uppercase;">${escapeHtml(institutionProfile.institutionName)}</h2>
-      </div>
-      <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;">
-        Reg No: ${escapeHtml(institutionProfile.regNo)} • ${escapeHtml(institutionProfile.address || institutionProfile.place)}
-      </div>
-      <div style="margin-top:6px;display:inline-block;padding:4px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;font-size:11px;font-weight:800;color:#065f46;text-transform:uppercase;">
-        ${escapeHtml(title)}
-      </div>
-    </div>
+  const summaryGrid = createStyledEl(
+    'div',
+    'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;font-size:11px;'
+  );
+  const addCard = (
+    boxStyle: string,
+    labelStyle: string,
+    label: string,
+    valStyle: string,
+    val: string
+  ) => {
+    const card = createStyledEl('div', boxStyle);
+    card.appendChild(createStyledEl('div', labelStyle, label));
+    card.appendChild(createStyledEl('div', valStyle, val));
+    summaryGrid.appendChild(card);
+  };
+  addCard(
+    'padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;',
+    'font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;',
+    collectorLabel ? 'Collector' : 'Statement',
+    'font-weight:800;color:#0f172a;margin-top:2px;',
+    collectorLabel || title
+  );
+  addCard(
+    'padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;',
+    'font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;',
+    'Period',
+    'font-weight:800;color:#0f172a;margin-top:2px;',
+    periodLabel
+  );
+  addCard(
+    'padding:8px 10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;',
+    'font-size:9px;color:#065f46;font-weight:700;text-transform:uppercase;',
+    `Total Collected (${totalFamilies} Members)`,
+    'font-size:15px;font-weight:900;color:#022c22;margin-top:2px;',
+    formatCurrency(totalAmount)
+  );
+  container.appendChild(summaryGrid);
 
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;font-size:11px;">
-      <div style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
-        <div style="font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;">${collectorLabel ? 'Collector' : 'Statement'}</div>
-        <div style="font-weight:800;color:#0f172a;margin-top:2px;">${escapeHtml(collectorLabel || title)}</div>
-      </div>
-      <div style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
-        <div style="font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;">Period</div>
-        <div style="font-weight:800;color:#0f172a;margin-top:2px;">${escapeHtml(periodLabel)}</div>
-      </div>
-      <div style="padding:8px 10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;">
-        <div style="font-size:9px;color:#065f46;font-weight:700;text-transform:uppercase;">Total Collected (${totalFamilies} Members)</div>
-        <div style="font-size:15px;font-weight:900;color:#022c22;margin-top:2px;">${escapeHtml(formatCurrency(totalAmount))}</div>
-      </div>
-    </div>
+  const table = createStyledEl('table', 'width:100%;border-collapse:collapse;text-align:left;');
+  const thead = document.createElement('thead');
+  const headRow = createStyledEl(
+    'tr',
+    'background:#0f172a;color:#ffffff;font-size:10px;text-transform:uppercase;'
+  );
+  [
+    { text: '#', style: 'padding:7px 6px;' },
+    { text: 'Sl', style: 'padding:7px 6px;' },
+    { text: 'Member Name', style: 'padding:7px 8px;' },
+    { text: 'Receipt', style: 'padding:7px 8px;' },
+    { text: 'Months / Details', style: 'padding:7px 8px;' },
+    { text: 'Date', style: 'padding:7px 6px;' },
+    { text: 'Amount', style: 'padding:7px 8px;text-align:right;' },
+  ].forEach((h) => headRow.appendChild(createStyledEl('th', h.style, h.text)));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
 
-    <table style="width:100%;border-collapse:collapse;text-align:left;">
-      <thead>
-        <tr style="background:#0f172a;color:#ffffff;font-size:10px;text-transform:uppercase;">
-          <th style="padding:7px 6px;">#</th>
-          <th style="padding:7px 6px;">Sl</th>
-          <th style="padding:7px 8px;">Member Name</th>
-          <th style="padding:7px 8px;">Receipt</th>
-          <th style="padding:7px 8px;">Months / Details</th>
-          <th style="padding:7px 6px;">Date</th>
-          <th style="padding:7px 8px;text-align:right;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml}
-      </tbody>
-      <tfoot>
-        <tr style="background:#f1f5f9;border-top:2px solid #0f172a;font-size:12px;font-weight:900;">
-          <td colspan="6" style="padding:8px;text-align:right;">TOTAL COLLECTED:</td>
-          <td style="padding:8px;text-align:right;color:#064e3b;font-family:monospace;">${escapeHtml(formatCurrency(totalAmount))}</td>
-        </tr>
-      </tfoot>
-    </table>
-  `;
+  const tbody = document.createElement('tbody');
+  rows.forEach((r, idx) => {
+    const tr = createStyledEl('tr', 'border-bottom:1px solid #e2e8f0;font-size:11px;');
+    tr.appendChild(createStyledEl('td', 'padding:6px 6px;font-family:monospace;', String(idx + 1)));
+    tr.appendChild(createStyledEl('td', 'padding:6px 6px;font-family:monospace;font-weight:700;', `#${r.slNo}`));
+    tr.appendChild(createStyledEl('td', 'padding:6px 8px;font-weight:700;', r.residentName));
+    tr.appendChild(
+      createStyledEl(
+        'td',
+        'padding:6px 8px;font-family:monospace;',
+        `${r.receiptBook}${r.receiptNo ? ` / #${r.receiptNo}` : ''}`
+      )
+    );
+    const detailsTd = createStyledEl('td', 'padding:6px 8px;', r.monthsCovered);
+    if (r.collectorName) {
+      detailsTd.appendChild(
+        createStyledEl('div', 'font-size:10px;color:#475569;', `By: ${r.collectorName}`)
+      );
+    }
+    tr.appendChild(detailsTd);
+    tr.appendChild(createStyledEl('td', 'padding:6px 6px;font-family:monospace;', r.date || '-'));
+    tr.appendChild(
+      createStyledEl(
+        'td',
+        'padding:6px 8px;text-align:right;font-weight:700;font-family:monospace;',
+        formatCurrency(r.amount)
+      )
+    );
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  const tfoot = document.createElement('tfoot');
+  const footRow = createStyledEl(
+    'tr',
+    'background:#f1f5f9;border-top:2px solid #0f172a;font-size:12px;font-weight:900;'
+  );
+  const labelCell = createStyledEl('td', 'padding:8px;text-align:right;', 'TOTAL COLLECTED:');
+  labelCell.colSpan = 6;
+  footRow.appendChild(labelCell);
+  footRow.appendChild(
+    createStyledEl(
+      'td',
+      'padding:8px;text-align:right;color:#064e3b;font-family:monospace;',
+      formatCurrency(totalAmount)
+    )
+  );
+  tfoot.appendChild(footRow);
+  table.appendChild(tfoot);
+
+  container.appendChild(table);
 
   document.body.appendChild(container);
   try {

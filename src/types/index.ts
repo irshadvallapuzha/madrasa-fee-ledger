@@ -96,10 +96,10 @@ export interface InstitutionProfile {
 }
 
 export const DEFAULT_INSTITUTION_PROFILE: InstitutionProfile = {
-  institutionName: 'IRSHADUSWIBYAN MADRASA',
+  institutionName: 'IRSHADUSWIBYAN MADRASA THEKKUMURI-3774',
   regNo: '3774',
-  place: 'Thekkumuri, Malappuram Dt, Kerala',
-  address: 'Thekkumuri, Malappuram District, Kerala',
+  place: 'Thekkumuri, Pattambi, Palakkad Dt, Kerala 679336',
+  address: 'Thekkumuri, Pattambi, Palakkad Dt, Kerala 679336',
   subtitle: 'Monthly Fee Register & Ledger System',
   logoUrl: null,
 };

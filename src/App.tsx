@@ -7,9 +7,11 @@ import { Loader2 } from 'lucide-react';
 const AuthenticatedApp = React.lazy(() => import('./components/AuthenticatedApp'));
 
 const MadrasaAppContent: React.FC = () => {
-  const { isAuthenticated, authLoading, institutionProfile } = useMadrasa();
+  const { isAuthenticated, authLoading, hasSessionHint, institutionProfile } = useMadrasa();
 
-  if (authLoading) {
+  // Only show the blocking splash when restoring a known signed-in session;
+  // new/signed-out visitors see LoginPage immediately on Frame 1 for fast LCP.
+  if (authLoading && hasSessionHint) {
     return (
       <main className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
         <div className="w-20 h-20 rounded-full bg-slate-900/90 border-2 border-emerald-400/50 flex items-center justify-center shadow-xl overflow-hidden p-0.5">

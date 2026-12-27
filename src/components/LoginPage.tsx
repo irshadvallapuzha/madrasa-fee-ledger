@@ -121,7 +121,7 @@ export const LoginPage: React.FC = () => {
             />
           </div>
 
-          <h1 className="text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
+          <h1 className="min-h-[3.25rem] flex items-center justify-center text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
             {institutionProfile.institutionName}
           </h1>
 
@@ -129,12 +129,14 @@ export const LoginPage: React.FC = () => {
             Reg. No: {displayRegNo}
           </div>
 
-          {displayAddress && (
-            <p className="mt-2.5 text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5 leading-relaxed">
-              <MapPin className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span>{displayAddress}</span>
-            </p>
-          )}
+          <p className="mt-2.5 min-h-[1.25rem] text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5 leading-relaxed">
+            {displayAddress && (
+              <>
+                <MapPin className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" aria-hidden="true" />
+                <span>{displayAddress}</span>
+              </>
+            )}
+          </p>
         </div>
 
         {/* Clean Sign In Form Area */}
