@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { MadrasaProvider, useMadrasa } from './context/MadrasaContext';
 import { LoginPage } from './components/LoginPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Loader2 } from 'lucide-react';
 
 // Lazy-load the full authenticated dashboard so initial login loads rapidly on mobile
@@ -46,18 +47,20 @@ const MadrasaAppContent: React.FC = () => {
   }
 
   return (
-    <Suspense
-      fallback={
-        <main className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
-          <div className="inline-flex items-center gap-2 text-sm text-emerald-300 font-semibold">
-            <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-            <span>Opening Register...</span>
-          </div>
-        </main>
-      }
-    >
-      <AuthenticatedApp />
-    </Suspense>
+    <ErrorBoundary variant="page">
+      <Suspense
+        fallback={
+          <main className="min-h-screen w-full bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center text-white p-6 gap-3">
+            <div className="inline-flex items-center gap-2 text-sm text-emerald-300 font-semibold">
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              <span>Opening Register...</span>
+            </div>
+          </main>
+        }
+      >
+        <AuthenticatedApp />
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 

@@ -4,6 +4,7 @@ import { Header } from './Header';
 import { KpiScorecards } from './KpiScorecards';
 import { CollectionDesk } from './CollectionDesk';
 import { LedgerTable } from './LedgerTable';
+import { ErrorBoundary } from './ErrorBoundary';
 import { exportYearRegisterToCSV } from '../utils/exportUtils';
 import type { ReceiptData } from './modals/ReceiptModal';
 import { Resident } from '../types';
@@ -275,7 +276,26 @@ const AuthenticatedApp: React.FC = () => {
         </div>
       </footer>
 
-      <Suspense fallback={null}>
+      <ErrorBoundary
+        variant="modal"
+        onReset={() => {
+          setIsDirectPayOpen(false);
+          setPreSelectedResident(null);
+          setIsAddResidentOpen(false);
+          setIsEditResidentOpen(false);
+          setEditResidentId(null);
+          setIsStaffReportOpen(false);
+          setIsUsthadReportOpen(false);
+          setIsAdminOpen(false);
+          setIsLoginOpen(false);
+          setIsProfileOpen(false);
+          setIsNewYearWizardOpen(false);
+          setIsStudentPromotionOpen(false);
+          setIsBulkImportOpen(false);
+          setReceiptData(null);
+        }}
+      >
+        <Suspense fallback={null}>
         {isUsthadReportOpen && (
           <UsthadReportModal
             isOpen={isUsthadReportOpen}
@@ -373,7 +393,8 @@ const AuthenticatedApp: React.FC = () => {
             onClose={() => setReceiptData(null)}
           />
         )}
-      </Suspense>
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 };

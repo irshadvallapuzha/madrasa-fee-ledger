@@ -20,7 +20,6 @@ function inlineBuiltCssPlugin(): Plugin {
           const linkRegex = new RegExp(`<link[^>]*href=["']\\.?\\/?${escaped}["'][^>]*>`, 'i');
           if (linkRegex.test(html)) {
             html = html.replace(linkRegex, `<style>${item.source}</style>`);
-            delete bundle[fileName];
           }
         }
       }
@@ -42,7 +41,7 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: {
       resolveDependencies: (_filename, deps) =>
-        deps.filter((dep) => !dep.includes('vendor-pdf')),
+        deps.filter((dep) => !dep.includes('vendor-pdf') && !dep.endsWith('.css')),
     },
     rollupOptions: {
       output: {
