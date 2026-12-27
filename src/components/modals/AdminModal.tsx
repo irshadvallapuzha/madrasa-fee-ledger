@@ -911,6 +911,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     />
                     <button
                       type="button"
+                      aria-label={showAddPassword ? 'Hide collector password' : 'Show collector password'}
+                      aria-pressed={showAddPassword}
                       onClick={() => setShowAddPassword(!showAddPassword)}
                       className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
                     >
@@ -1487,6 +1489,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       />
                       <button
                         type="button"
+                        aria-label={showAdminPass ? 'Hide new admin password' : 'Show new admin password'}
+                        aria-pressed={showAdminPass}
                         onClick={() => setShowAdminPass(!showAdminPass)}
                         className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700"
                       >

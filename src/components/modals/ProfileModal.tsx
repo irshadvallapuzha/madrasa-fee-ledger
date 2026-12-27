@@ -283,6 +283,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     />
                     <button
                       type="button"
+                      aria-label={showPass ? 'Hide new password' : 'Show new password'}
+                      aria-pressed={showPass}
                       onClick={() => setShowPass(!showPass)}
                       className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
                     >

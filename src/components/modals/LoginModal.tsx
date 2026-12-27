@@ -282,6 +282,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                               />
                               <button
                                 type="button"
+                                aria-label={state.showPass ? 'Hide collector password' : 'Show collector password'}
+                                aria-pressed={state.showPass}
                                 onClick={() =>
                                   setCredInputs((prev) => ({
                                     ...prev,
@@ -375,6 +377,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                       />
                       <button
                         type="button"
+                        aria-label={showSelfPass ? 'Hide new password' : 'Show new password'}
+                        aria-pressed={showSelfPass}
                         onClick={() => setShowSelfPass(!showSelfPass)}
                         className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
                       >

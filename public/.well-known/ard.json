@@ -1,0 +1,8 @@
+{
+  "version": "1.0",
+  "name": "IRSHADUSWIBYAN-3774",
+  "description": "Official fee collection and student ledger web app for Irshaduswibyan Madrasa (Reg: 3774).",
+  "entrypoint": "https://irshaduswibyan.web.app/",
+  "auth_required": true,
+  "llms_txt": "https://irshaduswibyan.web.app/llms.txt"
+}

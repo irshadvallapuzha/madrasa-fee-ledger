@@ -119,8 +119,11 @@ export const InstitutionProfileForm: React.FC = () => {
       <div className="flex items-center gap-3 p-2.5 bg-white border border-emerald-200 rounded-xl">
         <div className="w-14 h-14 rounded-full bg-slate-950 border border-emerald-400/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
           <img
-            src={logoUrl || './icon-512.png?v=4'}
+            src={logoUrl || './icon-160.webp?v=4'}
             alt="Institution Logo"
+            width={56}
+            height={56}
+            decoding="async"
             className="w-full h-full rounded-full object-cover"
           />
         </div>

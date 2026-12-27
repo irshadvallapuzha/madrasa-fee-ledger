@@ -114,8 +114,11 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 p-0.5 shadow-lg shadow-emerald-950/40 flex items-center justify-center flex-shrink-0">
               <div className="w-full h-full bg-slate-950 rounded-full flex items-center justify-center text-emerald-400 font-bold text-lg overflow-hidden">
                 <img
-                  src={institutionProfile.logoUrl || './icon-512.png?v=4'}
+                  src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
                   alt={institutionProfile.institutionName}
+                  width={48}
+                  height={48}
+                  decoding="async"
                   className="w-full h-full rounded-full object-cover"
                 />
               </div>
@@ -518,8 +521,11 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-9 w-9 rounded-full bg-slate-950 border border-emerald-400/50 text-white flex items-center justify-center font-bold shadow overflow-hidden flex-shrink-0">
                     <img
-                      src={institutionProfile.logoUrl || './icon-512.png?v=4'}
+                      src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
                       alt={institutionProfile.institutionName}
+                      width={36}
+                      height={36}
+                      decoding="async"
                       className="w-full h-full rounded-full object-cover"
                     />
                   </div>

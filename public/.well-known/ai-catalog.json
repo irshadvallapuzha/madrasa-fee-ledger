@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "name": "IRSHADUSWIBYAN-3774",
+  "full_name": "Irshaduswibyan Madrasa Thekkumuri-3774",
+  "description": "Official Madrasa monthly fee register, student enrollment, and digital receipt management portal.",
+  "url": "https://irshaduswibyan.web.app/",
+  "authentication": {
+    "required": true,
+    "type": "firebase_email_password"
+  },
+  "documentation": {
+    "llms_txt": "https://irshaduswibyan.web.app/llms.txt",
+    "manifest": "https://irshaduswibyan.web.app/manifest.webmanifest"
+  }
+}

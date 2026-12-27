@@ -1,0 +1,13 @@
+# IRSHADUSWIBYAN-3774 (Irshaduswibyan Madrasa Fee Register)
+
+Official fee collection register, student enrollment, and receipt management portal for Irshaduswibyan Madrasa (Reg. No: 3774), Thekkumuri, Pattambi, Palakkad Dt, Kerala.
+
+## Access & Capabilities
+- Public entry page: Sign-in portal for authorized Madrasa administrators and fee collectors (Usthads).
+- Authenticated administrator capabilities: Resident & student ledger management, fee rules by academic year, bulk CSV/Excel member import, staff collection reports (SCR), and cloud backup.
+- Authenticated collector capabilities: Fast monthly and multi-month fee recording, digital receipt generation (PDF / WhatsApp text), and personal collection reports.
+
+## Technical Links
+- Canonical URL: https://irshaduswibyan.web.app/
+- Web App Manifest: https://irshaduswibyan.web.app/manifest.webmanifest
+- AI Catalog: https://irshaduswibyan.web.app/.well-known/ai-catalog.json

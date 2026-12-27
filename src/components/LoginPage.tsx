@@ -94,15 +94,15 @@ export const LoginPage: React.FC = () => {
   const displayRegNo = (institutionProfile.regNo || '3774').trim();
 
   return (
-    <div className="min-h-screen w-full relative bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center p-4 sm:p-6 select-none overflow-y-auto">
+    <main className="min-h-screen w-full relative bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center p-4 sm:p-6 select-none overflow-y-auto">
       {/* Subtle ambient background accents */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-emerald-500/10 blur-3xl" />
         <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl" />
       </div>
 
       {/* Centered Attractive Institution & Sign In Card */}
-      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/50 overflow-hidden border border-emerald-400/20 animate-fadeIn">
+      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/50 overflow-hidden border border-emerald-400/20">
         {/* Top Accent Line */}
         <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-blue-500" />
 
@@ -111,8 +111,12 @@ export const LoginPage: React.FC = () => {
           {/* Rounded Institution Logo / Photo */}
           <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
             <img
-              src={institutionProfile.logoUrl || './icon-512.png?v=4'}
+              src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
               alt={institutionProfile.institutionName}
+              width={88}
+              height={88}
+              fetchPriority="high"
+              decoding="async"
               className="w-full h-full rounded-full object-cover"
             />
           </div>
@@ -175,48 +179,52 @@ export const LoginPage: React.FC = () => {
           {!unregisteredEmailNotice && !needsBootstrapSetup && (
             <form onSubmit={handleSignInSubmit} className="space-y-4">
               <div>
-                <label className="font-bold text-slate-700 block mb-1.5">Email</label>
+                <label htmlFor="login-email" className="font-bold text-slate-700 block mb-1.5">Email</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
+                    id="login-email"
                     type="email"
                     required
                     autoFocus
                     placeholder="Enter your email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none transition"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="font-bold text-slate-700">Password</label>
+                  <label htmlFor="login-password" className="font-bold text-slate-700">Password</label>
                   <button
                     type="button"
                     onClick={handleForgotPassword}
-                    className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer py-1 px-1"
                   >
                     Forgot Password?
                   </button>
                 </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
+                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     placeholder="Enter password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none transition"
+                    className="w-full min-h-[44px] pl-10 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none"
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-2.5 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-xl cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -283,6 +291,6 @@ export const LoginPage: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 };
