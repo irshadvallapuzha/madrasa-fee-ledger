@@ -73,6 +73,7 @@ import {
   formatCrossYearMonthsSpan,
   getActiveStudentsInMonth,
   getEnrolledStudentsForYear,
+  getFeeRuleForYear,
   getStudentPeriods,
   getStudentsForYear,
   normalizeLookupText,
@@ -392,7 +393,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [feeRules, setFeeRules] = useState<FeeRuleYear[]>(
     () => legacyBackup?.feeRules || INITIAL_FEE_RULES
   );
+  const feeRulesRef = useRef<FeeRuleYear[]>(feeRules);
+  feeRulesRef.current = feeRules;
   const [years, setYears] = useState<number[]>(() => legacyBackup?.years || INITIAL_YEARS);
+  const yearsRef = useRef<number[]>(years);
+  yearsRef.current = years;
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>(
     () => legacyBackup?.ledgerEntries || INITIAL_LEDGER_ENTRIES
   );
@@ -634,6 +639,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (snap.exists()) {
           const data = snap.data();
           if (Array.isArray(data.years) && data.years.length > 0) {
+            yearsRef.current = data.years;
             setYears(data.years);
             if (!hasSyncedInitialYearRef.current) {
               hasSyncedInitialYearRef.current = true;
@@ -644,6 +650,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }
           }
           if (Array.isArray(data.feeRules) && data.feeRules.length > 0) {
+            feeRulesRef.current = data.feeRules;
             setFeeRules(data.feeRules);
           }
           const nextInst: InstitutionProfile = {
@@ -2267,22 +2274,29 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { count: promotions.length, success: true };
   };
 
-  // Fee Rules
+  // Fee Rules (compute synchronously via ref so Cloud Firestore never receives an empty [])
   const updateFeeRule = (year: number, studentFee: number, mahalluFee: number) => {
-    let nextRules: FeeRuleYear[] = [];
-    setFeeRules((prev) => {
-      const idx = prev.findIndex((r) => r.year === year);
-      if (idx >= 0) {
-        nextRules = [...prev];
-        nextRules[idx] = { year, studentFee, mahalluFee };
-      } else {
-        nextRules = [...prev, { year, studentFee, mahalluFee }].sort((a, b) => a.year - b.year);
+    const cleanStudentFee = Math.max(0, Number.isFinite(Number(studentFee)) ? Number(studentFee) : 0);
+    const cleanMahalluFee = Math.max(0, Number.isFinite(Number(mahalluFee)) ? Number(mahalluFee) : 0);
+
+    const baseRules = feeRulesRef.current;
+    const allYears = Array.from(
+      new Set<number>([...yearsRef.current, ...baseRules.map((r) => r.year), year])
+    ).sort((a, b) => a - b);
+
+    const nextRules: FeeRuleYear[] = allYears.map((yr) => {
+      if (yr === year) {
+        return { year: yr, studentFee: cleanStudentFee, mahalluFee: cleanMahalluFee };
       }
-      return nextRules;
+      const existing = baseRules.find((r) => r.year === yr);
+      return existing ? { ...existing } : getFeeRuleForYear(yr, baseRules);
     });
 
-    if (activeUidRef.current) {
-      const uid = activeUidRef.current;
+    feeRulesRef.current = nextRules;
+    setFeeRules(nextRules);
+
+    const uid = activeUidRef.current || firebaseUser?.uid;
+    if (uid) {
       runCloudWrite(async () => {
         await saveSettingsCloud({ uid, feeRules: nextRules });
       });
@@ -2695,13 +2709,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Year Management
   const addNewYear = (newYear: number) => {
-    if (!years.includes(newYear)) {
-      const nextYears = [...years, newYear].sort((a, b) => a - b);
-      const nextRules = feeRules.some((r) => r.year === newYear)
-        ? feeRules
-        : [...feeRules, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
+    if (!yearsRef.current.includes(newYear)) {
+      const nextYears = [...yearsRef.current, newYear].sort((a, b) => a - b);
+      const nextRules = feeRulesRef.current.some((r) => r.year === newYear)
+        ? feeRulesRef.current
+        : [...feeRulesRef.current, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
             (a, b) => a.year - b.year
           );
+      yearsRef.current = nextYears;
+      feeRulesRef.current = nextRules;
       setYears(nextYears);
       setFeeRules(nextRules);
       setSelectedYear(newYear);
@@ -2716,11 +2732,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteYear = (yearToDelete: number): { success: boolean; message?: string } => {
-    if (years.length <= 1) {
+    if (yearsRef.current.length <= 1) {
       return { success: false, message: 'Cannot delete the only remaining calendar year.' };
     }
-    const updatedYears = years.filter((y) => y !== yearToDelete);
-    const updatedRules = feeRules.filter((r) => r.year !== yearToDelete);
+    const updatedYears = yearsRef.current.filter((y) => y !== yearToDelete);
+    const updatedRules = feeRulesRef.current.filter((r) => r.year !== yearToDelete);
+    yearsRef.current = updatedYears;
+    feeRulesRef.current = updatedRules;
     setYears(updatedYears);
     setFeeRules(updatedRules);
     if (selectedYear === yearToDelete) {
@@ -2745,15 +2763,17 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     memberOrder: { residentId: string; newSerial: number }[];
     promoteStudents: boolean;
   }) => {
-    const nextYears = years.includes(newYear)
-      ? years
-      : [...years, newYear].sort((a, b) => a - b);
-    const nextRules = feeRules.some((r) => r.year === newYear)
-      ? feeRules
-      : [...feeRules, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
+    const nextYears = yearsRef.current.includes(newYear)
+      ? yearsRef.current
+      : [...yearsRef.current, newYear].sort((a, b) => a - b);
+    const nextRules = feeRulesRef.current.some((r) => r.year === newYear)
+      ? feeRulesRef.current
+      : [...feeRulesRef.current, { year: newYear, studentFee: 150, mahalluFee: 100 }].sort(
           (a, b) => a.year - b.year
         );
 
+    yearsRef.current = nextYears;
+    feeRulesRef.current = nextRules;
     setYears(nextYears);
     setFeeRules(nextRules);
 
@@ -2841,10 +2861,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const parsed = JSON.parse(jsonString);
       const nextResidents = Array.isArray(parsed.residents) ? parsed.residents : residents;
       const nextCollectors = Array.isArray(parsed.collectors) ? parsed.collectors : collectors;
-      const nextFeeRules = Array.isArray(parsed.feeRules) ? parsed.feeRules : feeRules;
-      const nextYears = Array.isArray(parsed.years) ? parsed.years : years;
+      const nextFeeRules = Array.isArray(parsed.feeRules) ? parsed.feeRules : feeRulesRef.current;
+      const nextYears = Array.isArray(parsed.years) ? parsed.years : yearsRef.current;
       const nextLedger = Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : ledgerEntries;
 
+      feeRulesRef.current = nextFeeRules;
+      yearsRef.current = nextYears;
       setResidents(nextResidents);
       setCollectors(nextCollectors);
       setFeeRules(nextFeeRules);
@@ -2873,6 +2895,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const resetToDefaultData = () => {
+    feeRulesRef.current = INITIAL_FEE_RULES;
+    yearsRef.current = INITIAL_YEARS;
     setResidents(INITIAL_RESIDENTS);
     setCollectors(INITIAL_COLLECTORS);
     setFeeRules(INITIAL_FEE_RULES);

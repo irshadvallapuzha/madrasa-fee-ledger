@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { StaffProfileDoc } from '../../types';
+import { getFeeRuleForYear } from '../../utils/feeCalculator';
 import {
   X,
   Settings,
@@ -185,14 +186,31 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
-  // Fee rule edit state
+  // Effective fee rules covering every configured calendar year
+  const effectiveFeeRules = useMemo(() => {
+    const allYears = Array.from(
+      new Set<number>([...years, ...feeRules.map((r) => r.year)])
+    ).sort((a, b) => a - b);
+    return allYears.map((yr) => getFeeRuleForYear(yr, feeRules));
+  }, [years, feeRules]);
+
+  // Fee rule edit state (keeps in sync with Cloud Firestore settings)
   const [feeInputs, setFeeInputs] = useState<Record<number, { studentFee: number; mahalluFee: number }>>(() => {
     const init: Record<number, { studentFee: number; mahalluFee: number }> = {};
-    feeRules.forEach((r) => {
+    effectiveFeeRules.forEach((r) => {
       init[r.year] = { studentFee: r.studentFee, mahalluFee: r.mahalluFee };
     });
     return init;
   });
+  const [feeStatusMsg, setFeeStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next: Record<number, { studentFee: number; mahalluFee: number }> = {};
+    effectiveFeeRules.forEach((r) => {
+      next[r.year] = { studentFee: r.studentFee, mahalluFee: r.mahalluFee };
+    });
+    setFeeInputs(next);
+  }, [effectiveFeeRules, isOpen]);
 
   // New Collector state (includes Email/Password for Cloud Login)
   const [newCollectorName, setNewCollectorName] = useState('');
@@ -215,10 +233,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const handleSaveFeeRule = (year: number) => {
     const values = feeInputs[year];
-    if (values) {
-      updateFeeRule(year, values.studentFee, values.mahalluFee);
-      alert(`Fee rule for ${year} updated!`);
-    }
+    if (!values) return;
+    const nextStudent = Math.max(0, Number(values.studentFee) || 0);
+    const nextMahallu = Math.max(0, Number(values.mahalluFee) || 0);
+    updateFeeRule(year, nextStudent, nextMahallu);
+    setFeeStatusMsg(
+      `Saved ${year} fee rates to Cloud: Student ₹${nextStudent}/mo, Mahallu ₹${nextMahallu}/mo.`
+    );
   };
 
   const handleAddCollectorSubmit = async (e: React.FormEvent) => {
@@ -531,13 +552,30 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-emerald-900">
                 <p className="font-semibold mb-1">Fee Rules Specification:</p>
                 <p className="text-[11px] leading-relaxed">
-                  • <strong>With Active Madrasa Students</strong>: Active Students × Student Fee (₹150).
-                  <br />• <strong>Stopped / Without Students</strong>: Automatic fallback to Standard Mahallu Fee (₹100).
+                  • <strong>With Active Madrasa Students</strong>: Active Students × Student Fee (e.g. ₹150).
+                  <br />• <strong>Stopped / Without Students</strong>: Automatic fallback to Standard Mahallu Fee (e.g. ₹100).
                 </p>
               </div>
 
+              {feeStatusMsg && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 font-semibold text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <span>{feeStatusMsg}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFeeStatusMsg(null)}
+                    className="text-emerald-700 hover:text-emerald-950 cursor-pointer font-bold"
+                    aria-label="Dismiss fee status"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
               <div className="space-y-2">
-                {feeRules.map((rule) => {
+                {effectiveFeeRules.map((rule) => {
                   const values = feeInputs[rule.year] || {
                     studentFee: rule.studentFee,
                     mahalluFee: rule.mahalluFee,
@@ -546,17 +584,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   return (
                     <div
                       key={rule.year}
-                      className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3"
+                      className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="font-mono font-bold text-sm text-slate-900">
                         Year {rule.year}
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 flex-wrap">
                         <div className="flex items-center gap-1">
                           <span className="text-slate-500 text-[11px]">Student Fee: ₹</span>
                           <input
                             type="number"
+                            min={0}
                             value={values.studentFee}
                             onChange={(e) =>
                               setFeeInputs({
@@ -575,6 +614,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           <span className="text-slate-500 text-[11px]">Mahallu Fee: ₹</span>
                           <input
                             type="number"
+                            min={0}
                             value={values.mahalluFee}
                             onChange={(e) =>
                               setFeeInputs({
