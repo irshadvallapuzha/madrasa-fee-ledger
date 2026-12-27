@@ -1,45 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import {
-  User,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  updatePassword,
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  signOut,
-} from 'firebase/auth';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-} from 'firebase/firestore';
-import { auth, db, provisionStaffAuthAccount } from '../firebase/config';
-import {
-  bootstrapCloudDatabase,
-  deleteCollectorCloud,
-  deleteLedgerEntriesCloud,
-  deleteResidentWithOptionalReorderCloud,
-  deleteStaffProfileCloud,
-  fetchAdminProfilesCloud,
-  fetchBootstrapAndUserProfile,
-  fetchPublicBrandingCloud,
-  fetchStaffProfileCloud,
-  incrementCollectorReceiptCloud,
-  reorderResidentsBatchCloud,
-  saveCollectorCloud,
-  saveLedgerEntryCloud,
-  savePublicBrandingCloud,
-  saveResidentFull,
-  saveResidentMonthsOnly,
-  saveMyProfileCloud,
-  saveSettingsCloud,
-  saveStaffProfileCloud,
-  syncCollectorBookEverywhereCloud,
-  syncSnapshotToCloud,
-} from '../firebase/firestoreSync';
+import type { User } from 'firebase/auth';
 import {
   Resident,
   CollectorUsthad,
@@ -55,14 +15,124 @@ import {
   CLASSES_LIST,
   StudentPeriod,
 } from '../types';
-import {
-  INITIAL_RESIDENTS,
-  INITIAL_COLLECTORS,
-  INITIAL_LEDGER_ENTRIES,
-  INITIAL_FEE_RULES,
-  INITIAL_YEARS,
-  ADMIN_USER,
-} from '../data/seedData';
+
+const DEFAULT_INITIAL_YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
+
+const DEFAULT_ADMIN_USER: AuthUser = {
+  id: 'admin_1',
+  name: 'Sadar Mudarris / General Secretary',
+  role: 'admin',
+  username: 'admin',
+};
+
+const DEFAULT_INITIAL_FEE_RULES: FeeRuleYear[] = [
+  { year: 2020, studentFee: 100, mahalluFee: 50 },
+  { year: 2021, studentFee: 100, mahalluFee: 50 },
+  { year: 2022, studentFee: 120, mahalluFee: 100 },
+  { year: 2023, studentFee: 120, mahalluFee: 100 },
+  { year: 2024, studentFee: 150, mahalluFee: 100 },
+  { year: 2025, studentFee: 150, mahalluFee: 100 },
+  { year: 2026, studentFee: 150, mahalluFee: 100 },
+];
+
+type AuthBundle = {
+  cfg: typeof import('../firebase/config');
+  authMod: typeof import('firebase/auth');
+};
+let authBundlePromise: Promise<AuthBundle> | null = null;
+function loadAuthBundle(): Promise<AuthBundle> {
+  if (!authBundlePromise) {
+    authBundlePromise = Promise.all([
+      import('../firebase/config'),
+      import('firebase/auth'),
+    ]).then(([cfg, authMod]) => ({ cfg, authMod }));
+  }
+  return authBundlePromise;
+}
+
+type FirestoreBundle = {
+  dbMod: typeof import('../firebase/firestoreDb');
+  syncMod: typeof import('../firebase/firestoreSync');
+  fsMod: typeof import('firebase/firestore');
+};
+let firestoreBundlePromise: Promise<FirestoreBundle> | null = null;
+function loadFirestoreBundle(): Promise<FirestoreBundle> {
+  if (!firestoreBundlePromise) {
+    firestoreBundlePromise = Promise.all([
+      import('../firebase/firestoreDb'),
+      import('../firebase/firestoreSync'),
+      import('firebase/firestore'),
+    ]).then(([dbMod, syncMod, fsMod]) => ({ dbMod, syncMod, fsMod }));
+  }
+  return firestoreBundlePromise;
+}
+
+function loadSeedData() {
+  return import('../data/seedData');
+}
+
+type SyncMod = typeof import('../firebase/firestoreSync');
+const lazySync =
+  <K extends keyof SyncMod>(fnName: K) =>
+  async (...args: Parameters<SyncMod[K]>): Promise<Awaited<ReturnType<SyncMod[K]>>> => {
+    const { syncMod } = await loadFirestoreBundle();
+    return await (syncMod[fnName] as (...a: any[]) => any)(...args);
+  };
+
+const bootstrapCloudDatabase = lazySync('bootstrapCloudDatabase');
+const deleteCollectorCloud = lazySync('deleteCollectorCloud');
+const deleteLedgerEntriesCloud = lazySync('deleteLedgerEntriesCloud');
+const deleteResidentWithOptionalReorderCloud = lazySync('deleteResidentWithOptionalReorderCloud');
+const deleteStaffProfileCloud = lazySync('deleteStaffProfileCloud');
+const fetchAdminProfilesCloud = lazySync('fetchAdminProfilesCloud');
+const fetchBootstrapAndUserProfile = lazySync('fetchBootstrapAndUserProfile');
+const fetchStaffProfileCloud = lazySync('fetchStaffProfileCloud');
+const incrementCollectorReceiptCloud = lazySync('incrementCollectorReceiptCloud');
+const reorderResidentsBatchCloud = lazySync('reorderResidentsBatchCloud');
+const saveCollectorCloud = lazySync('saveCollectorCloud');
+const saveLedgerEntryCloud = lazySync('saveLedgerEntryCloud');
+const savePublicBrandingCloud = lazySync('savePublicBrandingCloud');
+const saveResidentFull = lazySync('saveResidentFull');
+const saveResidentMonthsOnly = lazySync('saveResidentMonthsOnly');
+const saveMyProfileCloud = lazySync('saveMyProfileCloud');
+const saveSettingsCloud = lazySync('saveSettingsCloud');
+const saveStaffProfileCloud = lazySync('saveStaffProfileCloud');
+const syncCollectorBookEverywhereCloud = lazySync('syncCollectorBookEverywhereCloud');
+const syncSnapshotToCloud = lazySync('syncSnapshotToCloud');
+
+const provisionStaffAuthAccount = async (
+  ...args: Parameters<typeof import('../firebase/config')['provisionStaffAuthAccount']>
+) => {
+  const { cfg } = await loadAuthBundle();
+  return cfg.provisionStaffAuthAccount(...args);
+};
+
+async function fetchPublicBrandingViaRest(): Promise<InstitutionProfile | null> {
+  try {
+    const res = await fetch(
+      'https://firestore.googleapis.com/v1/projects/madrasa-3774-ledger/databases/(default)/documents/public/branding'
+    );
+    if (!res.ok) return null;
+    const docJson = await res.json();
+    const fields = docJson?.fields;
+    if (!fields || typeof fields !== 'object') return null;
+    const str = (key: string): string | undefined =>
+      typeof fields[key]?.stringValue === 'string' ? fields[key].stringValue.trim() : undefined;
+    return {
+      institutionName: str('institutionName') || 'IRSHADUSWIBYAN MADRASA',
+      regNo: str('regNo') || '3774',
+      place: str('place') ?? '',
+      address: str('address') ?? str('place') ?? '',
+      subtitle: str('subtitle') || undefined,
+      logoUrl:
+        typeof fields.logoUrl?.stringValue === 'string' && fields.logoUrl.stringValue.trim()
+          ? fields.logoUrl.stringValue
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
 import {
   BulkParsedResidentInput,
   YearMonthItem,
@@ -124,6 +194,7 @@ interface MadrasaContextType {
   setIsUsthadMobileMode: (val: boolean) => void;
 
   // Cloud Auth & Setup
+  warmupAuth: () => void;
   loginWithEmail: (
     email: string,
     password: string
@@ -315,10 +386,10 @@ export function readLegacyLocalBackup(): LocalDeviceBackup | null {
 
     return {
       residents,
-      collectors: parseOr<CollectorUsthad[]>('collectors', INITIAL_COLLECTORS),
-      feeRules: parseOr<FeeRuleYear[]>('feeRules', INITIAL_FEE_RULES),
-      years: parseOr<number[]>('years', INITIAL_YEARS),
-      ledgerEntries: parseOr<LedgerEntry[]>('ledgerEntries', INITIAL_LEDGER_ENTRIES),
+      collectors: parseOr<CollectorUsthad[]>('collectors', []),
+      feeRules: parseOr<FeeRuleYear[]>('feeRules', DEFAULT_INITIAL_FEE_RULES),
+      years: parseOr<number[]>('years', DEFAULT_INITIAL_YEARS),
+      ledgerEntries: parseOr<LedgerEntry[]>('ledgerEntries', []),
     };
   } catch {
     return null;
@@ -383,28 +454,28 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const [residents, setResidents] = useState<Resident[]>(
-    () => legacyBackup?.residents || INITIAL_RESIDENTS
+    () => legacyBackup?.residents || []
   );
   const residentsRef = useRef<Resident[]>(residents);
   residentsRef.current = residents;
   const [collectors, setCollectors] = useState<CollectorUsthad[]>(
-    () => legacyBackup?.collectors || INITIAL_COLLECTORS
+    () => legacyBackup?.collectors || []
   );
   const [feeRules, setFeeRules] = useState<FeeRuleYear[]>(
-    () => legacyBackup?.feeRules || INITIAL_FEE_RULES
+    () => legacyBackup?.feeRules || DEFAULT_INITIAL_FEE_RULES
   );
   const feeRulesRef = useRef<FeeRuleYear[]>(feeRules);
   feeRulesRef.current = feeRules;
-  const [years, setYears] = useState<number[]>(() => legacyBackup?.years || INITIAL_YEARS);
+  const [years, setYears] = useState<number[]>(() => legacyBackup?.years || DEFAULT_INITIAL_YEARS);
   const yearsRef = useRef<number[]>(years);
   yearsRef.current = years;
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>(
-    () => legacyBackup?.ledgerEntries || INITIAL_LEDGER_ENTRIES
+    () => legacyBackup?.ledgerEntries || []
   );
 
   const [selectedYear, setSelectedYear] = useState<number>(() => {
     const currentYr = new Date().getFullYear();
-    const initYrs = legacyBackup?.years || INITIAL_YEARS;
+    const initYrs = legacyBackup?.years || DEFAULT_INITIAL_YEARS;
     return initYrs.includes(currentYr)
       ? currentYr
       : initYrs[initYrs.length - 1] || 2026;
@@ -423,8 +494,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [institutionProfile, setInstitutionProfile] = useState<InstitutionProfile>(
     () => readCachedInstitutionProfile()
   );
-  const [currentUser, setCurrentUser] = useState<AuthUser>(ADMIN_USER);
-  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [currentUser, setCurrentUser] = useState<AuthUser>(DEFAULT_ADMIN_USER);
   const [hasSessionHint] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && localStorage.getItem('madrasa_session_hint') === '1';
@@ -432,6 +502,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return false;
     }
   });
+  const [authLoading, setAuthLoading] = useState<boolean>(hasSessionHint);
   const [needsBootstrapSetup, setNeedsBootstrapSetup] = useState<boolean>(false);
   const [unregisteredEmailNotice, setUnregisteredEmailNotice] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('connecting');
@@ -441,10 +512,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   activeUidRef.current = firebaseUser?.uid || null;
   const lastPublicBrandingSignatureRef = useRef<string | null>(null);
 
-  // Load public institution branding for login screen before authentication
+  // Load lightweight public institution branding via REST without pulling Firestore SDK before sign-in
   useEffect(() => {
     let cancelled = false;
-    fetchPublicBrandingCloud()
+    fetchPublicBrandingViaRest()
       .then((publicInst) => {
         if (cancelled || !publicInst) return;
         lastPublicBrandingSignatureRef.current = JSON.stringify(publicInst);
@@ -535,41 +606,74 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
-  // Listen to Firebase Auth state
+  const authListenerStartedRef = useRef<boolean>(false);
+  const authUnsubRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef<boolean>(true);
+
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (!user) {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      authUnsubRef.current?.();
+      authUnsubRef.current = null;
+    };
+  }, []);
+
+  const ensureAuthListener = useCallback(() => {
+    if (authListenerStartedRef.current) return loadAuthBundle();
+    authListenerStartedRef.current = true;
+    return loadAuthBundle().then(({ cfg, authMod }) => {
+      if (!mountedRef.current) return { cfg, authMod };
+      authUnsubRef.current = authMod.onAuthStateChanged(cfg.auth, async (user) => {
+        setFirebaseUser(user);
+        if (!user) {
+          try {
+            localStorage.removeItem('madrasa_session_hint');
+          } catch {
+            // Ignore storage access errors
+          }
+          setStaffProfile(null);
+          setNeedsBootstrapSetup(false);
+          setUnregisteredEmailNotice(null);
+          setCloudStatus('connecting');
+          setAuthLoading(false);
+          return;
+        }
         try {
-          localStorage.removeItem('madrasa_session_hint');
+          localStorage.setItem('madrasa_session_hint', '1');
         } catch {
           // Ignore storage access errors
         }
-        setStaffProfile(null);
-        setNeedsBootstrapSetup(false);
-        setUnregisteredEmailNotice(null);
-        setCloudStatus('connecting');
-        setAuthLoading(false);
-        return;
-      }
-      try {
-        localStorage.setItem('madrasa_session_hint', '1');
-      } catch {
-        // Ignore storage access errors
-      }
-      await loadUserCloudState(user);
+        await loadUserCloudState(user);
+      });
+      return { cfg, authMod };
     });
-
-    return () => unsub();
   }, [loadUserCloudState]);
+
+  const warmupAuth = useCallback(() => {
+    void ensureAuthListener();
+  }, [ensureAuthListener]);
+
+  // Only load Firebase Auth immediately at startup if a prior session hint exists
+  useEffect(() => {
+    if (hasSessionHint) {
+      void ensureAuthListener();
+    }
+  }, [hasSessionHint, ensureAuthListener]);
 
   // Real-time Cloud Firestore listeners once authenticated staff profile is ready
   useEffect(() => {
     if (!firebaseUser || !staffProfile || needsBootstrapSetup) return;
 
+    let cancelled = false;
+    let unsubs: Array<() => void> = [];
     setCloudStatus('connecting');
 
-    const unsubResidents = onSnapshot(
+    loadFirestoreBundle()
+      .then(({ dbMod: { db }, fsMod: { collection, doc, onSnapshot, query } }) => {
+        if (cancelled) return;
+
+        const unsubResidents = onSnapshot(
       query(collection(db, 'residents')),
       (snapshot) => {
         const list: Resident[] = snapshot.docs.map((d) => {
@@ -711,17 +815,29 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (err) => console.error('Ledger listener error:', err)
     );
 
+        unsubs = [unsubResidents, unsubCollectors, unsubSettings, unsubLedger];
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed initializing Firestore listeners:', err);
+        setCloudStatus('error');
+        setCloudError(err?.message || 'Could not initialize cloud listeners.');
+      });
+
     return () => {
-      unsubResidents();
-      unsubCollectors();
-      unsubSettings();
-      unsubLedger();
+      cancelled = true;
+      unsubs.forEach((fn) => fn());
     };
   }, [firebaseUser, staffProfile, needsBootstrapSetup]);
 
   // Auth Actions
   const loginWithEmail = async (email: string, password: string) => {
     try {
+      await ensureAuthListener();
+      const {
+        cfg: { auth },
+        authMod: { signInWithEmailAndPassword },
+      } = await loadAuthBundle();
       await signInWithEmailAndPassword(auth, email.trim(), password);
       return { success: true };
     } catch (err: any) {
@@ -736,20 +852,24 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     adminName: string;
     importLocalBackup: boolean;
   }) => {
+    const {
+      cfg: { auth },
+    } = await loadAuthBundle();
     const user = auth.currentUser;
     if (!user) return { success: false, message: 'No active signed-in session.' };
 
     try {
       const backup = importLocalBackup ? readLegacyLocalBackup() : null;
+      const seed = backup ? null : await loadSeedData();
       const profile = await bootstrapCloudDatabase({
         uid: user.uid,
         email: user.email || '',
         adminName,
-        years: backup?.years || INITIAL_YEARS,
-        feeRules: backup?.feeRules || INITIAL_FEE_RULES,
-        residents: backup?.residents || INITIAL_RESIDENTS,
-        collectors: backup?.collectors || INITIAL_COLLECTORS,
-        ledgerEntries: backup?.ledgerEntries || INITIAL_LEDGER_ENTRIES,
+        years: backup?.years || seed?.INITIAL_YEARS || DEFAULT_INITIAL_YEARS,
+        feeRules: backup?.feeRules || seed?.INITIAL_FEE_RULES || DEFAULT_INITIAL_FEE_RULES,
+        residents: backup?.residents || seed?.INITIAL_RESIDENTS || [],
+        collectors: backup?.collectors || seed?.INITIAL_COLLECTORS || [],
+        ledgerEntries: backup?.ledgerEntries || seed?.INITIAL_LEDGER_ENTRIES || [],
       });
 
       setStaffProfile(profile);
@@ -784,6 +904,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }) => {
     const cleanEmail = email.trim();
     try {
+      await ensureAuthListener();
+      const {
+        cfg: { auth },
+        authMod: { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut },
+      } = await loadAuthBundle();
       try {
         await createUserWithEmailAndPassword(auth, cleanEmail, password);
       } catch (createErr: any) {
@@ -822,6 +947,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const sendPasswordReset = async (email: string) => {
     try {
+      const {
+        cfg: { auth },
+        authMod: { sendPasswordResetEmail },
+      } = await loadAuthBundle();
       await sendPasswordResetEmail(auth, email.trim());
       return {
         success: true,
@@ -833,6 +962,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const changeMyCloudPassword = async (currentPassword: string, newPassword: string) => {
+    const {
+      cfg: { auth },
+      authMod: { EmailAuthProvider, reauthenticateWithCredential, updatePassword },
+    } = await loadAuthBundle();
     const user = auth.currentUser;
     if (!user || !user.email) {
       return { success: false, message: 'No signed-in email account found.' };
@@ -956,9 +1089,13 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const logout = async () => {
+    const {
+      cfg: { auth },
+      authMod: { signOut },
+    } = await loadAuthBundle();
     await signOut(auth);
     setStaffProfile(null);
-    setCurrentUser(ADMIN_USER);
+    setCurrentUser(DEFAULT_ADMIN_USER);
   };
 
   const switchUser = (user: AuthUser) => {
@@ -2339,6 +2476,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await saveStaffProfileCloud(profile);
 
       if (switchImmediately && firebaseUser?.uid !== uid) {
+        const {
+          cfg: { auth },
+          authMod: { signInWithEmailAndPassword },
+        } = await loadAuthBundle();
         await signInWithEmailAndPassword(auth, createdEmail, password);
         setCloudStatus('synced');
         setLastSaved(new Date());
@@ -2895,32 +3036,42 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const resetToDefaultData = () => {
-    feeRulesRef.current = INITIAL_FEE_RULES;
-    yearsRef.current = INITIAL_YEARS;
-    setResidents(INITIAL_RESIDENTS);
-    setCollectors(INITIAL_COLLECTORS);
-    setFeeRules(INITIAL_FEE_RULES);
-    setYears(INITIAL_YEARS);
-    setLedgerEntries(INITIAL_LEDGER_ENTRIES);
-    const currentYr = new Date().getFullYear();
-    setSelectedYear(INITIAL_YEARS.includes(currentYr) ? currentYr : 2026);
-    setSelectedMonthIdx(new Date().getMonth());
-    setSelectedResidentId(null);
+    loadSeedData().then(
+      ({
+        INITIAL_FEE_RULES,
+        INITIAL_YEARS,
+        INITIAL_RESIDENTS,
+        INITIAL_COLLECTORS,
+        INITIAL_LEDGER_ENTRIES,
+      }) => {
+        feeRulesRef.current = INITIAL_FEE_RULES;
+        yearsRef.current = INITIAL_YEARS;
+        setResidents(INITIAL_RESIDENTS);
+        setCollectors(INITIAL_COLLECTORS);
+        setFeeRules(INITIAL_FEE_RULES);
+        setYears(INITIAL_YEARS);
+        setLedgerEntries(INITIAL_LEDGER_ENTRIES);
+        const currentYr = new Date().getFullYear();
+        setSelectedYear(INITIAL_YEARS.includes(currentYr) ? currentYr : 2026);
+        setSelectedMonthIdx(new Date().getMonth());
+        setSelectedResidentId(null);
 
-    if (activeUidRef.current) {
-      const uid = activeUidRef.current;
-      runCloudWrite(async () => {
-        await syncSnapshotToCloud({
-          uid,
-          residents: INITIAL_RESIDENTS,
-          collectors: INITIAL_COLLECTORS,
-          feeRules: INITIAL_FEE_RULES,
-          years: INITIAL_YEARS,
-          ledgerEntries: INITIAL_LEDGER_ENTRIES,
-          replaceAllResidents: true,
-        });
-      });
-    }
+        if (activeUidRef.current) {
+          const uid = activeUidRef.current;
+          runCloudWrite(async () => {
+            await syncSnapshotToCloud({
+              uid,
+              residents: INITIAL_RESIDENTS,
+              collectors: INITIAL_COLLECTORS,
+              feeRules: INITIAL_FEE_RULES,
+              years: INITIAL_YEARS,
+              ledgerEntries: INITIAL_LEDGER_ENTRIES,
+              replaceAllResidents: true,
+            });
+          });
+        }
+      }
+    );
   };
 
   return (
@@ -2953,6 +3104,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSelectedMonthIdx,
         setSelectedResidentId,
         setIsUsthadMobileMode,
+        warmupAuth,
         loginWithEmail,
         setupCloudAdmin,
         completeBootstrapForSignedInUser,

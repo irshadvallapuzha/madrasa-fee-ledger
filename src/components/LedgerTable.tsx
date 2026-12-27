@@ -38,6 +38,8 @@ import {
   UserCheck,
   Calendar,
   Copy,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
 
@@ -76,6 +78,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const [adminPaidMode, setAdminPaidMode] = useState<'fee_month' | 'cash_date'>('fee_month');
   const [tableSearch, setTableSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(25);
   const [pendingMatrixPrompt, setPendingMatrixPrompt] = useState<{
     residentId: string;
     targetMonthIdx: number;
@@ -393,6 +397,45 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     activeMonthKey,
   ]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    tableTab,
+    tableSearch,
+    tierFilter,
+    selectedYear,
+    selectedMonthIdx,
+    collectorScope,
+    adminPaidMode,
+    pageSize,
+  ]);
+
+  const totalFiltered = filteredData.length;
+  const effectivePageSize = pageSize > 0 ? pageSize : Math.max(1, totalFiltered);
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / effectivePageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIdx = totalFiltered === 0 ? 0 : (safePage - 1) * effectivePageSize;
+  const pageEndIdx = Math.min(totalFiltered, pageStartIdx + effectivePageSize);
+
+  const paginatedData = useMemo(() => {
+    if (pageSize <= 0) return filteredData;
+    return filteredData.slice(pageStartIdx, pageStartIdx + effectivePageSize);
+  }, [filteredData, pageSize, pageStartIdx, effectivePageSize]);
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis')[] = [1];
+    if (safePage > 3) pages.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (safePage < totalPages - 2) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
+
   const buildLedgerShareRows = (): ShareCollectionRow[] => {
     return filteredData.map((r) => {
       const sl = getMemberSerialForYear(r, selectedYear);
@@ -491,7 +534,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-12">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-12 min-h-[320px]">
       {/* Table Toolbar with View Switcher Tabs */}
       <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/80">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -566,7 +609,18 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             </div>
 
             <span className="text-xs text-slate-600 font-medium">
-              Showing <span className="font-bold text-slate-800">{filteredData.length}</span> of {residents.length}
+              {totalFiltered > 0 ? (
+                <>
+                  Showing{' '}
+                  <span className="font-bold text-slate-800">
+                    {pageStartIdx + 1}–{pageEndIdx}
+                  </span>{' '}
+                  of <span className="font-bold text-slate-800">{totalFiltered}</span>
+                  {totalFiltered !== residents.length ? ` (${residents.length} total)` : ''}
+                </>
+              ) : (
+                <>Showing <span className="font-bold text-slate-800">0</span> of {residents.length}</>
+              )}
             </span>
           </div>
 
@@ -734,8 +788,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredData.length > 0 ? (
-                filteredData.map((resident) => {
+              {paginatedData.length > 0 ? (
+                paginatedData.map((resident) => {
                   const slNumber = getMemberSerialForYear(resident, selectedYear);
                   const monthlyCalc = calculateMonthlyFee(
                     resident,
@@ -1090,7 +1144,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {filteredData.map((resident) => {
+                {paginatedData.length > 0 ? (
+                  paginatedData.map((resident) => {
                   const yearSummary = calculateYearlySummary(resident, selectedYear, feeRules);
                   const slNumber = getMemberSerialForYear(resident, selectedYear);
                   const activeStudentsCount = getEnrolledStudentsForYear(resident, selectedYear).length;
@@ -1241,10 +1296,89 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       </td>
                     </tr>
                   );
-                })}
+                })
+                ) : (
+                  <tr>
+                    <td colSpan={17} className="py-10 text-center text-slate-600">
+                      No records match the filter criteria.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Pagination Bar (keeps search, filtering, CSV & totals across full dataset while rendering 25-100 DOM rows cleanly) */}
+      {totalFiltered > 0 && (
+        <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-slate-600 font-medium">
+              Rows <span className="font-bold text-slate-900">{pageStartIdx + 1}–{pageEndIdx}</span> of{' '}
+              <span className="font-bold text-slate-900">{totalFiltered}</span>
+            </span>
+            <select
+              aria-label="Rows per page"
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+            >
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+              <option value={0}>All ({totalFiltered})</option>
+            </select>
+          </div>
+
+          {totalPages > 1 && (
+            <nav aria-label="Ledger pagination" className="flex items-center gap-1 flex-wrap justify-center">
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Prev</span>
+              </button>
+
+              {pageNumbers.map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`el-${idx}`} className="px-1.5 text-slate-600 font-bold">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-label={`Page ${item}`}
+                    aria-current={item === safePage ? 'page' : undefined}
+                    onClick={() => setCurrentPage(item)}
+                    className={`min-w-[28px] px-2 py-1 rounded-md font-bold transition cursor-pointer border ${
+                      item === safePage
+                        ? 'bg-slate-900 text-emerald-400 border-slate-900 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </nav>
+          )}
         </div>
       )}
 

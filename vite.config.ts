@@ -63,8 +63,14 @@ export default defineConfig({
             ) {
               return 'vendor-react';
             }
+            if (
+              id.includes('firestore') ||
+              id.includes('webchannel-wrapper')
+            ) {
+              return 'vendor-firestore';
+            }
             if (id.includes('firebase') || id.includes('@firebase')) {
-              return 'vendor-firebase';
+              return 'vendor-firebase-auth';
             }
             if (
               id.includes('jspdf') ||

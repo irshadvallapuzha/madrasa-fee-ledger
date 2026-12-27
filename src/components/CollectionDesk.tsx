@@ -403,11 +403,12 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
       <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
         {/* Folio Search Box */}
         <div className="relative w-full sm:w-80">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-            <Search className="w-4 h-4" />
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+            <Search className="w-4 h-4" aria-hidden="true" />
           </div>
           <input
             type="text"
+            aria-label="Search member by Serial Number, Permanent ID, or Name"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -424,7 +425,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           {searchQuery.trim() && (
             <div className="absolute top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-20">
               {filteredResidents.length > 0 ? (
-                filteredResidents.map((r) => {
+                filteredResidents.slice(0, 40).map((r) => {
                   const sl = getMemberSerialForYear(r, selectedYear);
                   return (
                     <button
@@ -445,7 +446,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                         </span>
                         <span className="font-semibold text-slate-800">{r.name}</span>
                         {r.englishName && (
-                          <span className="text-slate-400 text-[11px] ml-1.5">
+                          <span className="text-slate-600 text-[11px] ml-1.5">
                             ({r.englishName})
                           </span>
                         )}
@@ -459,7 +460,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                   );
                 })
               ) : (
-                <div className="p-3 text-xs text-slate-500 text-center">No members matched</div>
+                <div className="p-3 text-xs text-slate-600 text-center">No members matched</div>
               )}
             </div>
           )}

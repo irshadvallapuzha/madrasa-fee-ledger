@@ -17,6 +17,7 @@ export const LoginPage: React.FC = () => {
     loginWithEmail,
     completeBootstrapForSignedInUser,
     sendPasswordReset,
+    warmupAuth,
     logout,
     institutionProfile,
     needsBootstrapSetup,
@@ -94,22 +95,26 @@ export const LoginPage: React.FC = () => {
   const displayRegNo = (institutionProfile.regNo || '3774').trim();
 
   return (
-    <main className="min-h-screen w-full relative bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center p-4 sm:p-6 select-none overflow-y-auto">
+    <main
+      onPointerDownCapture={warmupAuth}
+      onFocusCapture={warmupAuth}
+      className="min-h-screen w-full relative bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 flex items-center justify-center p-4 sm:p-6 select-none overflow-y-auto"
+    >
       {/* Subtle ambient background accents */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-emerald-500/10 blur-3xl" />
         <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl" />
       </div>
 
-      {/* Centered Attractive Institution & Sign In Card */}
-      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/50 overflow-hidden border border-emerald-400/20">
+      {/* Centered Attractive Institution & Sign In Card (explicit min-heights prevent CLS during font/branding hydration) */}
+      <div className="relative z-10 w-full max-w-md min-h-[560px] flex flex-col bg-white rounded-3xl shadow-2xl shadow-black/50 overflow-hidden border border-emerald-400/20">
         {/* Top Accent Line */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-blue-500" />
+        <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-blue-500 shrink-0" />
 
         {/* Institution Showcase Banner (Exact Website Branding & Photo) */}
-        <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white px-6 pt-6 pb-5 text-center border-b border-slate-800">
+        <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white px-6 pt-6 pb-5 min-h-[252px] flex flex-col items-center justify-center text-center border-b border-slate-800">
           {/* Rounded Institution Logo / Photo */}
-          <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center">
+          <div className="w-24 h-24 mx-auto rounded-full bg-slate-900/90 p-1 ring-2 ring-emerald-400/50 shadow-xl shadow-black/40 mb-3.5 overflow-hidden flex items-center justify-center shrink-0">
             <img
               src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
               alt={institutionProfile.institutionName}
@@ -121,7 +126,7 @@ export const LoginPage: React.FC = () => {
             />
           </div>
 
-          <h1 className="min-h-[3.25rem] flex items-center justify-center text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
+          <h1 className="min-h-[3.5rem] flex items-center justify-center text-lg sm:text-xl font-black font-serif tracking-wide uppercase text-white leading-snug">
             {institutionProfile.institutionName}
           </h1>
 
@@ -129,7 +134,7 @@ export const LoginPage: React.FC = () => {
             Reg. No: {displayRegNo}
           </div>
 
-          <p className="mt-2.5 min-h-[1.25rem] text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5 leading-relaxed">
+          <p className="mt-2.5 min-h-[2.25rem] text-xs text-slate-300 font-medium flex items-center justify-center gap-1.5 leading-relaxed">
             {displayAddress && (
               <>
                 <MapPin className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" aria-hidden="true" />
@@ -140,7 +145,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Clean Sign In Form Area */}
-        <div className="p-6 sm:p-7 space-y-4 text-xs text-slate-800">
+        <div className="p-6 sm:p-7 space-y-4 text-xs text-slate-800 flex-1">
           <div className="text-center">
             <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
               {needsBootstrapSetup ? 'Initial Setup' : 'Sign In'}

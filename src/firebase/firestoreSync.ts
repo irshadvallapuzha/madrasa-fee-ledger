@@ -11,7 +11,7 @@ import {
   writeBatch,
   WriteBatch,
 } from 'firebase/firestore';
-import { db } from './config';
+import { db } from './firestoreDb';
 import {
   Resident,
   CollectorUsthad,
