@@ -438,9 +438,10 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="max-w-7xl mx-auto flex items-center justify-between sm:justify-start gap-1.5 sm:gap-3 flex-nowrap overflow-x-auto sm:overflow-visible">
           {/* 1. Year Selector */}
           <div className="flex items-center bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs text-white flex-shrink-0 shadow-xs">
-            <Calendar className="w-3.5 h-3.5 text-emerald-400 mr-1 sm:mr-1.5" />
+            <Calendar className="w-3.5 h-3.5 text-emerald-400 mr-1 sm:mr-1.5" aria-hidden="true" />
             <span className="hidden sm:inline text-slate-300 mr-1 font-medium text-[11px]">YEAR:</span>
             <select
+              aria-label="Select Year"
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
               className="bg-transparent text-white font-bold focus:outline-none cursor-pointer text-xs"
@@ -478,6 +479,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex lg:hidden items-center bg-slate-900/95 border border-slate-700/80 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs text-white flex-shrink-0 shadow-xs">
             <span className="hidden sm:inline text-slate-300 mr-1 font-medium text-[11px]">MONTH:</span>
             <select
+              aria-label="Select Month"
               value={selectedMonthIdx}
               onChange={(e) => setSelectedMonthIdx(Number(e.target.value))}
               className="bg-transparent text-white font-bold focus:outline-none cursor-pointer text-xs uppercase"

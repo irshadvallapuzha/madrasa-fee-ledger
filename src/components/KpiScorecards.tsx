@@ -218,6 +218,7 @@ export const KpiScorecards: React.FC = () => {
             <div className="flex items-center gap-1">
               <input
                 type="date"
+                aria-label="Select date to view collector collection"
                 value={collectorSelectedDate}
                 onChange={(e) =>
                   setCollectorSelectedDate(e.target.value || todayStr)
@@ -240,7 +241,7 @@ export const KpiScorecards: React.FC = () => {
             <span className="text-2xl font-black text-slate-900">
               {formatCurrency(collectorSummary.todayTotal)}
             </span>
-            <span className="text-[11px] text-slate-500 font-medium">
+            <span className="text-[11px] text-slate-600 font-medium">
               {collectorSelectedDate === todayStr
                 ? `Today (${collectorSummary.todayReceipts} receipts)`
                 : `${formatShortDateLabel(collectorSelectedDate)} (${collectorSummary.todayReceipts} receipts)`}
@@ -365,14 +366,14 @@ export const KpiScorecards: React.FC = () => {
           <span className="text-2xl font-black text-slate-900">
             {formatCurrency(totalYearIncome)}
           </span>
-          <span className="text-xs text-slate-500 font-medium">
+          <span className="text-xs text-slate-600 font-medium">
             / {formatCurrency(totalYearExpected)}
           </span>
         </div>
         <div className="mt-2.5">
           <div className="flex items-center justify-between text-[11px] mb-1 font-medium">
             <span className="text-emerald-700 font-semibold">{yearPercentage}% Year Target</span>
-            <span className="text-slate-500">
+            <span className="text-slate-600">
               Bal: {formatCurrency(Math.max(0, totalYearExpected - totalYearIncome))}
             </span>
           </div>
@@ -401,14 +402,14 @@ export const KpiScorecards: React.FC = () => {
           <span className="text-2xl font-black text-slate-900">
             {formatCurrency(currentMonthObligationCollected)}
           </span>
-          <span className="text-xs text-slate-500 font-medium">
+          <span className="text-xs text-slate-600 font-medium">
             / {formatCurrency(currentMonthExpected)}
           </span>
         </div>
         <div className="mt-2.5">
           <div className="flex items-center justify-between text-[11px] mb-1 font-medium">
             <span className="text-blue-700 font-semibold">{monthObligationPercentage}% Month Target</span>
-            <span className="text-slate-500">
+            <span className="text-slate-600">
               Bal: {formatCurrency(Math.max(0, currentMonthExpected - currentMonthObligationCollected))}
             </span>
           </div>
@@ -438,6 +439,7 @@ export const KpiScorecards: React.FC = () => {
           <div className="flex items-center gap-1 flex-shrink-0">
             <input
               type="date"
+              aria-label="Select date to view payments"
               value={adminSelectedDate}
               onChange={(e) => setAdminSelectedDate(e.target.value)}
               title="Select a date to view payments (or clear for full month)"
@@ -512,18 +514,18 @@ export const KpiScorecards: React.FC = () => {
           <div>
             <div className="text-lg font-bold text-slate-900 flex items-center gap-1">
               <span>{studentFamiliesCount}</span>
-              <span className="text-[11px] font-normal text-slate-500">Student Families</span>
+              <span className="text-[11px] font-normal text-slate-600">Student Families</span>
             </div>
-            <div className="text-xs text-slate-500 font-medium">
+            <div className="text-xs text-slate-600 font-medium">
               Rate: ₹{feeRules.find((r) => r.year === selectedYear)?.studentFee || 150}/student
             </div>
           </div>
           <div className="text-right">
             <div className="text-lg font-bold text-slate-900 flex items-center justify-end gap-1">
               <span>{mahalluFamiliesCount}</span>
-              <span className="text-[11px] font-normal text-slate-500">Mahallu</span>
+              <span className="text-[11px] font-normal text-slate-600">Mahallu</span>
             </div>
-            <div className="text-xs text-slate-500 font-medium">
+            <div className="text-xs text-slate-600 font-medium">
               Rate: ₹{feeRules.find((r) => r.year === selectedYear)?.mahalluFee || 100}/mo
             </div>
           </div>

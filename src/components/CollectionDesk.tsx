@@ -705,6 +705,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                     <div>
                       <label className="text-[10px] font-bold text-slate-800 block mb-0.5">Class:</label>
                       <select
+                        aria-label="Student Class"
                         value={newStudentClass}
                         onChange={(e) => setNewStudentClass(e.target.value)}
                         className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none"
@@ -720,6 +721,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                     <div>
                       <label className="text-[10px] font-bold text-slate-800 block mb-0.5">Start Month:</label>
                       <select
+                        aria-label="Student Start Month"
                         value={newStudentStartMonth}
                         onChange={(e) => setNewStudentStartMonth(Number(e.target.value))}
                         className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-xs focus:outline-none"
@@ -865,7 +867,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                         setRestartingStudentId(isRestarting ? null : student.id);
                                         setStoppingStudentId(null);
                                       }}
-                                      className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition bg-emerald-600 hover:bg-emerald-700 text-white"
+                                      className="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition bg-emerald-700 hover:bg-emerald-800 text-white"
                                     >
                                       {isRestarting ? 'Cancel' : 'Restart / Rejoin'}
                                     </button>
@@ -989,6 +991,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                       Stop Month:
                                     </label>
                                     <select
+                                      aria-label="Stop Month"
                                       value={stopMonth}
                                       onChange={(e) => setStopMonth(Number(e.target.value))}
                                       className="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs focus:outline-none"
@@ -1007,6 +1010,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                     </label>
                                     <input
                                       type="number"
+                                      aria-label="Stop Year"
                                       min="2015"
                                       max="2035"
                                       value={stopYear}
@@ -1056,7 +1060,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                       );
                                       setStoppingStudentId(null);
                                     }}
-                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs transition cursor-pointer"
+                                    className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded text-xs transition cursor-pointer"
                                   >
                                     Save Stop Month
                                   </button>
@@ -1076,6 +1080,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                       Restart Month:
                                     </label>
                                     <select
+                                      aria-label="Restart Month"
                                       value={restartMonth}
                                       onChange={(e) => setRestartMonth(Number(e.target.value))}
                                       className="w-full bg-white border border-emerald-300 rounded px-1.5 py-0.5 text-xs focus:outline-none"
@@ -1143,7 +1148,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                     );
                   })
                 ) : (
-                  <div className="bg-slate-50 border border-dashed border-slate-300 rounded-lg p-3 text-center text-xs text-slate-500">
+                  <div className="bg-slate-50 border border-dashed border-slate-300 rounded-lg p-3 text-center text-xs text-slate-600">
                     No active students enrolled for {selectedYear}. Standard Mahallu monthly rate applies.
                   </div>
                 )}
@@ -1159,7 +1164,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           <div>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-emerald-600" />
+                <Calendar className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                   Annual Breakdown
                 </span>
@@ -1167,6 +1172,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
               {/* History Year Switcher */}
               <select
+                aria-label="Select Annual Breakdown Year"
                 value={historyYear}
                 onChange={(e) => setHistoryYear(Number(e.target.value))}
                 className="bg-white border border-slate-300 text-xs font-bold rounded-md px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -1304,15 +1310,16 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                                   mStatus.paymentDetails?.paymentGroupId
                                 )
                               }
-                              className="text-slate-400 hover:text-red-600 p-0.5 cursor-pointer"
+                              aria-label={`Reverse payment for ${mStatus.monthName}`}
+                              className="text-slate-600 hover:text-red-700 p-0.5 cursor-pointer"
                               title="Reverse Payment"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                           )}
                         </div>
                       ) : isNoFee ? (
-                        <span className="bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded text-[11px] border border-slate-200">
+                        <span className="bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded text-[11px] border border-slate-200">
                           NO FEE ₹0
                         </span>
                       ) : (
@@ -1364,7 +1371,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
             <div className="mb-3">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-semibold text-slate-700">Select Months to Pay:</span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-600">
                   {selectedMonthsToPay.length} selected
                 </span>
               </div>
@@ -1437,7 +1444,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                           : isChecked
                           ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white border-emerald-600 shadow-sm font-bold ring-2 ring-emerald-300/60'
                           : isExemptNoFee
-                          ? 'bg-slate-100 text-slate-400 border-slate-200'
+                          ? 'bg-slate-100 text-slate-600 border-slate-200'
                           : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                       }`}
                     >
@@ -1480,6 +1487,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 </label>
                 {isAdmin ? (
                   <select
+                    aria-label="Select Collector Usthad"
                     value={selectedCollectorId}
                     onChange={(e) => handleCollectorChange(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium focus:ring-1 focus:ring-emerald-500"
@@ -1605,12 +1613,12 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               <p className="font-semibold text-slate-800">
                 Enter a Serial Number (Sl #), Permanent ID, or Member Name above
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-600">
                 No member is opened automatically. Search above or click any row in the Master Ledger below.
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md border border-slate-200 shrink-0">
+          <span className="text-[11px] font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200 shrink-0">
             {residents.length} Members in Register
           </span>
         </div>
@@ -1637,6 +1645,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               </div>
               <button
                 type="button"
+                aria-label="Close student photo preview"
                 onClick={() => setPreviewStudentPhoto(null)}
                 className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
               >

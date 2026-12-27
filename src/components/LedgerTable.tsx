@@ -504,7 +504,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
                   tableTab === 'all'
                     ? 'bg-slate-900 text-emerald-400 shadow-sm font-bold border border-slate-800'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 All<span className="hidden sm:inline"> Residents</span> ({residents.length})
@@ -515,17 +515,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer inline-flex items-center gap-1 ${
                   tableTab === 'collected'
                     ? 'bg-emerald-700 text-white shadow-sm font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 {!isAdmin ? (
                   <>
-                    <UserCheck className="w-3.5 h-3.5" />
+                    <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Collected ({collectorDetailsByResident.size})</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       Paid in {activeMonthShort} (
                       {adminPaidMode === 'cash_date'
@@ -542,7 +542,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
                   tableTab === 'pending'
                     ? 'bg-rose-700 text-white shadow-sm font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 Pending Dues
@@ -553,16 +553,19 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 className={`inline-flex px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer items-center gap-1 ${
                   tableTab === 'matrix'
                     ? 'bg-slate-950 text-emerald-400 shadow-sm font-bold border border-slate-800'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
                 title="12-Month Matrix Register"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                <FileSpreadsheet
+                  className={`w-3.5 h-3.5 ${tableTab === 'matrix' ? 'text-emerald-400' : 'text-emerald-700'}`}
+                  aria-hidden="true"
+                />
                 <span>12-Mo Matrix</span>
               </button>
             </div>
 
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="text-xs text-slate-600 font-medium">
               Showing <span className="font-bold text-slate-800">{filteredData.length}</span> of {residents.length}
             </span>
           </div>
@@ -570,20 +573,22 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           {/* Search & Tier Filter */}
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative min-w-[220px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Search person by Name, Serial Number, or ID"
                 placeholder="Search person by Name, Sl #, ID..."
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
               />
             </div>
 
             <select
+              aria-label="Filter by Fee Category"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as any)}
-              className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none font-medium"
+              className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none font-medium"
             >
               <option value="ALL">All Categories</option>
               <option value="STUDENT">Madrasa Students</option>
@@ -767,7 +772,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         <div className="font-bold text-slate-900 font-malayalam text-sm">
                           {resident.name}
                         </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                        <div className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
                           {resident.englishName && <span>{resident.englishName}</span>}
                           {resident.houseName && (
                             <>
@@ -806,13 +811,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     <span
                                       className={`font-medium font-malayalam ${
                                         isStopped
-                                          ? 'line-through text-slate-400'
+                                          ? 'line-through text-slate-600'
                                           : 'text-slate-800'
                                       }`}
                                     >
                                       {std.name}
                                     </span>
-                                    <span className="bg-slate-100 text-slate-600 text-[10px] px-1 py-0.2 rounded border border-slate-200">
+                                    <span className="bg-slate-100 text-slate-700 text-[10px] px-1 py-0.2 rounded border border-slate-200">
                                       {std.class}
                                     </span>
                                     <span
@@ -848,17 +853,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] text-slate-400 italic">
+                            <span className="text-[11px] text-slate-600 italic">
                               Mahallu Tier (No active students in {selectedYear})
                             </span>
                             {isAdmin && (
                               <button
                                 type="button"
                                 onClick={() => onEditResident(resident.id)}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded transition cursor-pointer"
                                 title="Add or Edit Students"
                               >
-                                <Edit2 className="w-2.5 h-2.5" />
+                                <Edit2 className="w-2.5 h-2.5" aria-hidden="true" />
                                 <span>Add / Edit</span>
                               </button>
                             )}
@@ -874,8 +879,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             monthlyCalc.activeCount > 0
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                               : monthlyCalc.isExemptNoFee
-                              ? 'bg-slate-100 text-slate-500 border border-slate-200'
-                              : 'bg-slate-100 text-slate-600'
+                              ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                              : 'bg-slate-100 text-slate-700'
                           }`}
                         >
                           {monthlyCalc.activeCount > 0
@@ -909,10 +914,10 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                   collectorDetail.monthsLabels.join(', ') || activeMonthKey
                                 )
                               }
-                              className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
                               title="View receipt details"
                             >
-                              <CheckCircle2 className="w-3 h-3" />
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                               <span>{formatCurrency(collectorDetail.totalAmount)} Collected</span>
                             </button>
                             <div className="text-[10px] text-slate-700 font-semibold mt-1">
@@ -928,13 +933,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (
                           <div className="inline-flex flex-col items-center">
                             <span className="inline-flex items-center gap-1 bg-blue-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
-                              <CheckCircle2 className="w-3 h-3" />
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                               <span>{formatCurrency(cashDetail.totalAmount)} PAID</span>
                             </span>
                             <div className="text-[10px] text-slate-700 font-semibold mt-1">
                               {cashDetail.staff.split(' ')[0]} • #{cashDetail.receiptNo} • {cashDetail.latestDate}
                             </div>
-                            <div className="text-[9px] text-slate-500">
+                            <div className="text-[9px] text-slate-600">
                               {cashDetail.entriesCount} month{cashDetail.entriesCount > 1 ? 's' : ''} paid
                             </div>
                           </div>
@@ -943,20 +948,20 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenReceipt(monthPayment, resident, activeMonthKey)}
-                              className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
                               title="Open receipt"
                             >
-                              <CheckCircle2 className="w-3 h-3" />
+                              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                               <span>PAID</span>
                             </button>
-                            <div className="text-[9px] text-slate-500 mt-0.5">
+                            <div className="text-[9px] text-slate-600 mt-0.5">
                               {monthPayment.staff.split(' ')[0]} • #{monthPayment.receiptSheet}
                               {monthPayment.date ? ` • ${monthPayment.date}` : ''}
                             </div>
                           </div>
                         ) : (
-                          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider border border-rose-200">
-                            <Clock className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-800 font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider border border-rose-200">
+                            <Clock className="w-3 h-3" aria-hidden="true" />
                             <span>DUE</span>
                           </span>
                         )}
@@ -981,7 +986,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             <button
                               type="button"
                               onClick={() => onQuickPay(resident)}
-                              className="bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold px-2.5 py-1 rounded text-[11px] transition cursor-pointer shadow-sm"
+                              className="bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold px-2.5 py-1 rounded text-[11px] transition cursor-pointer shadow-sm"
                             >
                               Pay Now
                             </button>
@@ -990,11 +995,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                           {isAdmin && (
                             <button
                               type="button"
+                              aria-label={`Edit Member ${resident.name}`}
                               onClick={() => onEditResident(resident.id)}
-                              className="p-1 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                              className="p-1 text-slate-600 hover:text-slate-900 transition cursor-pointer"
                               title="Edit Member"
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
+                              <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                           )}
                         </div>
@@ -1004,7 +1010,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 })
               ) : (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-500">
+                  <td colSpan={8} className="py-10 text-center text-slate-600">
                     No records match the filter criteria.
                   </td>
                 </tr>
@@ -1023,6 +1029,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   <span>Year {selectedYear} Students (Saved Separately):</span>
                 </span>
                 <select
+                  aria-label="Select year to copy students from"
                   value={copySourceYear}
                   onChange={(e) => setCopySourceYear(Number(e.target.value))}
                   className="bg-white border border-emerald-300 rounded-md px-2 py-1 text-xs font-bold text-slate-800"
@@ -1095,7 +1102,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         <div className="font-extrabold text-slate-900 text-xs leading-tight">
                           #{slNumber}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-medium leading-none mt-0.5">
+                        <div className="text-[10px] text-slate-600 font-medium leading-none mt-0.5">
                           {resident.permanentId}
                         </div>
                       </td>
@@ -1117,6 +1124,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       <td className="py-1.5 px-1 text-center whitespace-nowrap bg-white group-hover:bg-slate-50 border-b border-r border-slate-200 w-14">
                         <input
                           type="number"
+                          aria-label={`Student count for ${resident.name}`}
                           min={0}
                           max={15}
                           value={activeStudentsCount}
@@ -1167,6 +1175,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                 {m.paymentDetails && (
                                   <button
                                     type="button"
+                                    aria-label={`View receipt for ${resident.name} ${m.monthName}`}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       onOpenReceipt(m.paymentDetails, resident, m.monthName);
@@ -1174,13 +1183,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     className="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 bg-slate-950 hover:bg-slate-800 text-emerald-400 rounded-full p-0.5 transition shadow z-10 cursor-pointer"
                                     title="View Full Receipt"
                                   >
-                                    <Receipt className="w-2.5 h-2.5" />
+                                    <Receipt className="w-2.5 h-2.5" aria-hidden="true" />
                                   </button>
                                 )}
                               </div>
                             ) : m.expectedFee === 0 ? (
                               <span
-                                className="w-full py-1.5 px-0.5 rounded bg-slate-50 text-slate-400 font-semibold text-[10px] border border-slate-200 flex items-center justify-center"
+                                className="w-full py-1.5 px-0.5 rounded bg-slate-100 text-slate-600 font-semibold text-[10px] border border-slate-200 flex items-center justify-center"
                                 title="₹0 (No Mahallu Fee / Student not started or paused)"
                               >
                                 ₹0
@@ -1188,6 +1197,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             ) : (
                               <button
                                 type="button"
+                                aria-label={`Mark ${m.monthName} paid for ${resident.name}`}
                                 onClick={() => {
                                   const hasPriorUnpaid = yearSummary.months.some(
                                     (prevM) =>
@@ -1209,7 +1219,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     });
                                   }
                                 }}
-                                className="w-full py-1.5 px-0.5 rounded bg-slate-100 hover:bg-emerald-600 text-slate-400 hover:text-white font-semibold text-[11px] border border-dashed border-slate-300 hover:border-emerald-600 cursor-pointer transition shadow-2xs group flex items-center justify-center active:scale-95"
+                                className="w-full py-1.5 px-0.5 rounded bg-slate-100 hover:bg-emerald-700 text-slate-700 hover:text-white font-semibold text-[11px] border border-dashed border-slate-300 hover:border-emerald-700 cursor-pointer transition shadow-2xs group flex items-center justify-center active:scale-95"
                                 title={`Due ₹${m.expectedFee}. Click to mark paid (prompts if earlier months are unpaid)`}
                               >
                                 <span className="md:group-hover:hidden">-</span>
