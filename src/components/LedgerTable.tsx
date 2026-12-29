@@ -4,6 +4,7 @@ import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident, Student, CLASSES_LIST } from 
 import {
   calculateMonthlyFee,
   calculateYearlySummary,
+  doesStudentMatchQuery,
   formatCurrency,
   formatStudentTimelineLabel,
   getEnrolledStudentsForYear,
@@ -12,6 +13,7 @@ import {
   getStudentsForYear,
   isEntryForCollector,
   isMonthPaymentForCollector,
+  searchStudentsForYear,
 } from '../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -40,8 +42,10 @@ import {
   Copy,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
+import { StudentSearchDropdown } from './StudentSearchDropdown';
 
 interface LedgerTableProps {
   onQuickPay: (resident: Resident) => void;
@@ -77,6 +81,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const [collectorScope, setCollectorScope] = useState<'month' | 'year'>('month');
   const [adminPaidMode, setAdminPaidMode] = useState<'fee_month' | 'cash_date'>('fee_month');
   const [tableSearch, setTableSearch] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [showStudentDropdown, setShowStudentDropdown] = useState(false);
   const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
@@ -351,6 +357,18 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           }
         }
 
+        // Dedicated student name & class search
+        if (studentSearch.trim()) {
+          const yearStudents = getStudentsForYear(resident, selectedYear).filter(
+            (s) =>
+              s.joinedYear <= selectedYear &&
+              (s.stoppedYear === null || s.stoppedYear >= selectedYear)
+          );
+          if (!yearStudents.some((s) => doesStudentMatchQuery(s, studentSearch))) {
+            return false;
+          }
+        }
+
         return true;
       });
   }, [
@@ -362,12 +380,18 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     adminCashDateByResident,
     tierFilter,
     tableSearch,
+    studentSearch,
     selectedYear,
     selectedMonthIdx,
     activeMonthKey,
     feeRules,
     getMemberSerialForYear,
   ]);
+
+  const studentMatches = useMemo(
+    () => searchStudentsForYear(residents, studentSearch, selectedYear, getMemberSerialForYear),
+    [residents, studentSearch, selectedYear, getMemberSerialForYear]
+  );
 
   const tabCollectionTotal = useMemo(() => {
     if (tableTab !== 'collected') return 0;
@@ -402,6 +426,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   }, [
     tableTab,
     tableSearch,
+    studentSearch,
     tierFilter,
     selectedYear,
     selectedMonthIdx,
@@ -626,7 +651,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 
           {/* Search & Tier Filter */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative min-w-[220px]">
+            <div className="relative min-w-[200px]">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" aria-hidden="true" />
               <input
                 type="text"
@@ -636,6 +661,54 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 onChange={(e) => setTableSearch(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
               />
+            </div>
+
+            <div className="relative min-w-[210px]">
+              <GraduationCap className="w-3.5 h-3.5 text-emerald-700 absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search student by Name or Class"
+                placeholder="Search Student Name, Class..."
+                value={studentSearch}
+                onFocus={() => setShowStudentDropdown(true)}
+                onBlur={() => {
+                  setTimeout(() => setShowStudentDropdown(false), 150);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setShowStudentDropdown(false);
+                }}
+                onChange={(e) => {
+                  setStudentSearch(e.target.value);
+                  setShowStudentDropdown(true);
+                }}
+                className="w-full pl-8 pr-7 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
+              />
+              {studentSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear student filter"
+                  onClick={() => {
+                    setStudentSearch('');
+                    setShowStudentDropdown(false);
+                  }}
+                  className="absolute right-2 top-2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {showStudentDropdown && studentSearch.trim() && (
+                <StudentSearchDropdown
+                  year={selectedYear}
+                  matches={studentMatches}
+                  limit={35}
+                  className="left-0 right-0 sm:w-72"
+                  onSelect={(match) => {
+                    setSelectedResidentId(match.resident.id);
+                    setShowStudentDropdown(false);
+                    window.scrollTo({ top: 120, behavior: 'smooth' });
+                  }}
+                />
+              )}
             </div>
 
             <select
@@ -857,10 +930,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               {displayStudents.map((std) => {
                                 const isStopped =
                                   std.stoppedYear !== null && std.stoppedMonthIdx !== null;
+                                const isStudentMatched =
+                                  studentSearch.trim().length > 0 &&
+                                  doesStudentMatchQuery(std, studentSearch);
                                 return (
                                   <div
                                     key={std.id}
-                                    className="text-[11px] flex items-center gap-1.5"
+                                    className={`text-[11px] flex items-center gap-1.5 ${
+                                      isStudentMatched
+                                        ? 'bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5'
+                                        : ''
+                                    }`}
                                   >
                                     <span
                                       className={`font-medium font-malayalam ${

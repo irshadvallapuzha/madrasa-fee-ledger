@@ -986,3 +986,69 @@ export function getPaymentsForDate(params: {
     familyCount,
   };
 }
+
+export interface StudentSearchMatch {
+  resident: Resident;
+  student: Student;
+  yearSerial: number;
+  isStopped: boolean;
+}
+
+/**
+ * Checks if a student matches a free-text student query across student name and class.
+ */
+export function doesStudentMatchQuery(student: Student, query: string): boolean {
+  const clean = query.toLowerCase().trim();
+  if (!clean) return true;
+  const haystack = `${student.name || ''} ${student.class || ''}`.toLowerCase();
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
+/**
+ * Finds all students in the selected year matching the search query,
+ * returning each student together with their class and parent resident.
+ */
+export function searchStudentsForYear(
+  residents: Resident[],
+  query: string,
+  year: number,
+  getMemberSerialForYear: (resident: Resident, yr: number) => number
+): StudentSearchMatch[] {
+  const clean = query.toLowerCase().trim();
+  if (!clean) return [];
+
+  const results: StudentSearchMatch[] = [];
+  residents.forEach((resident) => {
+    const yearStudents = getStudentsForYear(resident, year).filter(
+      (s) =>
+        s.joinedYear <= year &&
+        (s.stoppedYear === null || s.stoppedYear >= year)
+    );
+    const yearSerial = getMemberSerialForYear(resident, year);
+    yearStudents.forEach((student) => {
+      if (doesStudentMatchQuery(student, clean)) {
+        const isStopped =
+          student.stoppedYear !== null && student.stoppedMonthIdx !== null;
+        results.push({
+          resident,
+          student,
+          yearSerial,
+          isStopped,
+        });
+      }
+    });
+  });
+
+  return results.sort((a, b) => {
+    const aName = (a.student.name || '').toLowerCase();
+    const bName = (b.student.name || '').toLowerCase();
+    const aStarts = aName.startsWith(clean);
+    const bStarts = bName.startsWith(clean);
+    if (aStarts && !bStarts) return -1;
+    if (!aStarts && bStarts) return 1;
+    if (a.isStopped !== b.isStopped) return a.isStopped ? 1 : -1;
+    const nameCmp = aName.localeCompare(bName);
+    return nameCmp !== 0 ? nameCmp : a.yearSerial - b.yearSerial;
+  });
+}

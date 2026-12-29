@@ -18,6 +18,7 @@ import {
   getSelectablePayYears,
   getStudentsForYear,
   normalizeSortedYearMonths,
+  searchStudentsForYear,
   studentExistsInEarlierYear,
 } from '../utils/feeCalculator';
 import { ReceiptData } from './modals/ReceiptModal';
@@ -42,6 +43,7 @@ import {
   X,
 } from 'lucide-react';
 import { StudentInlineEditor } from './StudentInlineEditor';
+import { StudentSearchDropdown } from './StudentSearchDropdown';
 
 interface CollectionDeskProps {
   onShowReceipt: (receiptData: ReceiptData) => void;
@@ -78,6 +80,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
   // Search input state
   const [searchQuery, setSearchQuery] = useState('');
+  const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [historyYear, setHistoryYear] = useState<number>(selectedYear);
 
   // Col 1: Add new student inline form state (default January = full year)
@@ -201,6 +204,11 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
       return getMemberSerialForYear(a, selectedYear) - getMemberSerialForYear(b, selectedYear);
     });
   }, [residents, searchQuery, selectedYear]);
+
+  const studentSearchMatches = useMemo(
+    () => searchStudentsForYear(residents, studentSearchQuery, selectedYear, getMemberSerialForYear),
+    [residents, studentSearchQuery, selectedYear, getMemberSerialForYear]
+  );
 
   const handlePrevResident = () => {
     if (!currentResident) return;
@@ -399,71 +407,129 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-8 overflow-hidden">
-      {/* Top Bar of Collection Desk: Search & Quick Navigation */}
-      <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-        {/* Folio Search Box */}
-        <div className="relative w-full sm:w-80">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-            <Search className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <input
-            type="text"
-            aria-label="Search member by Serial Number, Permanent ID, or Name"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && searchQuery.trim() && filteredResidents.length > 0) {
-                e.preventDefault();
-                setSelectedResidentId(filteredResidents[0].id);
-                setSearchQuery('');
-                setSelectedMonthsToPay([]);
-              }
-            }}
-            placeholder="Search Serial #, Permanent ID, Name..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm"
-          />
-          {searchQuery.trim() && (
-            <div className="absolute top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-20">
-              {filteredResidents.length > 0 ? (
-                filteredResidents.slice(0, 40).map((r) => {
-                  const sl = getMemberSerialForYear(r, selectedYear);
-                  return (
-                    <button
-                      key={r.id}
-                      onClick={() => {
-                        setSelectedResidentId(r.id);
-                        setSearchQuery('');
-                        setSelectedMonthsToPay([]);
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs hover:bg-slate-100 border-b border-slate-100 flex items-center justify-between cursor-pointer"
-                    >
-                      <div>
-                        <span className="font-bold text-slate-900 mr-1.5 font-mono">
-                          #{sl}
-                        </span>
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-1 py-0.2 rounded font-mono mr-1.5 border border-slate-200">
-                          {r.permanentId}
-                        </span>
-                        <span className="font-semibold text-slate-800">{r.name}</span>
-                        {r.englishName && (
-                          <span className="text-slate-600 text-[11px] ml-1.5">
-                            ({r.englishName})
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[10px] bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded font-medium">
-                        {getEnrolledStudentsForYear(r, selectedYear).length > 0
-                          ? `${getEnrolledStudentsForYear(r, selectedYear).length} Students`
-                          : 'Mahallu'}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="p-3 text-xs text-slate-600 text-center">No members matched</div>
-              )}
+      {/* Top Bar of Collection Desk: Member & Student Search + Quick Navigation */}
+      <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 sm:px-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        {/* Dual Search Area: Member Folio Search + Dedicated Student Search */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          {/* Folio / Member Search Box */}
+          <div className="relative w-full sm:w-64 lg:w-72">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+              <Search className="w-4 h-4" aria-hidden="true" />
             </div>
-          )}
+            <input
+              type="text"
+              aria-label="Search member by Serial Number, Permanent ID, or Name"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim() && filteredResidents.length > 0) {
+                  e.preventDefault();
+                  setSelectedResidentId(filteredResidents[0].id);
+                  setSearchQuery('');
+                  setSelectedMonthsToPay([]);
+                }
+              }}
+              placeholder="Search Serial #, Permanent ID, Name..."
+              className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear member search"
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+            {searchQuery.trim() && (
+              <div className="absolute top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-20">
+                {filteredResidents.length > 0 ? (
+                  filteredResidents.slice(0, 40).map((r) => {
+                    const sl = getMemberSerialForYear(r, selectedYear);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedResidentId(r.id);
+                          setSearchQuery('');
+                          setSelectedMonthsToPay([]);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-slate-100 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+                      >
+                        <div>
+                          <span className="font-bold text-slate-900 mr-1.5 font-mono">
+                            #{sl}
+                          </span>
+                          <span className="text-[10px] bg-slate-100 text-slate-600 px-1 py-0.2 rounded font-mono mr-1.5 border border-slate-200">
+                            {r.permanentId}
+                          </span>
+                          <span className="font-semibold text-slate-800">{r.name}</span>
+                          {r.englishName && (
+                            <span className="text-slate-600 text-[11px] ml-1.5">
+                              ({r.englishName})
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded font-medium">
+                          {getEnrolledStudentsForYear(r, selectedYear).length > 0
+                            ? `${getEnrolledStudentsForYear(r, selectedYear).length} Students`
+                            : 'Mahallu'}
+                        </span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="p-3 text-xs text-slate-600 text-center">No members matched</div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dedicated Student Name & Class Search Box */}
+          <div className="relative w-full sm:w-64 lg:w-72">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-700">
+              <GraduationCap className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <input
+              type="text"
+              aria-label="Search student name or class"
+              value={studentSearchQuery}
+              onChange={(e) => setStudentSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && studentSearchQuery.trim() && studentSearchMatches.length > 0) {
+                  e.preventDefault();
+                  setSelectedResidentId(studentSearchMatches[0].resident.id);
+                  setStudentSearchQuery('');
+                  setSelectedMonthsToPay([]);
+                }
+              }}
+              placeholder="Search Student Name, Class..."
+              className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 shadow-sm"
+            />
+            {studentSearchQuery && (
+              <button
+                type="button"
+                aria-label="Clear student search"
+                onClick={() => setStudentSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+            {studentSearchQuery.trim() && (
+              <StudentSearchDropdown
+                year={selectedYear}
+                matches={studentSearchMatches}
+                onSelect={(match) => {
+                  setSelectedResidentId(match.resident.id);
+                  setStudentSearchQuery('');
+                  setSelectedMonthsToPay([]);
+                }}
+              />
+            )}
+          </div>
         </div>
 
         {/* Quick Navigator with Permanent ID & Current Year Serial */}
