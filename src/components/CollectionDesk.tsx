@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import {
   MONTH_NAMES,
@@ -75,6 +75,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
+  const paymentDeskRef = useRef<HTMLDivElement>(null);
 
   // Schedule & payment year state (defaults to header selectedYear, supports multi-year collection)
   const payYears = useMemo(() => getSelectablePayYears(years), [years]);
@@ -364,9 +365,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const yearStudents = getStudentsForYear(currentResident, selectedYear);
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-4 sm:space-y-5 ${selectedMonthsToPay.length > 0 ? 'pb-20 lg:pb-0' : ''}`}>
       {/* Member Detail Header Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm">
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
@@ -374,7 +375,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               setSelectedResidentId(null);
               setSelectedMonthsToPay([]);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 cursor-pointer transition"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 cursor-pointer transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to Master Ledger</span>
@@ -386,12 +387,12 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               onClick={handlePrevResident}
               disabled={currentIndexInList <= 0}
               aria-label="Previous member"
-              className="p-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer flex items-center justify-center"
               title="Previous Member"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums">
+            <span className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums">
               {selectedYear}/#{currentYearSerial} · {currentResident.permanentId}
             </span>
             <button
@@ -399,7 +400,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               onClick={handleNextResident}
               disabled={currentIndexInList < 0 || currentIndexInList >= sortedByYearSerial.length - 1}
               aria-label="Next member"
-              className="p-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer flex items-center justify-center"
               title="Next Member"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -418,7 +419,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
             <button
               type="button"
               onClick={() => onOpenEditResident(currentResident.id)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold cursor-pointer transition"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold cursor-pointer transition"
             >
               <Edit2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
               <span>Edit Member</span>
@@ -1067,28 +1068,28 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 <button
                   type="button"
                   onClick={selectUpToCurrent}
-                  className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Up to Current
                 </button>
                 <button
                   type="button"
                   onClick={selectNext3}
-                  className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Next 3
                 </button>
                 <button
                   type="button"
                   onClick={selectNext6}
-                  className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Next 6
                 </button>
                 <button
                   type="button"
                   onClick={selectAllUnpaid}
-                  className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   All Unpaid ({unpaidMonthIndices.length})
                 </button>
@@ -1097,15 +1098,15 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 <button
                   type="button"
                   onClick={clearSelection}
-                  className="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Clear ({selectedMonthsToPay.length})
                 </button>
               )}
             </div>
 
-            {/* 3x4 Grid of 12 Clickable Month Tiles */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {/* 3x4 Grid on Mobile / 4x3 Grid on Tablet & Desktop */}
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3">
               {MONTH_SHORT_NAMES.map((mShort, idx) => {
                 const mName = MONTH_NAMES[idx];
                 const mStatus = yearlySummaryForSchedule?.months[idx];
@@ -1258,10 +1259,10 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         </div>
 
         {/* RIGHT COLUMN (~35%: Sticky Payment & Receipt Desk) */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-20">
+        <aside ref={paymentDeskRef} className="lg:col-span-4 lg:sticky lg:top-20 scroll-mt-24">
           <form
             onSubmit={handlePaymentSubmit}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
@@ -1302,7 +1303,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 <button
                   type="button"
                   onClick={() => setPaymentMode('Cash')}
-                  className={`py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     paymentMode === 'Cash'
                       ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1314,7 +1315,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                 <button
                   type="button"
                   onClick={() => setPaymentMode('UPI')}
-                  className={`py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     paymentMode === 'UPI'
                       ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1439,7 +1440,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
             <button
               type="submit"
               disabled={selectedMonthsToPay.length === 0}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-2 transition cursor-pointer ${
+              className={`w-full min-h-[48px] py-3 px-4 rounded-xl font-bold text-xs tracking-wide flex items-center justify-center gap-2 transition cursor-pointer ${
                 selectedMonthsToPay.length > 0
                   ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs'
                   : 'bg-slate-200 text-slate-600 cursor-not-allowed'
@@ -1453,6 +1454,30 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           </form>
         </aside>
       </div>
+
+      {/* MOBILE STICKY BOTTOM CHECKOUT BAR (< lg, appears when 1+ months are selected) */}
+      {selectedMonthsToPay.length > 0 && (
+        <div className="lg:hidden fixed bottom-[calc(57px+env(safe-area-inset-bottom))] inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-emerald-200 px-4 py-2.5 shadow-[0_-6px_18px_rgba(6,59,39,0.12)] flex items-center justify-between gap-3 animate-fadeIn">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wide tabular-nums">
+              {selectedMonthsToPay.length} Month{selectedMonthsToPay.length > 1 ? 's' : ''} Selected
+            </div>
+            <div className="text-base font-extrabold text-slate-900 tabular-nums leading-tight">
+              {formatCurrency(multiMonthTotal)}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              paymentDeskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition"
+          >
+            <CreditCard className="w-4 h-4" aria-hidden="true" />
+            <span>Proceed to Pay</span>
+          </button>
+        </div>
+      )}
 
       {/* Student Photo Lightbox (Enrolled Students section only) */}
       {previewStudentPhoto && (

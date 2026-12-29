@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { MONTH_NAMES } from '../types';
+import { MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
 import {
   getEnrolledStudentsForYear,
   searchStudentsForYear,
@@ -14,14 +14,20 @@ import {
   Plus,
   CreditCard,
   GraduationCap,
+  SlidersHorizontal,
+  Calendar,
 } from 'lucide-react';
 
 interface HeaderProps {
   activeView: AppWorkspaceView;
+  tierFilter: 'ALL' | 'STUDENT' | 'MAHALLU';
+  onChangeTierFilter: (tier: 'ALL' | 'STUDENT' | 'MAHALLU') => void;
   onBackToLedger: () => void;
   onOpenMobileMenu: () => void;
   onOpenDirectPay: () => void;
   onOpenAddResident: () => void;
+  onOpenProfile: () => void;
+  onOpenDateLookup: () => void;
 }
 
 const VIEW_LABELS: Record<AppWorkspaceView, string> = {
@@ -33,10 +39,14 @@ const VIEW_LABELS: Record<AppWorkspaceView, string> = {
 
 export const Header: React.FC<HeaderProps> = ({
   activeView,
+  tierFilter,
+  onChangeTierFilter,
   onBackToLedger,
   onOpenMobileMenu,
   onOpenDirectPay,
   onOpenAddResident,
+  onOpenProfile,
+  onOpenDateLookup,
 }) => {
   const {
     years,
@@ -46,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
     setSelectedMonthIdx,
     residents,
     currentUser,
+    institutionProfile,
     selectedResidentId,
     setSelectedResidentId,
     getMemberSerialForYear,
@@ -54,6 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
   const isAdmin = currentUser.role === 'admin';
   const [globalQuery, setGlobalQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
   const memberMatches = useMemo(() => {
     const q = globalQuery.toLowerCase().trim();
@@ -93,6 +105,12 @@ export const Header: React.FC<HeaderProps> = ({
   const currentBreadcrumb = selectedResidentId
     ? 'Member Detail Desk'
     : VIEW_LABELS[activeView];
+
+  const userInitials = useMemo(() => {
+    if (isAdmin) return 'AD';
+    const raw = (currentUser.name || currentUser.username || 'US').trim().toUpperCase();
+    return raw.replace(/[^A-Z]/g, '').slice(0, 2) || 'US';
+  }, [isAdmin, currentUser]);
 
   const handleSelectResident = (residentId: string) => {
     setSelectedResidentId(residentId);
@@ -139,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelectResident(r.id)}
-                      className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] text-left px-3 py-2 text-xs hover:bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -178,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelectResident(match.resident.id)}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50/70 border-b border-slate-100 cursor-pointer"
+                    className="w-full min-h-[44px] text-left px-3 py-2 text-xs hover:bg-emerald-50/70 border-b border-slate-100 cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span
@@ -211,19 +229,199 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-      <div className="h-16 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
-        {/* Left: Hamburger (mobile) + Back button (Member Detail) or Breadcrumb */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+    <header className="sticky top-0 z-30 print:hidden">
+      {/* MOBILE COMPACT DEEP EMERALD TOP BAR (< 1024px) */}
+      <div className="lg:hidden bg-[#063B27] text-white h-14 px-2.5 flex items-center justify-between gap-2 shadow-sm">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {selectedResidentId ? (
+            <button
+              type="button"
+              onClick={onBackToLedger}
+              aria-label="Back to Master Ledger"
+              className="min-w-[44px] min-h-[44px] -ml-1 px-2 inline-flex items-center justify-center gap-1 rounded-xl text-white hover:bg-white/10 cursor-pointer shrink-0 text-xs font-bold"
+            >
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+              <span className="sr-only">Back</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              aria-label="Open navigation menu"
+              className="min-w-[44px] min-h-[44px] -ml-1 inline-flex items-center justify-center rounded-xl text-white hover:bg-white/10 cursor-pointer shrink-0"
+            >
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
+
+          <div className="w-8 h-8 rounded-full bg-emerald-950/90 ring-1 ring-emerald-400/50 overflow-hidden shrink-0">
+            <img
+              src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
+              alt={institutionProfile.institutionName}
+              width={32}
+              height={32}
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div className="min-w-0">
+            <div className="font-bold text-[11px] tracking-tight text-white truncate uppercase leading-tight">
+              {selectedResidentId ? 'Member Detail Desk' : 'IRSHADUSWIBYAN MADRASA'}
+            </div>
+            <div className="text-[10px] text-emerald-200 font-medium truncate leading-tight">
+              Reg No: {institutionProfile.regNo || '3774'} · {VIEW_LABELS[activeView]}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Compact Year · Month Pill + User Avatar */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="inline-flex items-center bg-emerald-950/75 border border-emerald-400/35 rounded-full px-2 min-h-[36px] text-[11px] font-bold text-white tabular-nums">
+            <select
+              aria-label="Select Year"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              className="bg-transparent text-white font-bold focus:outline-none cursor-pointer pr-0.5 tabular-nums"
+            >
+              {years.map((y) => (
+                <option key={y} value={y} className="text-slate-900 bg-white">
+                  {y}
+                </option>
+              ))}
+            </select>
+            <span className="text-emerald-300 px-0.5" aria-hidden="true">·</span>
+            <select
+              aria-label="Select Month"
+              value={selectedMonthIdx}
+              onChange={(e) => setSelectedMonthIdx(Number(e.target.value))}
+              className="bg-transparent text-emerald-200 font-bold focus:outline-none cursor-pointer pl-0.5"
+            >
+              {MONTH_SHORT_NAMES.map((mShort, idx) => (
+                <option key={mShort} value={idx} className="text-slate-900 bg-white">
+                  {mShort}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Open navigation menu"
-            className="lg:hidden p-2 -ml-1 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+            onClick={onOpenProfile}
+            aria-label="Open profile"
+            className="w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-300/60 text-white text-[11px] font-extrabold flex items-center justify-center overflow-hidden cursor-pointer shrink-0"
           >
-            <Menu className="w-5 h-5" aria-hidden="true" />
+            {currentUser.photoUrl ? (
+              <img
+                src={currentUser.photoUrl}
+                alt={currentUser.name}
+                width={36}
+                height={36}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              userInitials
+            )}
           </button>
+        </div>
+      </div>
 
+      {/* MOBILE SEARCH BAR + QUICK FILTER POPOVER (< 1024px) */}
+      <div className="lg:hidden bg-white border-b border-slate-200 px-3 py-2.5">
+        <div className="flex items-center gap-2 relative">
+          <div className="relative flex-1">
+            <Search
+              className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              aria-label="Search Serial #, Permanent ID, Member Name, or Student Name"
+              placeholder="Search Sl #, ID, Member or Student..."
+              value={globalQuery}
+              onFocus={() => setIsSearchOpen(true)}
+              onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}
+              onKeyDown={handleKeyDownSearch}
+              onChange={(e) => {
+                setGlobalQuery(e.target.value);
+                setIsSearchOpen(true);
+              }}
+              className="w-full min-h-[44px] pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+            {globalQuery && (
+              <button
+                type="button"
+                aria-label="Clear mobile search"
+                onClick={() => {
+                  setGlobalQuery('');
+                  setIsSearchOpen(false);
+                }}
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+
+            {renderSearchDropdown()}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Toggle category and date filters"
+            aria-expanded={isMobileFilterOpen}
+            onClick={() => setIsMobileFilterOpen((prev) => !prev)}
+            className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer ${
+              isMobileFilterOpen || tierFilter !== 'ALL'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Mobile Quick Filter Dropdown Sheet */}
+        {isMobileFilterOpen && (
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap text-xs animate-fadeIn">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-bold text-slate-600">Tier:</span>
+              {(['ALL', 'STUDENT', 'MAHALLU'] as const).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => {
+                    onChangeTierFilter(tier);
+                    setIsMobileFilterOpen(false);
+                  }}
+                  className={`min-h-[36px] px-2.5 py-1 rounded-lg font-bold border transition cursor-pointer ${
+                    tierFilter === tier
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {tier === 'ALL' ? 'All' : tier === 'STUDENT' ? 'Madrasa' : 'Mahallu'}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileFilterOpen(false);
+                onOpenDateLookup();
+              }}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>By Date</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* DESKTOP SLIM STICKY TOP BAR (1024px+) */}
+      <div className="hidden lg:flex bg-white border-b border-slate-200 h-16 px-6 items-center justify-between gap-3">
+        {/* Left: Back button (Member Detail) or Breadcrumb */}
+        <div className="flex items-center gap-3 min-w-0">
           {selectedResidentId ? (
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -232,8 +430,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 cursor-pointer transition shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Back to Master Ledger</span>
-                <span className="sm:hidden">Back</span>
+                <span>Back to Master Ledger</span>
               </button>
               <span className="hidden xl:inline text-sm font-bold text-slate-900 truncate">
                 Member Detail Desk
@@ -241,21 +438,20 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           ) : (
             <div className="min-w-0 flex items-center gap-1.5 text-sm">
-              <span className="hidden xl:inline text-slate-600 font-medium truncate">
+              <span className="text-slate-600 font-medium truncate">
                 Irshaduswibyan Madrasa
               </span>
-              <span className="hidden xl:inline text-slate-400">/</span>
-              <h2 className="font-bold text-slate-900 truncate text-sm sm:text-base">
+              <span className="text-slate-400">/</span>
+              <h2 className="font-bold text-slate-900 truncate text-base">
                 {currentBreadcrumb}
               </h2>
             </div>
           )}
         </div>
 
-        {/* Right: Unified Global Search + Year/Month + Add Resident + Pay Directly */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
-          {/* Desktop / Tablet Unified Global Search */}
-          <div className="relative hidden md:block w-56 xl:w-72">
+        {/* Right: Single Global Search + Year/Month + Add Resident + Pay Directly */}
+        <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="relative w-60 xl:w-72">
             <Search
               className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -291,12 +487,11 @@ export const Header: React.FC<HeaderProps> = ({
             {renderSearchDropdown()}
           </div>
 
-          {/* Year Select */}
           <select
             aria-label="Select Year"
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="bg-slate-50 border border-slate-200 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer tabular-nums"
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer tabular-nums"
           >
             {years.map((y) => (
               <option key={y} value={y}>
@@ -305,12 +500,11 @@ export const Header: React.FC<HeaderProps> = ({
             ))}
           </select>
 
-          {/* Month Select */}
           <select
             aria-label="Select Month"
             value={selectedMonthIdx}
             onChange={(e) => setSelectedMonthIdx(Number(e.target.value))}
-            className="bg-slate-50 border border-slate-200 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
           >
             {MONTH_NAMES.map((mName, idx) => (
               <option key={mName} value={idx}>
@@ -319,68 +513,25 @@ export const Header: React.FC<HeaderProps> = ({
             ))}
           </select>
 
-          {/* Add Resident (Admin) */}
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenAddResident}
-              className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-semibold text-xs transition cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-semibold text-xs transition cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
               <span>Add Resident</span>
             </button>
           )}
 
-          {/* Primary Emerald Pay Directly CTA */}
           <button
             type="button"
             onClick={onOpenDirectPay}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition cursor-pointer whitespace-nowrap"
           >
             <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>
-              Pay<span className="hidden sm:inline"> Directly</span>
-            </span>
+            <span>Pay Directly</span>
           </button>
-        </div>
-      </div>
-
-      {/* Compact Mobile Search Bar (< md screens only) */}
-      <div className="md:hidden px-4 pb-2.5">
-        <div className="relative w-full">
-          <Search
-            className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            aria-label="Search Serial #, Permanent ID, Member Name, or Student Name"
-            placeholder="Search Sl #, ID, Member or Student..."
-            value={globalQuery}
-            onFocus={() => setIsSearchOpen(true)}
-            onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}
-            onKeyDown={handleKeyDownSearch}
-            onChange={(e) => {
-              setGlobalQuery(e.target.value);
-              setIsSearchOpen(true);
-            }}
-            className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-          {globalQuery && (
-            <button
-              type="button"
-              aria-label="Clear mobile search"
-              onClick={() => {
-                setGlobalQuery('');
-                setIsSearchOpen(false);
-              }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-
-          {renderSearchDropdown()}
         </div>
       </div>
     </header>

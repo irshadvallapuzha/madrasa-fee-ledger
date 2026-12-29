@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { MONTH_NAMES } from '../types';
+import { MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
 import {
   calculateMonthlyFee,
   calculateYearlySummary,
@@ -18,7 +18,9 @@ import {
   TrendingUp,
   Wallet,
   Receipt,
+  Calendar,
   Eye,
+  X,
 } from 'lucide-react';
 
 function formatShortDateLabel(dateStr: string): string {
@@ -27,7 +29,6 @@ function formatShortDateLabel(dateStr: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
-    year: 'numeric',
   });
 }
 
@@ -45,12 +46,14 @@ export const KpiScorecards: React.FC = () => {
 
   const isCollectorDesk = currentUser.role !== 'admin';
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
+  const activeMonthShort = MONTH_SHORT_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
   const todayStr = useMemo(() => getLocalDateString(), []);
 
   const [collectorSelectedDate, setCollectorSelectedDate] = useState<string>(todayStr);
   const [adminSelectedDate, setAdminSelectedDate] = useState<string>('');
   const [isDateModalOpen, setIsDateModalOpen] = useState<boolean>(false);
+  const [isDatePopoverOpen, setIsDatePopoverOpen] = useState<boolean>(false);
 
   const collectorDateSummary = useMemo(() => {
     if (!isCollectorDesk) return null;
@@ -143,114 +146,136 @@ export const KpiScorecards: React.FC = () => {
 
   if (isCollectorDesk && collectorSummary) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-6">
         {/* 1. Collector's Yearly Collection */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>My {selectedYear} Collection</span>
+        <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+              <span className="sm:hidden">My {selectedYear}</span>
+              <span className="hidden sm:inline">My {selectedYear} Collection</span>
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-              <IndianRupee className="w-4 h-4" aria-hidden="true" />
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-2 sm:mt-3 flex items-baseline gap-2 flex-wrap">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
               {formatCurrency(collectorSummary.yearTotal)}
             </span>
-            <span className="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-semibold">
-              {selectedYear} Total
-            </span>
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600 font-medium tabular-nums">
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] sm:text-xs text-slate-600 font-medium tabular-nums gap-1 flex-wrap">
             <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
-              <Receipt className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              {collectorSummary.yearReceipts} receipts
+              <Receipt className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+              {collectorSummary.yearReceipts} rcpts
             </span>
-            <span>{collectorSummary.yearFamilies} families covered</span>
+            <span className="hidden sm:inline">{collectorSummary.yearFamilies} families</span>
           </div>
         </div>
 
         {/* 2. Collector's Monthly Collection */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <CheckCircle className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>My {activeMonthName} Collection</span>
+        <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+              <span className="sm:hidden">{activeMonthShort} Fee</span>
+              <span className="hidden sm:inline">My {activeMonthName} Collection</span>
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" aria-hidden="true" />
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-2 sm:mt-3 flex items-baseline gap-2 flex-wrap">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
               {formatCurrency(collectorSummary.monthTotal)}
             </span>
-            <span className="text-[11px] bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full font-semibold">
-              {activeMonthName} Fee
-            </span>
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600 font-medium tabular-nums gap-2">
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] sm:text-xs text-slate-600 font-medium tabular-nums gap-1 flex-wrap">
             <span className="font-semibold text-slate-800">
-              {collectorSummary.monthReceipts} receipts · {collectorSummary.monthFamilies} families
+              {collectorSummary.monthReceipts} rcpts
             </span>
-            <span>Cash: {formatCurrency(collectorSummary.cashMonthTotal)}</span>
+            <span className="truncate">Cash {formatCurrency(collectorSummary.cashMonthTotal)}</span>
           </div>
         </div>
 
-        {/* 3. Date Collection & Receipt Book */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow sm:col-span-2 lg:col-span-1">
+        {/* 3. Date Collection & Compact Popover */}
+        <div className="relative col-span-2 lg:col-span-1 bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Coins className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5 truncate">
+              <Coins className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
               <span>
                 {collectorSelectedDate === todayStr
-                  ? 'Today Collection'
+                  ? 'Today'
                   : formatShortDateLabel(collectorSelectedDate)}
               </span>
             </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
-              <Receipt className="w-4 h-4" aria-hidden="true" />
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+              <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-2 sm:mt-3 flex items-baseline gap-2 flex-wrap">
+            <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
               {formatCurrency(collectorSummary.todayTotal)}
             </span>
-            <span className="text-xs text-slate-600 font-medium tabular-nums">
-              {collectorSummary.todayReceipts} receipts · {collectorSummary.bookNo}
+            <span className="text-[11px] sm:text-xs text-slate-600 font-medium tabular-nums">
+              {collectorSummary.todayReceipts} rcpts · {collectorSummary.bookNo}
               {collectorSummary.nextSheetNo !== undefined ? ` #${collectorSummary.nextSheetNo}` : ''}
             </span>
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <input
-                type="date"
-                aria-label="Select date to view collector collection"
-                value={collectorSelectedDate}
-                onChange={(e) => setCollectorSelectedDate(e.target.value || todayStr)}
-                className="text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer"
-              />
-              {collectorSelectedDate !== todayStr && (
-                <button
-                  type="button"
-                  onClick={() => setCollectorSelectedDate(todayStr)}
-                  className="text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg cursor-pointer"
-                >
-                  Today
-                </button>
-              )}
-            </div>
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setIsDatePopoverOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg cursor-pointer transition"
+            >
+              <Calendar className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>Change Date</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsDateModalOpen(true)}
-              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition shrink-0"
+              className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg cursor-pointer transition shrink-0"
             >
               <Eye className="w-3.5 h-3.5" aria-hidden="true" />
               <span>View ({collectorSummary.todayReceipts})</span>
             </button>
           </div>
+
+          {isDatePopoverOpen && (
+            <div className="absolute right-3 bottom-14 z-30 w-60 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 text-xs animate-fadeIn">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">Select Collection Date</span>
+                <button
+                  type="button"
+                  aria-label="Close date selector"
+                  onClick={() => setIsDatePopoverOpen(false)}
+                  className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <input
+                type="date"
+                aria-label="Select date to view collector collection"
+                value={collectorSelectedDate}
+                onChange={(e) => {
+                  setCollectorSelectedDate(e.target.value || todayStr);
+                  setIsDatePopoverOpen(false);
+                }}
+                className="w-full min-h-[38px] text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+              />
+              {collectorSelectedDate !== todayStr && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCollectorSelectedDate(todayStr);
+                    setIsDatePopoverOpen(false);
+                  }}
+                  className="w-full py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                >
+                  Reset to Today
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <DatePaymentsModal
@@ -326,33 +351,34 @@ export const KpiScorecards: React.FC = () => {
       : 0;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      {/* 1. Year Income */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            Year {selectedYear} Income
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-5 sm:mb-6">
+      {/* 1. ANNUAL YEAR INCOME */}
+      <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+            <span className="sm:hidden">Annual {selectedYear}</span>
+            <span className="hidden sm:inline">Year {selectedYear} Income</span>
           </span>
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-            <Wallet className="w-4 h-4" aria-hidden="true" />
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+            <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           </div>
         </div>
-        <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-          <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+        <div className="mt-2 sm:mt-3 flex items-baseline gap-1.5 flex-wrap">
+          <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {formatCurrency(totalYearIncome)}
           </span>
-          <span className="text-xs text-slate-600 font-medium tabular-nums">
+          <span className="hidden sm:inline text-xs text-slate-600 font-medium tabular-nums">
             / {formatCurrency(totalYearExpected)}
           </span>
         </div>
-        <div className="mt-3">
-          <div className="flex items-center justify-between text-[11px] mb-1.5 font-medium">
+        <div className="mt-2.5 sm:mt-3">
+          <div className="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 font-medium gap-1">
             <span className="text-emerald-700 font-bold tabular-nums">{yearPercentage}% Target</span>
-            <span className="text-slate-600 tabular-nums">
+            <span className="hidden sm:inline text-slate-600 tabular-nums">
               Bal: {formatCurrency(Math.max(0, totalYearExpected - totalYearIncome))}
             </span>
           </div>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+          <div className="w-full bg-slate-100 h-1.5 sm:h-2 rounded-full overflow-hidden">
             <div
               className="bg-emerald-600 h-full rounded-full transition-all duration-500"
               style={{ width: `${Math.min(100, yearPercentage)}%` }}
@@ -361,34 +387,35 @@ export const KpiScorecards: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Active Month Collected */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            {activeMonthName} Collected
+      {/* 2. MONTH COLLECTION */}
+      <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+            <span className="sm:hidden">{activeMonthShort} Fee</span>
+            <span className="hidden sm:inline">{activeMonthName} Collected</span>
           </span>
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-            <CheckCircle className="w-4 h-4" aria-hidden="true" />
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+            <CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           </div>
         </div>
-        <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-          <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+        <div className="mt-2 sm:mt-3 flex items-baseline gap-1.5 flex-wrap">
+          <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {formatCurrency(currentMonthObligationCollected)}
           </span>
-          <span className="text-xs text-slate-600 font-medium tabular-nums">
+          <span className="hidden sm:inline text-xs text-slate-600 font-medium tabular-nums">
             / {formatCurrency(currentMonthExpected)}
           </span>
         </div>
-        <div className="mt-3">
-          <div className="flex items-center justify-between text-[11px] mb-1.5 font-medium">
+        <div className="mt-2.5 sm:mt-3">
+          <div className="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 font-medium gap-1">
             <span className="text-emerald-700 font-bold tabular-nums">
-              {monthObligationPercentage}% Collected
+              {monthObligationPercentage}% Paid
             </span>
-            <span className="text-slate-600 tabular-nums">
+            <span className="hidden sm:inline text-slate-600 tabular-nums">
               Due: {formatCurrency(Math.max(0, currentMonthExpected - currentMonthObligationCollected))}
             </span>
           </div>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+          <div className="w-full bg-slate-100 h-1.5 sm:h-2 rounded-full overflow-hidden">
             <div
               className="bg-emerald-600 h-full rounded-full transition-all duration-500"
               style={{ width: `${Math.min(100, monthObligationPercentage)}%` }}
@@ -397,99 +424,140 @@ export const KpiScorecards: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Cash Inflow & Compact By Date Filter */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+      {/* 3. TODAY / INFLOW WITH COMPACT BY DATE POPOVER */}
+      <div className="relative bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
             {adminSelectedDate
               ? adminSelectedDate === todayStr
-                ? 'Today Collection'
+                ? 'Today'
                 : formatShortDateLabel(adminSelectedDate)
-              : `Total in ${activeMonthName}`}
+              : `In ${activeMonthShort}`}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
-            <Coins className="w-4 h-4" aria-hidden="true" />
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+            <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-          <span className="text-2xl font-extrabold text-slate-900 tabular-nums">
+        <div className="mt-2 sm:mt-3 flex items-baseline gap-1.5 flex-wrap">
+          <span className="text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {formatCurrency(
               adminDateSummary ? adminDateSummary.totalAmount : totalCashCollectedInMonth
             )}
           </span>
-          <span className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+          <span className="text-[10px] sm:text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200 tabular-nums">
             {adminSelectedDate
-              ? `${adminDateSummary?.receiptCount || 0} receipts`
-              : `${receiptsCountInMonth} entries`}
+              ? `${adminDateSummary?.receiptCount || 0} rcpts`
+              : `${receiptsCountInMonth} ent.`}
           </span>
         </div>
 
-        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1 min-w-0">
-            <input
-              type="date"
-              aria-label="Select date to view payments"
-              value={adminSelectedDate}
-              onChange={(e) => setAdminSelectedDate(e.target.value)}
-              title="Filter inflow by specific date"
-              className="text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer max-w-[116px]"
-            />
-            {adminSelectedDate && (
-              <button
-                type="button"
-                onClick={() => setAdminSelectedDate('')}
-                className="text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-1.5 py-1 rounded-lg cursor-pointer"
-              >
-                All
-              </button>
-            )}
-          </div>
+        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
+          <button
+            type="button"
+            onClick={() => setIsDatePopoverOpen((v) => !v)}
+            className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-1 rounded-lg cursor-pointer transition"
+          >
+            <Calendar className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+            <span>{adminSelectedDate ? 'Date Set' : 'By Date'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
               if (!adminSelectedDate) setAdminSelectedDate(todayStr);
               setIsDateModalOpen(true);
             }}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg cursor-pointer transition shrink-0"
+            className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg cursor-pointer transition shrink-0"
           >
             <Eye className="w-3 h-3" aria-hidden="true" />
-            <span>{adminDateSummary ? `View (${adminDateSummary.receiptCount})` : 'By Date'}</span>
+            <span>{adminDateSummary ? `(${adminDateSummary.receiptCount})` : 'List'}</span>
           </button>
         </div>
+
+        {isDatePopoverOpen && (
+          <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-30 w-56 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 text-xs animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800">Filter by Date</span>
+              <button
+                type="button"
+                aria-label="Close date filter"
+                onClick={() => setIsDatePopoverOpen(false)}
+                className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <input
+              type="date"
+              aria-label="Select date to view payments"
+              value={adminSelectedDate}
+              onChange={(e) => {
+                setAdminSelectedDate(e.target.value);
+                setIsDatePopoverOpen(false);
+              }}
+              className="w-full min-h-[38px] text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminSelectedDate(todayStr);
+                  setIsDatePopoverOpen(false);
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold border border-emerald-200 cursor-pointer"
+              >
+                Today
+              </button>
+              {adminSelectedDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminSelectedDate('');
+                    setIsDatePopoverOpen(false);
+                  }}
+                  className="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-200 cursor-pointer"
+                >
+                  All
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 4. Registered Categories */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-sm transition-shadow flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            Registered Categories
+      {/* 4. FAMILIES & CATEGORIES */}
+      <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
+            <span className="sm:hidden">Families ({totalFolios})</span>
+            <span className="hidden sm:inline">Registered Categories</span>
           </span>
-          <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
-            <GraduationCap className="w-4 h-4" aria-hidden="true" />
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+            <GraduationCap className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
           </div>
         </div>
-        <div className="mt-3 flex items-baseline justify-between gap-2">
+        <div className="mt-2 sm:mt-3 flex items-baseline justify-between gap-1">
           <div>
-            <div className="text-lg font-extrabold text-slate-900 flex items-center gap-1.5 tabular-nums">
+            <div className="text-base sm:text-lg font-extrabold text-slate-900 flex items-baseline gap-1 tabular-nums">
               <span>{studentFamiliesCount}</span>
-              <span className="text-xs font-medium text-slate-600">Students</span>
+              <span className="text-[10px] sm:text-xs font-medium text-slate-600">Std</span>
             </div>
-            <div className="text-[11px] text-slate-600 font-medium tabular-nums">
-              ₹{feeRules.find((r) => r.year === selectedYear)?.studentFee || 150}/student
+            <div className="hidden sm:block text-[11px] text-slate-600 font-medium tabular-nums">
+              ₹{feeRules.find((r) => r.year === selectedYear)?.studentFee || 150}/std
             </div>
           </div>
           <div className="text-right">
-            <div className="text-lg font-extrabold text-slate-900 flex items-center justify-end gap-1.5 tabular-nums">
+            <div className="text-base sm:text-lg font-extrabold text-slate-900 flex items-baseline justify-end gap-1 tabular-nums">
               <span>{mahalluFamiliesCount}</span>
-              <span className="text-xs font-medium text-slate-600">Mahallu</span>
+              <span className="text-[10px] sm:text-xs font-medium text-slate-600">Mah.</span>
             </div>
-            <div className="text-[11px] text-slate-600 font-medium tabular-nums">
+            <div className="hidden sm:block text-[11px] text-slate-600 font-medium tabular-nums">
               ₹{feeRules.find((r) => r.year === selectedYear)?.mahalluFee || 100}/mo
             </div>
           </div>
         </div>
-        <div className="mt-3 flex h-2 rounded-full overflow-hidden bg-slate-100">
+        <div className="mt-2.5 sm:mt-3 flex h-1.5 sm:h-2 rounded-full overflow-hidden bg-slate-100">
           <div
             className="bg-emerald-600 h-full"
             style={{

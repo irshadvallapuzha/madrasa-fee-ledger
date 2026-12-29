@@ -1,7 +1,9 @@
 import React, { Suspense, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
+import { getLocalDateString } from '../utils/feeCalculator';
 import { Sidebar, AppWorkspaceView } from './Sidebar';
 import { Header } from './Header';
+import { MobileBottomNav } from './MobileBottomNav';
 import { KpiScorecards } from './KpiScorecards';
 import { CollectionDesk } from './CollectionDesk';
 import { LedgerTable } from './LedgerTable';
@@ -17,6 +19,7 @@ import {
   Cloud,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 
 // Code-split heavy modal dialogs and PDF libraries so initial dashboard loads faster
@@ -56,6 +59,9 @@ const BulkMemberImportModal = React.lazy(() =>
 const ReceiptModal = React.lazy(() =>
   import('./modals/ReceiptModal').then((m) => ({ default: m.ReceiptModal }))
 );
+const DatePaymentsModal = React.lazy(() =>
+  import('./modals/DatePaymentsModal').then((m) => ({ default: m.DatePaymentsModal }))
+);
 
 const AuthenticatedApp: React.FC = () => {
   const {
@@ -76,7 +82,11 @@ const AuthenticatedApp: React.FC = () => {
 
   const isAdmin = currentUser.role === 'admin';
   const [activeView, setActiveView] = useState<AppWorkspaceView>('ledger');
+  const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const [isDateLookupOpen, setIsDateLookupOpen] = useState(false);
+  const [dateLookupValue, setDateLookupValue] = useState(() => getLocalDateString());
 
   const [isDirectPayOpen, setIsDirectPayOpen] = useState(false);
   const [preSelectedResident, setPreSelectedResident] = useState<Resident | null>(null);
@@ -152,6 +162,16 @@ const AuthenticatedApp: React.FC = () => {
         onOpenProfile={() => setIsProfileOpen(true)}
         onOpenAddResident={() => setIsAddResidentOpen(true)}
         onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+        onExportCSV={() => {
+          import('../utils/exportUtils').then(({ exportYearRegisterToCSV }) => {
+            exportYearRegisterToCSV({
+              residents,
+              year: selectedYear,
+              feeRules,
+              getMemberSerialForYear,
+            });
+          });
+        }}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
@@ -160,13 +180,22 @@ const AuthenticatedApp: React.FC = () => {
       <div className="flex-1 lg:pl-[240px] flex flex-col min-w-0 min-h-screen">
         <Header
           activeView={activeView}
+          tierFilter={tierFilter}
+          onChangeTierFilter={(tier) => {
+            setTierFilter(tier);
+            if (selectedResidentId) {
+              setSelectedResidentId(null);
+            }
+          }}
           onBackToLedger={() => setSelectedResidentId(null)}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenDirectPay={() => handleOpenDirectPay()}
           onOpenAddResident={() => setIsAddResidentOpen(true)}
+          onOpenProfile={() => setIsProfileOpen(true)}
+          onOpenDateLookup={() => setIsDateLookupOpen(true)}
         />
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-28 lg:py-6">
           {cloudError && (
             <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -273,6 +302,8 @@ const AuthenticatedApp: React.FC = () => {
           ) : activeView === 'matrix' ? (
             <LedgerTable
               mode="matrix"
+              tierFilter={tierFilter}
+              onChangeTierFilter={setTierFilter}
               onQuickPay={(res) => handleOpenDirectPay(res)}
               onEditResident={handleOpenEditResident}
               onOpenReceipt={handleOpenReceiptFromTable}
@@ -282,6 +313,8 @@ const AuthenticatedApp: React.FC = () => {
               <KpiScorecards />
               <LedgerTable
                 mode="ledger"
+                tierFilter={tierFilter}
+                onChangeTierFilter={setTierFilter}
                 onQuickPay={(res) => handleOpenDirectPay(res)}
                 onEditResident={handleOpenEditResident}
                 onOpenReceipt={handleOpenReceiptFromTable}
@@ -290,7 +323,7 @@ const AuthenticatedApp: React.FC = () => {
           )}
         </main>
 
-        <footer className="bg-white border-t border-slate-200 py-4 text-xs print:hidden">
+        <footer className="bg-white border-t border-slate-200 py-4 pb-24 lg:pb-4 text-xs print:hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-600">
             <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
               <span className="font-bold text-slate-900 uppercase">
@@ -308,6 +341,28 @@ const AuthenticatedApp: React.FC = () => {
         </footer>
       </div>
 
+      {/* Mobile Floating Action Button (Direct Pay Desk) */}
+      {!selectedResidentId && (
+        <button
+          type="button"
+          onClick={() => handleOpenDirectPay()}
+          aria-label="Open Direct Pay Desk"
+          className="lg:hidden fixed bottom-20 right-4 z-30 min-h-[46px] px-4 py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow-lg ring-2 ring-white inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95 print:hidden"
+        >
+          <Zap className="w-4 h-4 fill-emerald-200 text-emerald-200" aria-hidden="true" />
+          <span>Pay</span>
+        </button>
+      )}
+
+      {/* Mobile Sticky Bottom Navigation Bar */}
+      <MobileBottomNav
+        activeView={activeView}
+        hasSelectedResident={Boolean(selectedResidentId)}
+        onSelectView={handleSelectWorkspaceView}
+        onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+        onOpenMore={() => setIsMobileSidebarOpen(true)}
+      />
+
       <ErrorBoundary
         variant="modal"
         onReset={() => {
@@ -324,6 +379,7 @@ const AuthenticatedApp: React.FC = () => {
           setIsNewYearWizardOpen(false);
           setIsStudentPromotionOpen(false);
           setIsBulkImportOpen(false);
+          setIsDateLookupOpen(false);
           setReceiptData(null);
         }}
       >
@@ -436,6 +492,17 @@ const AuthenticatedApp: React.FC = () => {
               isOpen={!!receiptData}
               data={receiptData}
               onClose={() => setReceiptData(null)}
+            />
+          )}
+
+          {isDateLookupOpen && (
+            <DatePaymentsModal
+              isOpen={isDateLookupOpen}
+              onClose={() => setIsDateLookupOpen(false)}
+              selectedDate={dateLookupValue}
+              onDateChange={(nextDate) =>
+                setDateLookupValue(nextDate || getLocalDateString())
+              }
             />
           )}
         </Suspense>

@@ -101,8 +101,8 @@ export const LoginPage: React.FC = () => {
       onFocusCapture={warmupAuth}
       className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-white select-none"
     >
-      {/* Left 50% on Desktop / Top Banner on Mobile: Deep Emerald Institutional Brand Panel */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white px-6 py-10 sm:px-10 lg:px-14 flex flex-col items-center justify-center text-center min-h-[260px] lg:min-h-screen">
+      {/* Left 50% on Desktop / Rounded-Bottom Banner on Mobile: Deep Emerald Institutional Brand Panel */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#063B27] via-emerald-900 to-teal-900 text-white px-6 py-8 rounded-b-3xl lg:rounded-none sm:px-10 lg:px-14 flex flex-col items-center justify-center text-center min-h-[230px] lg:min-h-screen shadow-md lg:shadow-none">
         {/* Subtle low-opacity geometric arch & lattice overlay */}
         <svg
           aria-hidden="true"
@@ -219,7 +219,7 @@ export const LoginPage: React.FC = () => {
                     placeholder="Enter your email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none transition"
+                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none transition"
                   />
                 </div>
               </div>
@@ -246,7 +246,7 @@ export const LoginPage: React.FC = () => {
                     placeholder="Enter password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full min-h-[44px] pl-10 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none transition"
+                    className="w-full min-h-[48px] pl-10 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 focus:outline-none transition"
                   />
                   <button
                     type="button"
@@ -263,7 +263,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[46px] py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm tracking-wide shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm tracking-wide shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>Sign In</span>
@@ -295,7 +295,7 @@ export const LoginPage: React.FC = () => {
                   required
                   value={adminName}
                   onChange={(e) => setAdminName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none"
                 />
               </div>
 
@@ -316,7 +316,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[46px] py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm tracking-wide shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm tracking-wide shadow-sm transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>Complete Setup</span>

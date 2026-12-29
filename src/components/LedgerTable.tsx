@@ -36,6 +36,8 @@ import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
 
 interface LedgerTableProps {
   mode?: 'ledger' | 'matrix';
+  tierFilter?: 'ALL' | 'STUDENT' | 'MAHALLU';
+  onChangeTierFilter?: (tier: 'ALL' | 'STUDENT' | 'MAHALLU') => void;
   onQuickPay: (resident: Resident) => void;
   onEditResident: (residentId: string) => void;
   onOpenReceipt: (paymentDetails: any, resident: Resident, monthName: string) => void;
@@ -43,6 +45,8 @@ interface LedgerTableProps {
 
 export const LedgerTable: React.FC<LedgerTableProps> = ({
   mode = 'ledger',
+  tierFilter: controlledTierFilter,
+  onChangeTierFilter,
   onQuickPay,
   onEditResident,
   onOpenReceipt,
@@ -67,7 +71,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const [tableTab, setTableTab] = useState<'all' | 'collected' | 'pending'>('all');
   const [collectorScope, setCollectorScope] = useState<'month' | 'year'>('month');
   const [adminPaidMode, setAdminPaidMode] = useState<'fee_month' | 'cash_date'>('fee_month');
-  const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
+  const [internalTierFilter, setInternalTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
+  const tierFilter = controlledTierFilter ?? internalTierFilter;
+  const setTierFilter = (next: 'ALL' | 'STUDENT' | 'MAHALLU') => {
+    setInternalTierFilter(next);
+    onChangeTierFilter?.(next);
+  };
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
   const [pendingMatrixPrompt, setPendingMatrixPrompt] = useState<{
@@ -488,8 +497,86 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   return (
     <div className="bg-white rounded-2xl shadow-xs border border-slate-200 mb-10 min-h-[320px]">
       {/* Filter Toolbar */}
-      <div className="p-4 sm:p-5 border-b border-slate-200 bg-white rounded-t-2xl">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div id="ledger-filter-bar" className="p-3.5 sm:p-5 border-b border-slate-200 bg-white rounded-t-2xl">
+        {/* MOBILE HORIZONTALLY SCROLLABLE FILTER PILLS (< md) */}
+        {!isMatrixMode ? (
+          <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 text-xs font-bold whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => {
+                setTableTab('all');
+                setTierFilter('ALL');
+              }}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition cursor-pointer shrink-0 tabular-nums ${
+                tableTab === 'all' && tierFilter === 'ALL'
+                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              All ({residents.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableTab('collected')}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition cursor-pointer shrink-0 tabular-nums ${
+                tableTab === 'collected'
+                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                  : 'bg-emerald-50/70 text-emerald-800 border-emerald-200'
+              }`}
+            >
+              Paid ({paidTabCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableTab('pending')}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition cursor-pointer shrink-0 tabular-nums ${
+                tableTab === 'pending'
+                  ? 'bg-rose-700 text-white border-rose-700 shadow-2xs'
+                  : 'bg-rose-50/70 text-rose-800 border-rose-200'
+              }`}
+            >
+              Pending ({pendingDuesCount})
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTierFilter(tierFilter === 'MAHALLU' ? 'ALL' : 'MAHALLU')
+              }
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition cursor-pointer shrink-0 ${
+                tierFilter === 'MAHALLU'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              Mahallu
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setTierFilter(tierFilter === 'STUDENT' ? 'ALL' : 'STUDENT')
+              }
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full border transition cursor-pointer shrink-0 ${
+                tierFilter === 'STUDENT'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              Madrasa
+            </button>
+          </div>
+        ) : (
+          <div className="md:hidden flex items-center justify-between gap-2 flex-wrap mb-2">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              12-Month Matrix ({selectedYear})
+            </h3>
+            <span className="text-[11px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full tabular-nums">
+              ₹{selectedRule.studentFee}/std · ₹{selectedRule.mahalluFee} Mahallu
+            </span>
+          </div>
+        )}
+
+        {/* DESKTOP / TABLET TOOLBAR (md+) */}
+        <div className={`${isMatrixMode ? 'flex' : 'hidden md:flex'} flex-col lg:flex-row lg:items-center justify-between gap-3`}>
           {!isMatrixMode ? (
             <div className="flex items-center gap-2.5 flex-wrap">
               <div className="inline-flex max-w-full overflow-x-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold whitespace-nowrap border border-slate-200/80">
@@ -502,7 +589,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span>All<span className="hidden sm:inline"> Residents</span></span>
+                  <span>All Residents</span>
                   <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold tabular-nums">
                     {residents.length}
                   </span>
@@ -560,8 +647,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+            <div className="hidden md:flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-base font-extrabold text-slate-900">
                 12-Month Matrix ({selectedYear})
               </h3>
               <span className="text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full tabular-nums">
@@ -576,7 +663,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               aria-label="Filter by category"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as any)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+              className="min-h-[38px] md:min-h-0 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
             >
               <option value="ALL">All Categories</option>
               <option value="STUDENT">Madrasa Students</option>
@@ -593,7 +680,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   getMemberSerialForYear,
                 })
               }
-              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              className="hidden md:flex px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg text-xs font-semibold items-center gap-1.5 transition cursor-pointer"
               title="Download Excel / CSV Register"
             >
               <Download className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
@@ -698,9 +785,160 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
         )}
       </div>
 
-      {/* Render based on Mode: Standard Register Table vs 12-Month Matrix */}
+      {/* Render based on Mode: Standard Register (Mobile Cards + Desktop Table) vs 12-Month Matrix */}
       {!isMatrixMode ? (
-        <div className="overflow-x-auto">
+        <>
+          {/* MOBILE RESIDENT CARDS (< md) */}
+          <div className="md:hidden p-3 space-y-3 bg-slate-50/70">
+            {paginatedData.length > 0 ? (
+              paginatedData.map((resident) => {
+                const slNumber = getMemberSerialForYear(resident, selectedYear);
+                const monthlyCalc = calculateMonthlyFee(
+                  resident,
+                  selectedYear,
+                  selectedMonthIdx,
+                  feeRules
+                );
+                const monthPayment = resident.months[activeMonthKey];
+                const isPaid = !!monthPayment?.paid;
+                const paidAmount = isPaid ? monthPayment.amount : 0;
+                const dueAmount = isPaid
+                  ? Math.max(0, monthlyCalc.fee - paidAmount)
+                  : monthlyCalc.fee;
+                const collectorDetail = collectorDetailsByResident.get(resident.id);
+                const cashDetail = adminCashDateByResident.get(resident.id);
+
+                const yearStudents = getStudentsForYear(resident, selectedYear);
+                const displayStudents = yearStudents.filter(
+                  (s) =>
+                    s.joinedYear <= selectedYear &&
+                    (s.stoppedYear === null || s.stoppedYear >= selectedYear)
+                );
+
+                return (
+                  <div
+                    key={`card-${resident.id}`}
+                    className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3"
+                  >
+                    {/* Top Row: ID + Serial vs Status Pill */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-600 font-mono tabular-nums">
+                        {resident.permanentId} · Serial #{slNumber}
+                      </span>
+
+                      {tableTab === 'collected' && !isAdmin && collectorDetail ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenReceipt(
+                              collectorDetail.samplePayment,
+                              resident,
+                              collectorDetail.monthsLabels.join(', ') || activeMonthKey
+                            )
+                          }
+                          className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-1 rounded-full cursor-pointer tabular-nums"
+                        >
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Paid {formatCurrency(collectorDetail.totalAmount)}</span>
+                        </button>
+                      ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (
+                        <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-1 rounded-full tabular-nums">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Paid {formatCurrency(cashDetail.totalAmount)}</span>
+                        </span>
+                      ) : isPaid ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenReceipt(monthPayment, resident, activeMonthKey)}
+                          className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-1 rounded-full cursor-pointer tabular-nums"
+                        >
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Paid {formatCurrency(paidAmount)}</span>
+                        </button>
+                      ) : monthlyCalc.fee === 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">
+                          Exempt ₹0
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px] px-2.5 py-1 rounded-full tabular-nums">
+                          <Clock className="w-3 h-3" aria-hidden="true" />
+                          <span>Pending {formatCurrency(dueAmount)}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Body: Malayalam Name + English Name + Student/Tier Summary */}
+                    <div>
+                      <div className="font-extrabold text-base text-slate-900 font-malayalam leading-relaxed">
+                        {resident.name}
+                      </div>
+                      {(resident.englishName || resident.houseName) && (
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          {[resident.englishName, resident.houseName].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                      <div className="text-xs text-slate-600 font-medium mt-1.5 flex items-center gap-1.5 flex-wrap">
+                        {displayStudents.length > 0 ? (
+                          <span className="bg-emerald-50/80 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] font-semibold">
+                            {displayStudents.length} Student{displayStudents.length > 1 ? 's' : ''} ·{' '}
+                            {displayStudents.map((s) => s.class).join(', ')}
+                          </span>
+                        ) : (
+                          <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md text-[11px] font-semibold">
+                            {monthlyCalc.isExemptNoFee
+                              ? 'Exempt Tier'
+                              : `Mahallu Tier · ₹${monthlyCalc.fee}`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Action Row: Thumb-Friendly min-h-[44px] Buttons */}
+                    <div className="flex items-center gap-2 pt-1">
+                      {!isPaid && monthlyCalc.fee > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onQuickPay(resident)}
+                          className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center transition cursor-pointer shadow-xs"
+                        >
+                          Pay Now
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedResidentId(resident.id);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                      >
+                        Open Desk
+                      </button>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          aria-label={`Edit Member ${resident.name}`}
+                          onClick={() => onEditResident(resident.id)}
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center transition cursor-pointer shrink-0"
+                        >
+                          <Edit2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-12 text-center text-slate-600 text-sm bg-white rounded-2xl border border-slate-200">
+                No records match the filter criteria.
+              </div>
+            )}
+          </div>
+
+          {/* DESKTOP DATA TABLE (md+) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
               <tr>
@@ -977,14 +1215,15 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               )}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       ) : (
         /* 12-MONTH MATRIX INTERACTIVE GRID VIEW (Sticky first col + Pastel pills) */
         <div className="overflow-auto max-h-[70dvh] relative">
-          <table className="w-full min-w-[1080px] table-fixed text-left text-xs border-separate border-spacing-0">
+          <table className="w-full min-w-[1020px] table-fixed text-left text-xs border-separate border-spacing-0">
             <thead className="bg-slate-50 text-slate-700 uppercase text-[10px] font-bold tracking-wider">
               <tr>
-                <th className="py-3 px-3 sticky top-0 left-0 bg-slate-50 z-30 w-44 sm:w-52 text-left border-b border-r border-slate-200">
+                <th className="py-3 px-2.5 sm:px-3 sticky top-0 left-0 bg-slate-50 z-30 w-36 sm:w-52 text-left border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
                   SL # / Resident Name
                 </th>
                 <th
@@ -996,7 +1235,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 {MONTH_SHORT_NAMES.map((mShort) => (
                   <th
                     key={mShort}
-                    className="py-3 px-1 sticky top-0 bg-slate-50 text-slate-700 z-20 text-center w-16 border-b border-slate-200"
+                    className="py-3 px-1 sticky top-0 bg-slate-50 text-slate-700 z-20 text-center w-14 sm:w-16 border-b border-slate-200"
                   >
                     {mShort}
                   </th>
@@ -1019,7 +1258,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   return (
                     <tr key={resident.id} className="hover:bg-slate-50 transition group">
                       {/* Sticky Combined SL # / Resident Name First Column */}
-                      <td className="py-2 px-3 sticky left-0 bg-white group-hover:bg-slate-50 z-10 w-44 sm:w-52 border-b border-r border-slate-200">
+                      <td className="py-2 px-2.5 sm:px-3 sticky left-0 bg-white group-hover:bg-slate-50 z-10 w-36 sm:w-52 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
                         <div className="flex items-center justify-between gap-1.5">
                           <button
                             type="button"
@@ -1098,7 +1337,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                       monthIdx: m.monthIdx,
                                     });
                                   }}
-                                  className="w-full py-1 px-1 rounded-lg bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border border-emerald-200 hover:border-rose-200 font-bold text-[10px] cursor-pointer transition flex items-center justify-center group/btn tabular-nums"
+                                  className="w-full min-h-[34px] sm:min-h-[28px] py-1 px-1 rounded-lg bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border border-emerald-200 hover:border-rose-200 font-bold text-[10px] cursor-pointer transition flex items-center justify-center group/btn tabular-nums"
                                   title={`Paid ₹${m.paidAmount} (${m.paymentDetails?.staff || 'Checked'}). Click to uncheck`}
                                 >
                                   <span className="md:group-hover/btn:hidden">✓ ₹{m.paidAmount}</span>
@@ -1122,7 +1361,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               </div>
                             ) : m.expectedFee === 0 ? (
                               <span
-                                className="w-full py-1 px-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[10px] flex items-center justify-center"
+                                className="w-full min-h-[34px] sm:min-h-[28px] py-1 px-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[10px] flex items-center justify-center"
                                 title="₹0 (No Mahallu Fee / Not Enrolled)"
                               >
                                 —
@@ -1152,10 +1391,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     });
                                   }
                                 }}
-                                className="w-full py-1 px-1 rounded-lg bg-rose-50 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 font-bold text-[10px] border border-rose-200 hover:border-emerald-200 cursor-pointer transition flex items-center justify-center tabular-nums"
+                                className="w-full min-h-[34px] sm:min-h-[28px] py-1 px-1 rounded-lg bg-rose-50 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 font-bold text-[10px] border border-rose-200 hover:border-emerald-200 cursor-pointer transition flex items-center justify-center tabular-nums"
                                 title={`Due ₹${m.expectedFee}. Click to mark paid`}
                               >
-                                Due ₹{m.expectedFee}
+                                <span className="sm:hidden">Due</span>
+                                <span className="hidden sm:inline">Due ₹{m.expectedFee}</span>
                               </button>
                             )}
                           </td>
@@ -1196,7 +1436,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
               aria-label="Rows per page"
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
-              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer"
+              className="min-h-[40px] sm:min-h-0 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer"
             >
               <option value={25}>25 / page</option>
               <option value={50}>50 / page</option>
@@ -1212,7 +1452,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 aria-label="Previous page"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Prev</span>
@@ -1230,7 +1470,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                     aria-label={`Page ${item}`}
                     aria-current={item === safePage ? 'page' : undefined}
                     onClick={() => setCurrentPage(item)}
-                    className={`min-w-[28px] px-2 py-1 rounded-lg font-bold transition cursor-pointer border tabular-nums ${
+                    className={`min-w-[36px] sm:min-w-[28px] min-h-[40px] sm:min-h-0 px-2 py-1 rounded-lg font-bold transition cursor-pointer border tabular-nums ${
                       item === safePage
                         ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -1246,7 +1486,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 aria-label="Next page"
                 disabled={safePage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />

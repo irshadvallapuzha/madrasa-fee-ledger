@@ -13,6 +13,7 @@ import {
   Shield,
   UserCheck,
   Cloud,
+  Download,
   X,
 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ interface SidebarProps {
   onOpenProfile: () => void;
   onOpenAddResident: () => void;
   onOpenUsthadReport: () => void;
+  onExportCSV?: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -40,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenProfile,
   onOpenAddResident,
   onOpenUsthadReport,
+  onExportCSV,
   isMobileOpen,
   onCloseMobile,
 }) => {
@@ -221,7 +224,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={() => handleModalClick(onOpenAddResident)}
-              className="sm:hidden w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-100/90 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              className="lg:hidden w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-100/90 hover:text-white hover:bg-white/10 transition cursor-pointer"
             >
               <PlusCircle className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
               <span>Add Resident</span>
@@ -230,7 +233,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={() => handleModalClick(onOpenAdmin)}
-              className={navItemClass(false)}
+              className={`${navItemClass(false)} min-h-[44px] lg:min-h-0`}
             >
               <Settings className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
               <span>System Settings &amp; Admin</span>
@@ -239,10 +242,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={() => handleModalClick(onOpenLogin)}
-              className={navItemClass(false)}
+              className={`${navItemClass(false)} min-h-[44px] lg:min-h-0`}
             >
               <KeyRound className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
               <span>Access / Switch User</span>
+            </button>
+          </div>
+        )}
+
+        {onExportCSV && (
+          <div className="lg:hidden pt-3 mt-3 border-t border-emerald-800/60 space-y-1">
+            <button
+              type="button"
+              onClick={() => handleModalClick(onExportCSV)}
+              className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-100/90 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+              <span>Export CSV Register</span>
             </button>
           </div>
         )}
@@ -278,7 +294,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => handleModalClick(onOpenProfile)}
-            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 hover:text-white text-[11px] font-semibold cursor-pointer transition"
+            className="min-h-[44px] lg:min-h-0 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 hover:text-white text-[11px] font-semibold cursor-pointer transition"
           >
             <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Profile</span>
@@ -286,7 +302,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => handleModalClick(logout)}
-            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 hover:text-white border border-rose-400/20 text-[11px] font-semibold cursor-pointer transition"
+            className="min-h-[44px] lg:min-h-0 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 hover:text-white border border-rose-400/20 text-[11px] font-semibold cursor-pointer transition"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Sign Out</span>

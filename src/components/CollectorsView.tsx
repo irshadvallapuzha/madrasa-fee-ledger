@@ -63,7 +63,7 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
           <button
             type="button"
             onClick={onOpenAdmin}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
           >
             <Settings className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Manage Collectors</span>
@@ -164,7 +164,7 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenStaffReportModal(col.name)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer"
+                      className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                       <span>SCR Sheet</span>
@@ -175,7 +175,7 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
                         switchUser(colUser);
                         onSelectLedgerView();
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition"
+                      className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition"
                     >
                       <span>Preview Desk</span>
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -185,7 +185,7 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenUsthadReportModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition"
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>My Collection Report</span>
