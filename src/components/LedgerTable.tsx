@@ -559,9 +559,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-12 min-h-[320px]">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-12 min-h-[320px]">
       {/* Table Toolbar with View Switcher Tabs */}
-      <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/80">
+      <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/80 rounded-t-2xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* View Mode Tabs requested by user */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -1392,7 +1392,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
 
       {/* Pagination Bar (keeps search, filtering, CSV & totals across full dataset while rendering 25-100 DOM rows cleanly) */}
       {totalFiltered > 0 && (
-        <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 rounded-b-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
             <span className="text-slate-600 font-medium">
               Rows <span className="font-bold text-slate-900">{pageStartIdx + 1}–{pageEndIdx}</span> of{' '}

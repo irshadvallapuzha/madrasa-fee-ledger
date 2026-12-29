@@ -22,7 +22,7 @@ export const StudentSearchDropdown: React.FC<StudentSearchDropdownProps> = ({
 }) => {
   return (
     <div
-      className={`absolute top-full ${className} mt-1 max-h-64 overflow-y-auto bg-white border border-emerald-200 rounded-lg shadow-xl z-40`}
+      className={`absolute top-full ${className} mt-1 max-h-64 overflow-y-auto bg-white border border-emerald-200 rounded-lg shadow-2xl ring-1 ring-slate-900/5 z-50`}
     >
       {matches.length > 0 ? (
         <>

@@ -406,9 +406,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     : null;
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-8 overflow-hidden">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-8">
       {/* Top Bar of Collection Desk: Member & Student Search + Quick Navigation */}
-      <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 sm:px-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+      <div className="bg-slate-50 border-b border-slate-200 rounded-t-2xl px-4 py-3 sm:px-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         {/* Dual Search Area: Member Folio Search + Dedicated Student Search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
           {/* Folio / Member Search Box */}
@@ -443,7 +443,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               </button>
             )}
             {searchQuery.trim() && (
-              <div className="absolute top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-20">
+              <div className="absolute top-full left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-2xl ring-1 ring-slate-900/5 z-50">
                 {filteredResidents.length > 0 ? (
                   filteredResidents.slice(0, 40).map((r) => {
                     const sl = getMemberSerialForYear(r, selectedYear);
@@ -605,7 +605,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
       {/* 3-Column Quick Collection Desk (only shown after selecting/searching a member) */}
       {currentResident ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 rounded-b-2xl">
         {/* COLUMN 1: Resident & Student Manager (4 cols) */}
         <div className="lg:col-span-4 p-5 flex flex-col justify-between">
           <div>
@@ -1671,7 +1671,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         </div>
       </div>
       ) : (
-        <div className="px-4 py-4 sm:px-6 bg-white flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+        <div className="px-4 py-4 sm:px-6 bg-white rounded-b-2xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
               <Search className="w-4 h-4" />
