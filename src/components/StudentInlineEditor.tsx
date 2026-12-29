@@ -167,6 +167,7 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
         <div>
           <label className="text-[10px] font-bold text-slate-700 block mb-0.5">Class:</label>
           <select
+            aria-label="Student Class"
             value={studentClass}
             onChange={(e) => setStudentClass(e.target.value)}
             className="w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -182,6 +183,7 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
         <div>
           <label className="text-[10px] font-bold text-slate-700 block mb-0.5">Joined Month:</label>
           <select
+            aria-label="Joined Month"
             value={joinedMonthIdx}
             onChange={(e) => setJoinedMonthIdx(Number(e.target.value))}
             className="w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -244,6 +246,7 @@ export const StudentInlineEditor: React.FC<StudentInlineEditorProps> = ({
                 Stopped Month:
               </label>
               <select
+                aria-label="Stopped Month"
                 value={stoppedMonthIdx}
                 onChange={(e) => setStoppedMonthIdx(Number(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs"

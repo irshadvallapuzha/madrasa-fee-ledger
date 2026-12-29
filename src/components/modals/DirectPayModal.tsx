@@ -463,6 +463,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
               </label>
               {isAdmin ? (
                 <select
+                  aria-label="Select Collector Usthad"
                   value={collectorId}
                   onChange={(e) => handleCollectorChange(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs font-medium"

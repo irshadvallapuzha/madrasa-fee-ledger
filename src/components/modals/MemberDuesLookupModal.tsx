@@ -123,6 +123,7 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
               />
             </div>
             <select
+              aria-label="Select inquiry year"
               value={inquiryYear}
               onChange={(e) => setInquiryYear(Number(e.target.value))}
               className="bg-slate-100 border border-slate-300 rounded-xl px-2.5 py-2 font-bold font-mono text-xs"

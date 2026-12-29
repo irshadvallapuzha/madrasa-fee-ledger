@@ -214,6 +214,7 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
 
             {isAdmin && (
               <select
+                aria-label="Filter payments by collector"
                 value={collectorFilter}
                 onChange={(e) => setCollectorFilter(e.target.value)}
                 className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-800"

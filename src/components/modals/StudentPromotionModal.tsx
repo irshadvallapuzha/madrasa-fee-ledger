@@ -381,6 +381,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                                 <div className="flex items-center gap-1.5 text-xs">
                                   <span className="text-slate-500 text-[11px]">Action:</span>
                                   <select
+                                    aria-label={`Promotion action for ${student.studentName}`}
                                     value={class10Actions[student.studentId] || 'promote'}
                                     onChange={(e) =>
                                       handleClass10ActionChange(

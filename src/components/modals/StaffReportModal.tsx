@@ -16,19 +16,27 @@ import {
 
 interface StaffReportModalProps {
   isOpen: boolean;
+  initialCollector?: string;
   onClose: () => void;
 }
 
 export const StaffReportModal: React.FC<StaffReportModalProps> = ({
   isOpen,
+  initialCollector = 'ALL',
   onClose,
 }) => {
   const { ledgerEntries, collectors, selectedYear, institutionProfile } = useMadrasa();
 
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
-  const [selectedCollector, setSelectedCollector] = useState<string>('ALL');
+  const [selectedCollector, setSelectedCollector] = useState<string>(initialCollector);
   const [selectedDate, setSelectedDate] = useState<string>('');
   const reportBodyRef = useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setSelectedCollector(initialCollector || 'ALL');
+    }
+  }, [isOpen, initialCollector]);
 
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
@@ -145,7 +153,8 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              aria-label="Close staff report modal"
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -158,6 +167,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
             <div className="flex items-center justify-between sm:justify-start gap-2">
               <span className="font-semibold text-slate-700 shrink-0">Filter Month:</span>
               <select
+                aria-label="Filter report by month"
                 value={selectedMonth}
                 disabled={Boolean(selectedDate)}
                 onChange={(e) => setSelectedMonth(e.target.value)}
@@ -177,6 +187,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
                 <input
                   type="date"
+                  aria-label="Filter report by specific date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2 py-1.5 sm:py-1 text-slate-800 font-medium"
@@ -196,6 +207,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
             <div className="flex items-center justify-between sm:justify-start gap-2">
               <span className="font-semibold text-slate-700 shrink-0">Collector Usthad:</span>
               <select
+                aria-label="Filter report by Collector Usthad"
                 value={selectedCollector}
                 onChange={(e) => setSelectedCollector(e.target.value)}
                 className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium"

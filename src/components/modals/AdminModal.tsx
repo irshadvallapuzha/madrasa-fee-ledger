@@ -1040,6 +1040,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-semibold text-slate-700">From:</span>
                     <select
+                      aria-label="Copy students from year"
                       value={copyFromYear}
                       onChange={(e) => setCopyFromYear(Number(e.target.value))}
                       className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 font-bold text-slate-800"
@@ -1057,6 +1058,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-semibold text-slate-700">To Year:</span>
                     <select
+                      aria-label="Copy students to year"
                       value={copyToYear}
                       onChange={(e) => setCopyToYear(Number(e.target.value))}
                       className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1 font-bold text-slate-800"

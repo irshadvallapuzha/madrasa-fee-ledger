@@ -1,11 +1,13 @@
 import React, { Suspense, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
+import { Sidebar, AppWorkspaceView } from './Sidebar';
 import { Header } from './Header';
 import { KpiScorecards } from './KpiScorecards';
 import { CollectionDesk } from './CollectionDesk';
 import { LedgerTable } from './LedgerTable';
+import { StaffReportView } from './StaffReportView';
+import { CollectorsView } from './CollectorsView';
 import { ErrorBoundary } from './ErrorBoundary';
-import { exportYearRegisterToCSV } from '../utils/exportUtils';
 import type { ReceiptData } from './modals/ReceiptModal';
 import { Resident } from '../types';
 import {
@@ -58,16 +60,23 @@ const ReceiptModal = React.lazy(() =>
 const AuthenticatedApp: React.FC = () => {
   const {
     selectedYear,
+    feeRules,
     isCloudAdmin,
+    currentUser,
     institutionProfile,
     residents,
-    feeRules,
+    selectedResidentId,
+    setSelectedResidentId,
     getMemberSerialForYear,
     cloudError,
     dismissCloudError,
     localBackupCount,
     uploadLocalBackupToCloud,
   } = useMadrasa();
+
+  const isAdmin = currentUser.role === 'admin';
+  const [activeView, setActiveView] = useState<AppWorkspaceView>('ledger');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const [isDirectPayOpen, setIsDirectPayOpen] = useState(false);
   const [preSelectedResident, setPreSelectedResident] = useState<Resident | null>(null);
@@ -77,6 +86,7 @@ const AuthenticatedApp: React.FC = () => {
   const [editResidentId, setEditResidentId] = useState<string | null>(null);
 
   const [isStaffReportOpen, setIsStaffReportOpen] = useState(false);
+  const [staffReportCollector, setStaffReportCollector] = useState<string>('ALL');
   const [isUsthadReportOpen, setIsUsthadReportOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -104,15 +114,6 @@ const AuthenticatedApp: React.FC = () => {
     setReceiptData(data);
   };
 
-  const handleExportCSV = () => {
-    exportYearRegisterToCSV({
-      residents,
-      year: selectedYear,
-      feeRules,
-      getMemberSerialForYear,
-    });
-  };
-
   const handleOpenReceiptFromTable = (
     paymentDetails: any,
     resident: Resident,
@@ -133,148 +134,179 @@ const AuthenticatedApp: React.FC = () => {
     });
   };
 
+  const handleSelectWorkspaceView = (view: AppWorkspaceView) => {
+    setSelectedResidentId(null);
+    setActiveView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 font-sans text-slate-800">
-      <Header
-        onOpenDirectPay={() => handleOpenDirectPay()}
-        onOpenAddResident={() => setIsAddResidentOpen(true)}
-        onOpenStaffReport={() => setIsStaffReportOpen(true)}
-        onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex">
+      {/* Left Fixed Emerald Sidebar (Desktop) & Slide-Over Drawer (Mobile) */}
+      <Sidebar
+        activeView={activeView}
+        hasSelectedResident={Boolean(selectedResidentId)}
+        onSelectView={handleSelectWorkspaceView}
         onOpenAdmin={() => setIsAdminOpen(true)}
         onOpenLogin={() => setIsLoginOpen(true)}
         onOpenProfile={() => setIsProfileOpen(true)}
-        onOpenStudentPromotion={() => setIsStudentPromotionOpen(true)}
-        onExportCSV={handleExportCSV}
+        onOpenAddResident={() => setIsAddResidentOpen(true)}
+        onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {cloudError && (
-          <div className="mb-4 p-3 bg-rose-50 border border-rose-300 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-              <span>Cloud Sync Alert: {cloudError}</span>
-            </div>
-            <button
-              type="button"
-              onClick={dismissCloudError}
-              aria-label="Dismiss alert"
-              className="p-1 text-rose-600 hover:text-rose-900 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Main Content Shell */}
+      <div className="flex-1 lg:pl-[240px] flex flex-col min-w-0 min-h-screen">
+        <Header
+          activeView={activeView}
+          onBackToLedger={() => setSelectedResidentId(null)}
+          onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
+          onOpenDirectPay={() => handleOpenDirectPay()}
+          onOpenAddResident={() => setIsAddResidentOpen(true)}
+        />
 
-        {migrationMsg && (
-          <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Cloud className="w-4 h-4 text-emerald-700 flex-shrink-0" />
-              <span>{migrationMsg}</span>
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {cloudError && (
+            <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" aria-hidden="true" />
+                <span>Cloud Sync Alert: {cloudError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={dismissCloudError}
+                aria-label="Dismiss alert"
+                className="p-1 text-rose-700 hover:text-rose-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setMigrationMsg(null)}
-              aria-label="Dismiss notice"
-              className="p-1 text-emerald-700 hover:text-emerald-950 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+          )}
 
-        {isCloudAdmin && !migrationBannerDismissed && localBackupCount > residents.length && (
-          <div className="mb-4 p-3.5 bg-blue-50 border border-blue-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
-            <div className="flex items-start gap-2.5">
-              <Cloud className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" />
-              <div>
-                <div className="font-bold text-blue-950 text-sm">
-                  Found {localBackupCount} Members Saved on This Browser!
+          {migrationMsg && (
+            <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                <span>{migrationMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMigrationMsg(null)}
+                aria-label="Dismiss notice"
+                className="p-1 text-emerald-700 hover:text-emerald-950 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {isCloudAdmin && !migrationBannerDismissed && localBackupCount > residents.length && (
+            <div className="mb-4 p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
+              <div className="flex items-start gap-2.5">
+                <Cloud className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <div className="font-bold text-slate-900 text-sm">
+                    Found {localBackupCount} Members Saved on This Browser
+                  </div>
+                  <p className="text-slate-600">
+                    Cloud currently has {residents.length} members. Upload your saved local register so all devices see all {localBackupCount} families live.
+                  </p>
                 </div>
-                <p className="text-blue-800">
-                  Cloud currently has {residents.length} members. Upload your saved local register so your phone and all devices see all {localBackupCount} families live.
-                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={migratingLocal}
+                  onClick={async () => {
+                    setMigratingLocal(true);
+                    const res = await uploadLocalBackupToCloud();
+                    setMigratingLocal(false);
+                    setMigrationMsg(res.message);
+                    if (res.success) setMigrationBannerDismissed(true);
+                  }}
+                  className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  {migratingLocal ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>Upload {localBackupCount} Members to Cloud</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMigrationBannerDismissed(true)}
+                  aria-label="Dismiss local backup banner"
+                  className="p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+                  title="Dismiss (you can still upload from Admin → Backup)"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                type="button"
-                disabled={migratingLocal}
-                onClick={async () => {
-                  setMigratingLocal(true);
-                  const res = await uploadLocalBackupToCloud();
-                  setMigratingLocal(false);
-                  setMigrationMsg(res.message);
-                  if (res.success) setMigrationBannerDismissed(true);
-                }}
-                className="px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow cursor-pointer"
-              >
-                {migratingLocal ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                <span>Upload {localBackupCount} Members to Cloud</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMigrationBannerDismissed(true)}
-                aria-label="Dismiss local backup banner"
-                className="p-1.5 text-blue-600 hover:text-blue-900 cursor-pointer"
-                title="Dismiss (you can still upload from Admin → Backup)"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          )}
+
+          {/* Primary Active Workspace View */}
+          {selectedResidentId ? (
+            <CollectionDesk
+              onShowReceipt={handleShowReceipt}
+              onOpenEditResident={handleOpenEditResident}
+            />
+          ) : activeView === 'staff_report' && isAdmin ? (
+            <StaffReportView
+              onOpenStaffReportModal={(colName) => {
+                setStaffReportCollector(colName || 'ALL');
+                setIsStaffReportOpen(true);
+              }}
+            />
+          ) : activeView === 'collectors' ? (
+            <CollectorsView
+              onOpenAdmin={() => setIsAdminOpen(true)}
+              onOpenStaffReportModal={(colName) => {
+                setStaffReportCollector(colName || 'ALL');
+                setIsStaffReportOpen(true);
+              }}
+              onOpenUsthadReportModal={() => setIsUsthadReportOpen(true)}
+              onSelectLedgerView={() => handleSelectWorkspaceView('ledger')}
+            />
+          ) : activeView === 'matrix' ? (
+            <LedgerTable
+              mode="matrix"
+              onQuickPay={(res) => handleOpenDirectPay(res)}
+              onEditResident={handleOpenEditResident}
+              onOpenReceipt={handleOpenReceiptFromTable}
+            />
+          ) : (
+            <>
+              <KpiScorecards />
+              <LedgerTable
+                mode="ledger"
+                onQuickPay={(res) => handleOpenDirectPay(res)}
+                onEditResident={handleOpenEditResident}
+                onOpenReceipt={handleOpenReceiptFromTable}
+              />
+            </>
+          )}
+        </main>
+
+        <footer className="bg-white border-t border-slate-200 py-4 text-xs print:hidden">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-600">
+            <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+              <span className="font-bold text-slate-900 uppercase">
+                {institutionProfile.institutionName} · Reg: {institutionProfile.regNo}
+              </span>
+              {(institutionProfile.address || institutionProfile.place) && (
+                <span>· {institutionProfile.address || institutionProfile.place}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-medium">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>Permanent Family IDs (PF-XXX) Enabled</span>
             </div>
           </div>
-        )}
-
-        <KpiScorecards />
-
-        <CollectionDesk
-          onShowReceipt={handleShowReceipt}
-          onOpenEditResident={handleOpenEditResident}
-        />
-
-        <LedgerTable
-          onQuickPay={(res) => handleOpenDirectPay(res)}
-          onEditResident={handleOpenEditResident}
-          onOpenReceipt={handleOpenReceiptFromTable}
-        />
-      </main>
-
-      <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 py-6 text-xs print:hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
-            <img
-              src={institutionProfile.logoUrl || './icon-160.webp?v=4'}
-              alt={institutionProfile.institutionName}
-              width={20}
-              height={20}
-              decoding="async"
-              className="w-5 h-5 rounded-full object-cover border border-emerald-500/40"
-            />
-            <span className="font-serif font-bold text-white tracking-wide uppercase">
-              {institutionProfile.institutionName} • Reg: {institutionProfile.regNo}
-            </span>
-            {(institutionProfile.address || institutionProfile.place) && (
-              <>
-                <span>•</span>
-                <span className="text-slate-400">
-                  {institutionProfile.address || institutionProfile.place}
-                </span>
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <span className="flex items-center gap-1 text-teal-300">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
-              Official Fee Ledger & Register System
-            </span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-400">Permanent Family IDs (PF-XXX) Enabled</span>
-          </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       <ErrorBoundary
         variant="modal"
@@ -296,103 +328,116 @@ const AuthenticatedApp: React.FC = () => {
         }}
       >
         <Suspense fallback={null}>
-        {isUsthadReportOpen && (
-          <UsthadReportModal
-            isOpen={isUsthadReportOpen}
-            onClose={() => setIsUsthadReportOpen(false)}
-          />
-        )}
+          {isUsthadReportOpen && (
+            <UsthadReportModal
+              isOpen={isUsthadReportOpen}
+              onClose={() => setIsUsthadReportOpen(false)}
+            />
+          )}
 
-        {isDirectPayOpen && (
-          <DirectPayModal
-            isOpen={isDirectPayOpen}
-            onClose={() => {
-              setIsDirectPayOpen(false);
-              setPreSelectedResident(null);
-            }}
-            preSelectedResident={preSelectedResident}
-            onShowReceipt={handleShowReceipt}
-          />
-        )}
+          {isDirectPayOpen && (
+            <DirectPayModal
+              isOpen={isDirectPayOpen}
+              onClose={() => {
+                setIsDirectPayOpen(false);
+                setPreSelectedResident(null);
+              }}
+              preSelectedResident={preSelectedResident}
+              onShowReceipt={handleShowReceipt}
+            />
+          )}
 
-        {isAddResidentOpen && (
-          <AddResidentModal
-            isOpen={isAddResidentOpen}
-            onClose={() => setIsAddResidentOpen(false)}
-          />
-        )}
+          {isAddResidentOpen && (
+            <AddResidentModal
+              isOpen={isAddResidentOpen}
+              onClose={() => setIsAddResidentOpen(false)}
+            />
+          )}
 
-        {isEditResidentOpen && (
-          <EditResidentModal
-            isOpen={isEditResidentOpen}
-            residentId={editResidentId}
-            onClose={() => {
-              setIsEditResidentOpen(false);
-              setEditResidentId(null);
-            }}
-          />
-        )}
+          {isEditResidentOpen && (
+            <EditResidentModal
+              isOpen={isEditResidentOpen}
+              residentId={editResidentId}
+              onClose={() => {
+                setIsEditResidentOpen(false);
+                setEditResidentId(null);
+              }}
+            />
+          )}
 
-        {isStaffReportOpen && (
-          <StaffReportModal
-            isOpen={isStaffReportOpen}
-            onClose={() => setIsStaffReportOpen(false)}
-          />
-        )}
+          {isStaffReportOpen && (
+            <StaffReportModal
+              isOpen={isStaffReportOpen}
+              initialCollector={staffReportCollector}
+              onClose={() => {
+                setIsStaffReportOpen(false);
+                setStaffReportCollector('ALL');
+              }}
+            />
+          )}
 
-        {isAdminOpen && (
-          <AdminModal
-            isOpen={isAdminOpen}
-            onClose={() => setIsAdminOpen(false)}
-            onOpenNewYearWizard={() => setIsNewYearWizardOpen(true)}
-            onOpenStudentPromotion={() => setIsStudentPromotionOpen(true)}
-            onExportCSV={handleExportCSV}
-            onOpenBulkImport={() => setIsBulkImportOpen(true)}
-          />
-        )}
+          {isAdminOpen && (
+            <AdminModal
+              isOpen={isAdminOpen}
+              onClose={() => setIsAdminOpen(false)}
+              onOpenNewYearWizard={() => setIsNewYearWizardOpen(true)}
+              onOpenStudentPromotion={() => setIsStudentPromotionOpen(true)}
+              onExportCSV={() => {
+                import('../utils/exportUtils').then(({ exportYearRegisterToCSV }) => {
+                  exportYearRegisterToCSV({
+                    residents,
+                    year: selectedYear,
+                    feeRules,
+                    getMemberSerialForYear,
+                  });
+                });
+              }}
+              onOpenBulkImport={() => setIsBulkImportOpen(true)}
+            />
+          )}
 
-        {isNewYearWizardOpen && (
-          <NewYearWizardModal
-            isOpen={isNewYearWizardOpen}
-            onClose={() => setIsNewYearWizardOpen(false)}
-          />
-        )}
+          {isNewYearWizardOpen && (
+            <NewYearWizardModal
+              isOpen={isNewYearWizardOpen}
+              onClose={() => setIsNewYearWizardOpen(false)}
+            />
+          )}
 
-        {isLoginOpen && (
-          <LoginModal
-            isOpen={isLoginOpen}
-            onClose={() => setIsLoginOpen(false)}
-          />
-        )}
+          {isLoginOpen && (
+            <LoginModal
+              isOpen={isLoginOpen}
+              onClose={() => setIsLoginOpen(false)}
+            />
+          )}
 
-        {isProfileOpen && (
-          <ProfileModal
-            isOpen={isProfileOpen}
-            onClose={() => setIsProfileOpen(false)}
-          />
-        )}
+          {isProfileOpen && (
+            <ProfileModal
+              isOpen={isProfileOpen}
+              onClose={() => setIsProfileOpen(false)}
+            />
+          )}
 
-        {isStudentPromotionOpen && (
-          <StudentPromotionModal
-            isOpen={isStudentPromotionOpen}
-            onClose={() => setIsStudentPromotionOpen(false)}
-          />
-        )}
+          {isStudentPromotionOpen && (
+            <StudentPromotionModal
+              isOpen={isStudentPromotionOpen}
+              onClose={() => setIsStudentPromotionOpen(false)}
+            />
+          )}
 
-        {isBulkImportOpen && (
-          <BulkMemberImportModal
-            isOpen={isBulkImportOpen}
-            onClose={() => setIsBulkImportOpen(false)}
-          />
-        )}
+          {isBulkImportOpen && (
+            <BulkMemberImportModal
+              isOpen={isBulkImportOpen}
+              onClose={() => setIsBulkImportOpen(false)}
+            />
+          )}
 
-        {receiptData && (
-          <ReceiptModal
-            isOpen={!!receiptData}
-            data={receiptData}
-            onClose={() => setReceiptData(null)}
-          />
-        )}
+          {receiptData && (
+            <ReceiptModal
+              isOpen={!!receiptData}
+              data={receiptData}
+              onClose={() => setReceiptData(null)}
+            />
+          )}
         </Suspense>
       </ErrorBoundary>
     </div>

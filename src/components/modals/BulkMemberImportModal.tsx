@@ -515,6 +515,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
                   <Calendar className="w-3.5 h-3.5 text-emerald-300" />
                   <span className="text-[11px] font-bold text-emerald-200">For Year:</span>
                   <select
+                    aria-label="Select import register year"
                     value={importYear}
                     onChange={(e) => handleImportYearChange(Number(e.target.value))}
                     className="bg-slate-900 text-emerald-300 text-xs font-extrabold rounded px-1.5 py-0.5 border border-emerald-500/50 focus:outline-none cursor-pointer"
@@ -721,6 +722,7 @@ export const BulkMemberImportModal: React.FC<BulkMemberImportModalProps> = ({
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-slate-700">Match Members By:</span>
                       <select
+                        aria-label="Match members by"
                         value={matchBy}
                         onChange={(e) => setMatchBy(e.target.value as 'name_id' | 'serial')}
                         className="bg-white border border-emerald-300 rounded-md px-2 py-1 font-semibold text-slate-800"

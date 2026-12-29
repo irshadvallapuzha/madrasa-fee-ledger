@@ -203,6 +203,7 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
         <div className="bg-emerald-900/90 rounded-lg p-2 text-xs flex items-center justify-between border border-emerald-800">
           <span className="text-emerald-300 font-medium">Usthad:</span>
           <select
+            aria-label="Select Collector Usthad"
             value={activeCollectorId}
             disabled={currentUser.role === 'usthad'}
             onChange={(e) => setActiveCollectorId(e.target.value)}

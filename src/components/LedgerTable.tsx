@@ -1,10 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident, Student, CLASSES_LIST } from '../types';
+import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident } from '../types';
 import {
   calculateMonthlyFee,
   calculateYearlySummary,
-  doesStudentMatchQuery,
   formatCurrency,
   formatStudentTimelineLabel,
   getEnrolledStudentsForYear,
@@ -13,7 +12,6 @@ import {
   getStudentsForYear,
   isEntryForCollector,
   isMonthPaymentForCollector,
-  searchStudentsForYear,
 } from '../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -24,36 +22,27 @@ import {
 import { ShareFormatActions } from './ShareFormatActions';
 import { exportYearRegisterToCSV } from '../utils/exportUtils';
 import {
-  Search,
   CheckCircle2,
   Clock,
   Edit2,
-  FileSpreadsheet,
-  Users,
   Download,
-  Zap,
   Receipt,
-  Sparkles,
-  GraduationCap,
-  Lock,
-  Unlock,
   UserCheck,
   Calendar,
-  Copy,
   ChevronLeft,
   ChevronRight,
-  X,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
-import { StudentSearchDropdown } from './StudentSearchDropdown';
 
 interface LedgerTableProps {
+  mode?: 'ledger' | 'matrix';
   onQuickPay: (resident: Resident) => void;
   onEditResident: (residentId: string) => void;
   onOpenReceipt: (paymentDetails: any, resident: Resident, monthName: string) => void;
 }
 
 export const LedgerTable: React.FC<LedgerTableProps> = ({
+  mode = 'ledger',
   onQuickPay,
   onEditResident,
   onOpenReceipt,
@@ -63,7 +52,6 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     collectors,
     ledgerEntries,
     institutionProfile,
-    years,
     selectedYear,
     selectedMonthIdx,
     feeRules,
@@ -73,16 +61,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     toggleMonthPaymentDirect,
     batchSetMonthsPaidDirect,
     updateYearStudentCount,
-    copyYearStudents,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
-  const [tableTab, setTableTab] = useState<'all' | 'collected' | 'pending' | 'matrix'>('all');
+  const [tableTab, setTableTab] = useState<'all' | 'collected' | 'pending'>('all');
   const [collectorScope, setCollectorScope] = useState<'month' | 'year'>('month');
   const [adminPaidMode, setAdminPaidMode] = useState<'fee_month' | 'cash_date'>('fee_month');
-  const [tableSearch, setTableSearch] = useState('');
-  const [studentSearch, setStudentSearch] = useState('');
-  const [showStudentDropdown, setShowStudentDropdown] = useState(false);
   const [tierFilter, setTierFilter] = useState<'ALL' | 'STUDENT' | 'MAHALLU'>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
@@ -92,57 +76,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     serialNumber: number;
   } | null>(null);
 
-  const otherYears = useMemo(
-    () => years.filter((y) => y !== selectedYear).sort((a, b) => a - b),
-    [years, selectedYear]
-  );
-  const [copySourceYear, setCopySourceYear] = useState<number>(() => {
-    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
-    if (selectedYear < maxYr) return maxYr;
-    return years.includes(selectedYear - 1) ? selectedYear - 1 : selectedYear;
-  });
-  const [copyOnlyEmpty, setCopyOnlyEmpty] = useState<boolean>(true);
-  const [copyBannerMsg, setCopyBannerMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    const maxYr = years.length > 0 ? Math.max(...years) : selectedYear;
-    if (selectedYear < maxYr) {
-      setCopySourceYear(maxYr);
-    } else if (years.includes(selectedYear - 1)) {
-      setCopySourceYear(selectedYear - 1);
-    } else if (otherYears.length > 0) {
-      setCopySourceYear(otherYears[otherYears.length - 1]);
-    }
-    setCopyBannerMsg(null);
-  }, [selectedYear, years, otherYears]);
-
-  const handleCopyStudentsIntoSelectedYear = () => {
-    if (!copySourceYear || copySourceYear === selectedYear) return;
-    const scopeLabel = copyOnlyEmpty
-      ? `only families currently at 0 Std in ${selectedYear}`
-      : `all families in ${selectedYear} (replacing ${selectedYear} Std counts)`;
-    if (
-      !window.confirm(
-        `Copy student data from Year ${copySourceYear} to Year ${selectedYear}?\n\n` +
-          `This will save students separately for Year ${selectedYear} (${scopeLabel}).\n` +
-          `Year ${copySourceYear} and all other years stay safely isolated.`
-      )
-    ) {
-      return;
-    }
-    const res = copyYearStudents(copySourceYear, selectedYear, { onlyFillEmpty: copyOnlyEmpty });
-    setCopyBannerMsg(
-      res.updatedCount > 0
-        ? `Copied students from ${copySourceYear} to ${selectedYear} (${res.updatedCount} families saved separately).`
-        : `All families already match or had existing students in ${selectedYear}.`
-    );
-  };
+  const isMatrixMode = mode === 'matrix';
 
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
   const activeMonthShort = MONTH_SHORT_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
 
-  // Details map of members collected by the active Collector
   const collectorDetailsByResident = useMemo(() => {
     const map = new Map<
       string,
@@ -225,7 +164,6 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       );
     });
 
-    // Fallback: include residents whose month records attribute collection to this collector without duplicate ledger inflation
     residents.forEach((res) => {
       if (matchedResidentViaLedger.has(res.id)) return;
       const keysToCheck =
@@ -262,11 +200,17 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     collectorScope,
   ]);
 
-  // Cash payments made during activeMonthName selectedYear (used by Admin "Paid on Date" option)
   const adminCashDateByResident = useMemo(() => {
     const map = new Map<
       string,
-      { totalAmount: number; entriesCount: number; latestDate: string; staff: string; receiptBook: string; receiptNo: string }
+      {
+        totalAmount: number;
+        entriesCount: number;
+        latestDate: string;
+        staff: string;
+        receiptBook: string;
+        receiptNo: string;
+      }
     >();
     if (!isAdmin) return map;
 
@@ -311,7 +255,15 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     [residents, activeMonthKey]
   );
 
-  // Filtered residents list
+  const pendingDuesCount = useMemo(() => {
+    return residents.filter((resident) => {
+      const isPaidThisMonth = !!resident.months[activeMonthKey]?.paid;
+      if (isPaidThisMonth) return false;
+      const calc = calculateMonthlyFee(resident, selectedYear, selectedMonthIdx, feeRules);
+      return calc.fee > 0;
+    }).length;
+  }, [residents, activeMonthKey, selectedYear, selectedMonthIdx, feeRules]);
+
   const filteredData = useMemo(() => {
     return residents
       .slice()
@@ -323,64 +275,36 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       .filter((resident) => {
         const isPaidThisMonth = !!resident.months[activeMonthKey]?.paid;
 
-        if (tableTab === 'collected') {
+        if (!isMatrixMode && tableTab === 'collected') {
           if (!isAdmin) {
             if (!collectorDetailsByResident.has(resident.id)) return false;
           } else if (adminPaidMode === 'cash_date') {
             if (!adminCashDateByResident.has(resident.id)) return false;
-          } else {
-            if (!isPaidThisMonth) return false;
+          } else if (!isPaidThisMonth) {
+            return false;
           }
         }
-        // Tier & pending filter
+
         const activeCalc = calculateMonthlyFee(resident, selectedYear, selectedMonthIdx, feeRules);
-        if (tableTab === 'pending' && (isPaidThisMonth || activeCalc.fee === 0)) return false;
+        if (!isMatrixMode && tableTab === 'pending' && (isPaidThisMonth || activeCalc.fee === 0)) {
+          return false;
+        }
         if (tierFilter === 'STUDENT' && activeCalc.activeCount === 0) return false;
         if (tierFilter === 'MAHALLU' && (activeCalc.activeCount > 0 || activeCalc.isExemptNoFee)) {
           return false;
-        }
-
-        // Text search
-        if (tableSearch.trim()) {
-          const q = tableSearch.toLowerCase().trim();
-          const sl = getMemberSerialForYear(resident, selectedYear).toString();
-          const matchesSerial = sl.includes(q) || resident.permanentId.toLowerCase().includes(q);
-          const matchesName = resident.name.toLowerCase().includes(q);
-          const matchesEnglish = resident.englishName && resident.englishName.toLowerCase().includes(q);
-          const matchesHouse = resident.houseName && resident.houseName.toLowerCase().includes(q);
-          const matchesStudents = getStudentsForYear(resident, selectedYear).some((s) =>
-            s.name.toLowerCase().includes(q)
-          );
-
-          if (!matchesSerial && !matchesName && !matchesEnglish && !matchesHouse && !matchesStudents) {
-            return false;
-          }
-        }
-
-        // Dedicated student name & class search
-        if (studentSearch.trim()) {
-          const yearStudents = getStudentsForYear(resident, selectedYear).filter(
-            (s) =>
-              s.joinedYear <= selectedYear &&
-              (s.stoppedYear === null || s.stoppedYear >= selectedYear)
-          );
-          if (!yearStudents.some((s) => doesStudentMatchQuery(s, studentSearch))) {
-            return false;
-          }
         }
 
         return true;
       });
   }, [
     residents,
+    isMatrixMode,
     tableTab,
     isAdmin,
     adminPaidMode,
     collectorDetailsByResident,
     adminCashDateByResident,
     tierFilter,
-    tableSearch,
-    studentSearch,
     selectedYear,
     selectedMonthIdx,
     activeMonthKey,
@@ -388,13 +312,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     getMemberSerialForYear,
   ]);
 
-  const studentMatches = useMemo(
-    () => searchStudentsForYear(residents, studentSearch, selectedYear, getMemberSerialForYear),
-    [residents, studentSearch, selectedYear, getMemberSerialForYear]
-  );
-
   const tabCollectionTotal = useMemo(() => {
-    if (tableTab !== 'collected') return 0;
+    if (isMatrixMode || tableTab !== 'collected') return 0;
     if (!isAdmin) {
       return filteredData.reduce(
         (sum, r) => sum + (collectorDetailsByResident.get(r.id)?.totalAmount || 0),
@@ -412,6 +331,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       0
     );
   }, [
+    isMatrixMode,
     tableTab,
     isAdmin,
     adminPaidMode,
@@ -424,9 +344,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   useEffect(() => {
     setCurrentPage(1);
   }, [
+    mode,
     tableTab,
-    tableSearch,
-    studentSearch,
     tierFilter,
     selectedYear,
     selectedMonthIdx,
@@ -558,164 +477,106 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     });
   };
 
+  const paidTabCount = !isAdmin
+    ? collectorDetailsByResident.size
+    : adminPaidMode === 'cash_date'
+    ? adminCashDateByResident.size
+    : adminFeePaidCount;
+
+  const selectedRule = getFeeRuleForYear(selectedYear, feeRules);
+
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-12 min-h-[320px]">
-      {/* Table Toolbar with View Switcher Tabs */}
-      <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/80 rounded-t-2xl">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* View Mode Tabs requested by user */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex max-w-full overflow-x-auto bg-slate-200/80 p-0.5 rounded-lg text-xs font-semibold whitespace-nowrap">
-              <button
-                type="button"
-                onClick={() => setTableTab('all')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
-                  tableTab === 'all'
-                    ? 'bg-slate-900 text-emerald-400 shadow-sm font-bold border border-slate-800'
-                    : 'text-slate-700 hover:text-slate-900'
-                }`}
-              >
-                All<span className="hidden sm:inline"> Residents</span> ({residents.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableTab('collected')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer inline-flex items-center gap-1 ${
-                  tableTab === 'collected'
-                    ? 'bg-emerald-700 text-white shadow-sm font-bold'
-                    : 'text-slate-700 hover:text-slate-900'
-                }`}
-              >
-                {!isAdmin ? (
-                  <>
-                    <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Collected ({collectorDetailsByResident.size})</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      Paid in {activeMonthShort} (
-                      {adminPaidMode === 'cash_date'
-                        ? adminCashDateByResident.size
-                        : adminFeePaidCount}
-                      )
-                    </span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableTab('pending')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer ${
-                  tableTab === 'pending'
-                    ? 'bg-rose-700 text-white shadow-sm font-bold'
-                    : 'text-slate-700 hover:text-slate-900'
-                }`}
-              >
-                Pending Dues
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableTab('matrix')}
-                className={`inline-flex px-2.5 sm:px-3 py-1.5 rounded-md transition cursor-pointer items-center gap-1 ${
-                  tableTab === 'matrix'
-                    ? 'bg-slate-950 text-emerald-400 shadow-sm font-bold border border-slate-800'
-                    : 'text-slate-700 hover:text-slate-900'
-                }`}
-                title="12-Month Matrix Register"
-              >
-                <FileSpreadsheet
-                  className={`w-3.5 h-3.5 ${tableTab === 'matrix' ? 'text-emerald-400' : 'text-emerald-700'}`}
-                  aria-hidden="true"
-                />
-                <span>12-Mo Matrix</span>
-              </button>
-            </div>
-
-            <span className="text-xs text-slate-600 font-medium">
-              {totalFiltered > 0 ? (
-                <>
-                  Showing{' '}
-                  <span className="font-bold text-slate-800">
-                    {pageStartIdx + 1}–{pageEndIdx}
-                  </span>{' '}
-                  of <span className="font-bold text-slate-800">{totalFiltered}</span>
-                  {totalFiltered !== residents.length ? ` (${residents.length} total)` : ''}
-                </>
-              ) : (
-                <>Showing <span className="font-bold text-slate-800">0</span> of {residents.length}</>
-              )}
-            </span>
-          </div>
-
-          {/* Search & Tier Filter */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative min-w-[200px]">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search person by Name, Serial Number, or ID"
-                placeholder="Search person by Name, Sl #, ID..."
-                value={tableSearch}
-                onChange={(e) => setTableSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
-              />
-            </div>
-
-            <div className="relative min-w-[210px]">
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-700 absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search student by Name or Class"
-                placeholder="Search Student Name, Class..."
-                value={studentSearch}
-                onFocus={() => setShowStudentDropdown(true)}
-                onBlur={() => {
-                  setTimeout(() => setShowStudentDropdown(false), 150);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setShowStudentDropdown(false);
-                }}
-                onChange={(e) => {
-                  setStudentSearch(e.target.value);
-                  setShowStudentDropdown(true);
-                }}
-                className="w-full pl-8 pr-7 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none"
-              />
-              {studentSearch && (
+    <div className="bg-white rounded-2xl shadow-xs border border-slate-200 mb-10 min-h-[320px]">
+      {/* Filter Toolbar */}
+      <div className="p-4 sm:p-5 border-b border-slate-200 bg-white rounded-t-2xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {!isMatrixMode ? (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="inline-flex max-w-full overflow-x-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold whitespace-nowrap border border-slate-200/80">
                 <button
                   type="button"
-                  aria-label="Clear student filter"
-                  onClick={() => {
-                    setStudentSearch('');
-                    setShowStudentDropdown(false);
-                  }}
-                  className="absolute right-2 top-2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  onClick={() => setTableTab('all')}
+                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    tableTab === 'all'
+                      ? 'bg-white text-slate-900 shadow-xs font-bold border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>All<span className="hidden sm:inline"> Residents</span></span>
+                  <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold tabular-nums">
+                    {residents.length}
+                  </span>
                 </button>
-              )}
-              {showStudentDropdown && studentSearch.trim() && (
-                <StudentSearchDropdown
-                  year={selectedYear}
-                  matches={studentMatches}
-                  limit={35}
-                  className="left-0 right-0 sm:w-72"
-                  onSelect={(match) => {
-                    setSelectedResidentId(match.resident.id);
-                    setShowStudentDropdown(false);
-                    window.scrollTo({ top: 120, behavior: 'smooth' });
-                  }}
-                />
-              )}
+                <button
+                  type="button"
+                  onClick={() => setTableTab('collected')}
+                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    tableTab === 'collected'
+                      ? 'bg-emerald-700 text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {!isAdmin ? (
+                    <>
+                      <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Collected</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Paid in {activeMonthShort}</span>
+                    </>
+                  )}
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                      tableTab === 'collected'
+                        ? 'bg-emerald-800 text-emerald-100'
+                        : 'bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
+                    {paidTabCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTableTab('pending')}
+                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    tableTab === 'pending'
+                      ? 'bg-rose-700 text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Pending Dues</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                      tableTab === 'pending'
+                        ? 'bg-rose-800 text-rose-100'
+                        : 'bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    {pendingDuesCount}
+                  </span>
+                </button>
+              </div>
             </div>
+          ) : (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                12-Month Matrix ({selectedYear})
+              </h3>
+              <span className="text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full tabular-nums">
+                ₹{selectedRule.studentFee}/std · ₹{selectedRule.mahalluFee} Mahallu · ₹0 Exempt
+              </span>
+            </div>
+          )}
 
+          {/* Category Dropdown & Single Export CSV Action */}
+          <div className="flex items-center gap-2 flex-wrap">
             <select
-              aria-label="Filter by Fee Category"
+              aria-label="Filter by category"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as any)}
-              className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none font-medium"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
             >
               <option value="ALL">All Categories</option>
               <option value="STUDENT">Madrasa Students</option>
@@ -732,37 +593,37 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   getMemberSerialForYear,
                 })
               }
-              className="px-2.5 py-1.5 bg-blue-900 hover:bg-blue-800 text-blue-100 border border-blue-700/60 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
               title="Download Excel / CSV Register"
             >
-              <Download className="w-3.5 h-3.5 text-blue-300" />
+              <Download className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
               <span>Export CSV</span>
             </button>
           </div>
         </div>
 
-        {/* Sub-bar for Collector "Collected" details or Admin "Paid in Month" filter */}
-        {tableTab === 'collected' && (
-          <div className="mt-3 pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        {/* Sub-bar for Collector "Collected" details or Admin "Paid in Month" */}
+        {!isMatrixMode && tableTab === 'collected' && (
+          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             {!isAdmin ? (
               <>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-emerald-900 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-emerald-700" />
+                  <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                     <span>Members Collected by {currentUser.name}:</span>
                   </span>
-                  <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
-                    {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
+                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold tabular-nums">
+                    {filteredData.length} Members · {formatCurrency(tabCollectionTotal)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold border border-slate-200">
                     <button
                       type="button"
                       onClick={() => setCollectorScope('month')}
                       className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
                         collectorScope === 'month'
-                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          ? 'bg-white text-emerald-700 font-bold shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -773,7 +634,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       onClick={() => setCollectorScope('year')}
                       className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
                         collectorScope === 'year'
-                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          ? 'bg-white text-emerald-700 font-bold shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -791,22 +652,22 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             ) : (
               <>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-emerald-900 flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-emerald-700" />
+                  <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                     <span>Members Paid in {activeMonthName} {selectedYear}:</span>
                   </span>
-                  <span className="bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
-                    {filteredData.length} Members • {formatCurrency(tabCollectionTotal)}
+                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold tabular-nums">
+                    {filteredData.length} Members · {formatCurrency(tabCollectionTotal)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-[11px] font-semibold">
+                  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold border border-slate-200">
                     <button
                       type="button"
                       onClick={() => setAdminPaidMode('fee_month')}
-                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition tabular-nums ${
                         adminPaidMode === 'fee_month'
-                          ? 'bg-white text-emerald-800 font-bold shadow-xs'
+                          ? 'bg-white text-emerald-700 font-bold shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -815,9 +676,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                     <button
                       type="button"
                       onClick={() => setAdminPaidMode('cash_date')}
-                      className={`px-2.5 py-1 rounded-md cursor-pointer transition ${
+                      className={`px-2.5 py-1 rounded-md cursor-pointer transition tabular-nums ${
                         adminPaidMode === 'cash_date'
-                          ? 'bg-white text-blue-800 font-bold shadow-xs'
+                          ? 'bg-white text-emerald-700 font-bold shadow-2xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -837,27 +698,26 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
         )}
       </div>
 
-      {/* Render based on selected Tab: Standard Table vs 12-Month Matrix */}
-      {tableTab !== 'matrix' ? (
-        /* STANDARD REGISTER LEDGER TABLE */
-        <div className="overflow-auto max-h-[68dvh] sm:max-h-[72vh] relative">
-          <table className="w-full text-left text-xs border-separate border-spacing-0">
-            <thead className="bg-slate-900 text-slate-200 uppercase text-[11px] font-bold tracking-wider">
+      {/* Render based on Mode: Standard Register Table vs 12-Month Matrix */}
+      {!isMatrixMode ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4 w-28 text-emerald-400 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Sl No & ID</th>
-                <th className="py-3 px-4 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Resident Name (Malayalam)</th>
-                <th className="py-3 px-4 sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Students & Status</th>
-                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Active Count</th>
-                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Debit (Due ₹)</th>
-                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Credit (Paid ₹)</th>
-                <th className="py-3 px-4 text-center sticky top-0 bg-slate-900 z-20 border-b border-slate-800">
+                <th className="py-3 px-4 w-24">Sl &amp; ID</th>
+                <th className="py-3 px-4">Resident Name</th>
+                <th className="py-3 px-4">Enrolled Students</th>
+                <th className="py-3 px-4 text-center">Fee Tier</th>
+                <th className="py-3 px-4 text-right">Due (₹)</th>
+                <th className="py-3 px-4 text-right">Paid (₹)</th>
+                <th className="py-3 px-4 text-center">
                   {tableTab === 'collected' && !isAdmin
-                    ? `Collected Details (${collectorScope === 'year' ? selectedYear : activeMonthShort})`
+                    ? `Collected (${collectorScope === 'year' ? selectedYear : activeMonthShort})`
                     : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date'
-                    ? `Paid During ${activeMonthShort}`
-                    : `Status (${activeMonthName})`}
+                    ? `Paid in ${activeMonthShort}`
+                    : `Status (${activeMonthShort})`}
                 </th>
-                <th className="py-3 px-4 text-right sticky top-0 bg-slate-900 z-20 border-b border-slate-800">Actions</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -879,164 +739,137 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   const collectorDetail = collectorDetailsByResident.get(resident.id);
                   const cashDetail = adminCashDateByResident.get(resident.id);
 
+                  const yearStudents = getStudentsForYear(resident, selectedYear);
+                  const displayStudents = yearStudents.filter(
+                    (s) =>
+                      s.joinedYear <= selectedYear &&
+                      (s.stoppedYear === null || s.stoppedYear >= selectedYear)
+                  );
+
                   return (
                     <tr
                       key={resident.id}
-                      className="hover:bg-slate-100/70 transition-colors group"
+                      className="hover:bg-slate-50/90 transition-colors"
                     >
-                      {/* Sl No & Permanent ID */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-extrabold text-slate-900 font-mono text-sm">
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        <div className="font-extrabold text-slate-900 text-sm tabular-nums">
                           #{slNumber}
                         </div>
-                        <div className="text-[10px] text-slate-600 font-mono bg-slate-100 inline-block px-1.5 py-0.2 rounded mt-0.5 border border-slate-200">
+                        <div className="text-[11px] text-slate-600 font-mono mt-0.5 tabular-nums">
                           {resident.permanentId}
                         </div>
                       </td>
 
-                      {/* Resident Name (Malayalam & English) */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 font-malayalam text-sm">
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="font-bold text-slate-900 font-malayalam text-sm leading-relaxed">
                           {resident.name}
                         </div>
-                        <div className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
-                          {resident.englishName && <span>{resident.englishName}</span>}
-                          {resident.houseName && (
-                            <>
-                              <span>•</span>
-                              <span>{resident.houseName}</span>
-                            </>
-                          )}
-                        </div>
+                        {(resident.englishName || resident.houseName) && (
+                          <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap mt-0.5">
+                            {resident.englishName && <span>{resident.englishName}</span>}
+                            {resident.englishName && resident.houseName && <span>·</span>}
+                            {resident.houseName && <span>{resident.houseName}</span>}
+                          </div>
+                        )}
                         {resident.successions && resident.successions.length > 0 && (
-                          <span className="inline-block mt-0.5 text-[10px] bg-blue-50 text-blue-900 px-1.5 py-0.2 rounded font-semibold border border-blue-200">
+                          <span className="inline-block mt-1 text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-semibold border border-slate-200">
                             {resident.successions[0].relation}
                           </span>
                         )}
                       </td>
 
-                      {/* Enrolled Students & Stopped tags */}
-                      <td className="py-3.5 px-4 max-w-xs">
-                        {(() => {
-                          const yearStudents = getStudentsForYear(resident, selectedYear);
-                          const displayStudents = yearStudents.filter(
-                            (s) =>
-                              s.joinedYear <= selectedYear &&
-                              (s.stoppedYear === null || s.stoppedYear >= selectedYear)
-                          );
-                          return displayStudents.length > 0 ? (
-                          <div className="space-y-1">
-                            <div className="space-y-0.5">
-                              {displayStudents.map((std) => {
-                                const isStopped =
-                                  std.stoppedYear !== null && std.stoppedMonthIdx !== null;
-                                const isStudentMatched =
-                                  studentSearch.trim().length > 0 &&
-                                  doesStudentMatchQuery(std, studentSearch);
-                                return (
-                                  <div
-                                    key={std.id}
-                                    className={`text-[11px] flex items-center gap-1.5 ${
-                                      isStudentMatched
-                                        ? 'bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5'
-                                        : ''
+                      <td className="py-3.5 px-4 max-w-xs align-top">
+                        {displayStudents.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {displayStudents.map((std) => {
+                              const isStopped =
+                                std.stoppedYear !== null && std.stoppedMonthIdx !== null;
+                              return (
+                                <div key={std.id} className="text-[11px] flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className={`font-semibold font-malayalam leading-relaxed ${
+                                      isStopped ? 'line-through text-slate-500' : 'text-slate-900'
                                     }`}
                                   >
-                                    <span
-                                      className={`font-medium font-malayalam ${
-                                        isStopped
-                                          ? 'line-through text-slate-600'
-                                          : 'text-slate-800'
-                                      }`}
-                                    >
-                                      {std.name}
+                                    {std.name}
+                                  </span>
+                                  <span className="bg-slate-100 text-slate-700 text-[10px] px-1.5 py-0.5 rounded-md font-semibold">
+                                    {std.class}
+                                  </span>
+                                  {isStopped ? (
+                                    <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-md font-medium">
+                                      Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} &apos;{std.stoppedYear?.toString().slice(2)}
                                     </span>
-                                    <span className="bg-slate-100 text-slate-700 text-[10px] px-1 py-0.2 rounded border border-slate-200">
-                                      {std.class}
+                                  ) : std.periods && std.periods.length > 1 ? (
+                                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded-md font-medium">
+                                      {formatStudentTimelineLabel(std)}
                                     </span>
+                                  ) : (
                                     <span
-                                      className="bg-blue-50 text-blue-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-blue-200"
+                                      className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-md"
                                       title={`Started ${MONTH_NAMES[std.joinedMonthIdx ?? 0]} ${std.joinedYear}`}
                                     >
-                                      Started {MONTH_SHORT_NAMES[std.joinedMonthIdx ?? 0]} '{String(std.joinedYear).slice(2)}
+                                      From {MONTH_SHORT_NAMES[std.joinedMonthIdx ?? 0]} &apos;{String(std.joinedYear).slice(2)}
                                     </span>
-                                    {isStopped ? (
-                                      <span className="bg-slate-100 text-slate-700 text-[9px] px-1 py-0.2 rounded font-semibold border border-slate-300">
-                                        Stopped {MONTH_SHORT_NAMES[std.stoppedMonthIdx ?? 0]} '{std.stoppedYear?.toString().slice(2)}
-                                      </span>
-                                    ) : std.periods && std.periods.length > 1 ? (
-                                      <span className="bg-emerald-50 text-emerald-800 text-[9px] px-1 py-0.2 rounded font-semibold border border-emerald-200">
-                                        {formatStudentTimelineLabel(std)}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                             {isAdmin && (
                               <button
                                 type="button"
                                 onClick={() => onEditResident(resident.id)}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded transition cursor-pointer"
-                                title="Edit Student Names & Details"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                               >
-                                <Edit2 className="w-2.5 h-2.5" />
+                                <Edit2 className="w-3 h-3" aria-hidden="true" />
                                 <span>Edit Students</span>
                               </button>
                             )}
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] text-slate-600 italic">
-                              Mahallu Tier (No active students in {selectedYear})
+                            <span className="text-xs text-slate-600">
+                              Mahallu Tier ({selectedYear})
                             </span>
                             {isAdmin && (
                               <button
                                 type="button"
                                 onClick={() => onEditResident(resident.id)}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded transition cursor-pointer"
-                                title="Add or Edit Students"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                               >
-                                <Edit2 className="w-2.5 h-2.5" aria-hidden="true" />
+                                <Edit2 className="w-3 h-3" aria-hidden="true" />
                                 <span>Add / Edit</span>
                               </button>
                             )}
                           </div>
-                        );
-                        })()}
+                        )}
                       </td>
 
-                      {/* Active Count & Monthly Fee */}
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap align-top">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${
                             monthlyCalc.activeCount > 0
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : monthlyCalc.isExemptNoFee
-                              ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600'
                           }`}
                         >
                           {monthlyCalc.activeCount > 0
                             ? `${monthlyCalc.activeCount} Studying (₹${monthlyCalc.fee})`
                             : monthlyCalc.isExemptNoFee
-                            ? 'No Mahallu Fee (₹0)'
-                            : `0 (Mahallu ₹${monthlyCalc.fee})`}
+                            ? 'Exempt (₹0)'
+                            : `Mahallu ₹${monthlyCalc.fee}`}
                         </span>
                       </td>
 
-                      {/* Debit (Due ₹) */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-rose-700">
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-rose-700 tabular-nums align-top">
                         {formatCurrency(dueAmount)}
                       </td>
 
-                      {/* Credit (Paid ₹) */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-emerald-700">
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-emerald-700 tabular-nums align-top">
                         {formatCurrency(paidAmount)}
                       </td>
 
-                      {/* Status Badge / Collector or Paid-in-Month Details */}
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap align-top">
                         {tableTab === 'collected' && !isAdmin && collectorDetail ? (
                           <div className="inline-flex flex-col items-center">
                             <button
@@ -1048,33 +881,25 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                   collectorDetail.monthsLabels.join(', ') || activeMonthKey
                                 )
                               }
-                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-0.5 rounded-full cursor-pointer tabular-nums"
                               title="View receipt details"
                             >
                               <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                              <span>{formatCurrency(collectorDetail.totalAmount)} Collected</span>
+                              <span>{formatCurrency(collectorDetail.totalAmount)} Settled</span>
                             </button>
-                            <div className="text-[10px] text-slate-700 font-semibold mt-1">
+                            <div className="text-[11px] text-slate-600 font-medium mt-1 tabular-nums">
                               {collectorDetail.receiptBook} / #{collectorDetail.receiptNo}
-                              {collectorDetail.latestDate ? ` • ${collectorDetail.latestDate}` : ''}
+                              {collectorDetail.latestDate ? ` · ${collectorDetail.latestDate}` : ''}
                             </div>
-                            {collectorDetail.monthsLabels.length > 0 && (
-                              <div className="text-[9px] text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded mt-0.5 max-w-[190px] truncate">
-                                {collectorDetail.monthsLabels.join(', ')}
-                              </div>
-                            )}
                           </div>
                         ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (
                           <div className="inline-flex flex-col items-center">
-                            <span className="inline-flex items-center gap-1 bg-blue-700 text-white font-bold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-0.5 rounded-full tabular-nums">
                               <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                              <span>{formatCurrency(cashDetail.totalAmount)} PAID</span>
+                              <span>{formatCurrency(cashDetail.totalAmount)} Paid</span>
                             </span>
-                            <div className="text-[10px] text-slate-700 font-semibold mt-1">
-                              {cashDetail.staff.split(' ')[0]} • #{cashDetail.receiptNo} • {cashDetail.latestDate}
-                            </div>
-                            <div className="text-[9px] text-slate-600">
-                              {cashDetail.entriesCount} month{cashDetail.entriesCount > 1 ? 's' : ''} paid
+                            <div className="text-[11px] text-slate-600 mt-1 tabular-nums">
+                              {cashDetail.staff.split(' ')[0]} · #{cashDetail.receiptNo} · {cashDetail.latestDate}
                             </div>
                           </div>
                         ) : isPaid ? (
@@ -1082,56 +907,57 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenReceipt(monthPayment, resident, activeMonthKey)}
-                              className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-0.5 rounded-full cursor-pointer"
                               title="Open receipt"
                             >
                               <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                              <span>PAID</span>
+                              <span>Paid</span>
                             </button>
-                            <div className="text-[9px] text-slate-600 mt-0.5">
-                              {monthPayment.staff.split(' ')[0]} • #{monthPayment.receiptSheet}
-                              {monthPayment.date ? ` • ${monthPayment.date}` : ''}
+                            <div className="text-[11px] text-slate-600 mt-1 tabular-nums">
+                              {monthPayment.staff.split(' ')[0]} · #{monthPayment.receiptSheet}
                             </div>
                           </div>
+                        ) : monthlyCalc.fee === 0 ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">
+                            Exempt
+                          </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-800 font-bold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider border border-rose-200">
+                          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 font-bold text-[11px] px-2.5 py-0.5 rounded-full border border-rose-200">
                             <Clock className="w-3 h-3" aria-hidden="true" />
-                            <span>DUE</span>
+                            <span>Due</span>
                           </span>
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap align-top">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedResidentId(resident.id);
-                              window.scrollTo({ top: 120, behavior: 'smooth' });
-                            }}
-                            className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold px-2 py-1 rounded text-[11px] border border-slate-300 transition cursor-pointer"
-                            title="Load in Collection Desk"
-                          >
-                            Open Desk
-                          </button>
-
-                          {!isPaid && (
+                          {!isPaid && monthlyCalc.fee > 0 && (
                             <button
                               type="button"
                               onClick={() => onQuickPay(resident)}
-                              className="bg-gradient-to-r from-emerald-700 to-emerald-800 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold px-2.5 py-1 rounded text-[11px] transition cursor-pointer shadow-sm"
+                              className="bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-600 font-semibold px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer"
                             >
                               Pay Now
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedResidentId(resident.id);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="bg-white hover:bg-slate-50 text-slate-700 font-semibold px-2.5 py-1 rounded-lg text-[11px] border border-slate-300 transition cursor-pointer"
+                          >
+                            Open Desk
+                          </button>
 
                           {isAdmin && (
                             <button
                               type="button"
                               aria-label={`Edit Member ${resident.name}`}
                               onClick={() => onEditResident(resident.id)}
-                              className="p-1 text-slate-600 hover:text-slate-900 transition cursor-pointer"
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                               title="Edit Member"
                             >
                               <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1144,7 +970,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 })
               ) : (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-600">
+                  <td colSpan={8} className="py-12 text-center text-slate-600">
                     No records match the filter criteria.
                   </td>
                 </tr>
@@ -1153,109 +979,81 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           </table>
         </div>
       ) : (
-        /* 12-MONTH MATRIX INTERACTIVE GRID VIEW */
-        <div className="relative">
-          {isAdmin && otherYears.length > 0 && (
-            <div className="px-4 py-2.5 bg-emerald-50/80 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-bold text-emerald-950 flex items-center gap-1.5">
-                  <Copy className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>Year {selectedYear} Students (Saved Separately):</span>
-                </span>
-                <select
-                  aria-label="Select year to copy students from"
-                  value={copySourceYear}
-                  onChange={(e) => setCopySourceYear(Number(e.target.value))}
-                  className="bg-white border border-emerald-300 rounded-md px-2 py-1 text-xs font-bold text-slate-800"
+        /* 12-MONTH MATRIX INTERACTIVE GRID VIEW (Sticky first col + Pastel pills) */
+        <div className="overflow-auto max-h-[70dvh] relative">
+          <table className="w-full min-w-[1080px] table-fixed text-left text-xs border-separate border-spacing-0">
+            <thead className="bg-slate-50 text-slate-700 uppercase text-[10px] font-bold tracking-wider">
+              <tr>
+                <th className="py-3 px-3 sticky top-0 left-0 bg-slate-50 z-30 w-44 sm:w-52 text-left border-b border-r border-slate-200">
+                  SL # / Resident Name
+                </th>
+                <th
+                  className="py-3 px-1 sticky top-0 bg-slate-50 text-slate-700 z-20 w-14 text-center border-b border-r border-slate-200"
+                  title="Type number to update student count"
                 >
-                  {otherYears.map((yr) => (
-                    <option key={yr} value={yr}>
-                      From {yr}
-                    </option>
-                  ))}
-                </select>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={copyOnlyEmpty}
-                    onChange={(e) => setCopyOnlyEmpty(e.target.checked)}
-                    className="rounded text-emerald-700"
-                  />
-                  <span>Only fill 0 Std rows</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleCopyStudentsIntoSelectedYear}
-                  className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded-md font-bold text-[11px] shadow-2xs cursor-pointer transition"
-                >
-                  Copy {copySourceYear} &rarr; {selectedYear}
-                </button>
-              </div>
-              {copyBannerMsg ? (
-                <span className="text-[11px] font-bold text-emerald-800">{copyBannerMsg}</span>
-              ) : (
-                <span className="text-[11px] text-slate-600 font-medium">
-                  Rate ({selectedYear}): ₹{getFeeRuleForYear(selectedYear, feeRules).studentFee}/std •{' '}
-                  ₹{getFeeRuleForYear(selectedYear, feeRules).mahalluFee} Mahallu • ₹0 Exempt
-                </span>
-              )}
-            </div>
-          )}
-          <div className="overflow-auto max-h-[68dvh] sm:max-h-[72vh] relative">
-            <table className="w-full min-w-[1128px] table-fixed text-left text-xs border-separate border-spacing-0">
-              <thead className="bg-slate-950 text-slate-200 uppercase text-[10px] font-bold tracking-wider">
-                <tr>
-                  <th className="py-2.5 px-1.5 sticky top-0 left-0 bg-slate-950 text-emerald-400 z-40 w-16 text-center text-[10px] border-b border-r border-slate-800">
-                    Sl / ID
+                  Std
+                </th>
+                {MONTH_SHORT_NAMES.map((mShort) => (
+                  <th
+                    key={mShort}
+                    className="py-3 px-1 sticky top-0 bg-slate-50 text-slate-700 z-20 text-center w-16 border-b border-slate-200"
+                  >
+                    {mShort}
                   </th>
-                  <th className="py-2.5 px-2.5 sticky top-0 left-16 bg-slate-950 text-slate-200 z-40 w-36 sm:w-44 text-left border-b border-r border-slate-800">
-                    Name
-                  </th>
-                  <th className="py-2.5 px-1 sticky top-0 bg-slate-900 text-sky-300 z-30 w-14 text-center border-b border-r border-slate-800" title="Type number to update student count">
-                    Std
-                  </th>
-                  {MONTH_SHORT_NAMES.map((mShort) => (
-                    <th key={mShort} className="py-2.5 px-1 sticky top-0 bg-slate-950 text-slate-200 z-30 text-center w-14 border-b border-slate-800">
-                      {mShort}
-                    </th>
-                  ))}
-                  <th className="py-2.5 px-2.5 sticky top-0 text-right bg-slate-900 text-emerald-300 z-30 w-24 border-b border-slate-800">Total Paid</th>
-                  <th className="py-2.5 px-2.5 sticky top-0 text-right bg-slate-900 text-rose-400 z-30 w-24 border-b border-slate-800">Annual Due</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedData.length > 0 ? (
-                  paginatedData.map((resident) => {
+                ))}
+                <th className="py-3 px-3 sticky top-0 text-right bg-slate-50 text-emerald-700 z-20 w-24 border-b border-l border-slate-200">
+                  Paid
+                </th>
+                <th className="py-3 px-3 sticky top-0 text-right bg-slate-50 text-rose-700 z-20 w-24 border-b border-slate-200">
+                  Due
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedData.length > 0 ? (
+                paginatedData.map((resident) => {
                   const yearSummary = calculateYearlySummary(resident, selectedYear, feeRules);
                   const slNumber = getMemberSerialForYear(resident, selectedYear);
                   const activeStudentsCount = getEnrolledStudentsForYear(resident, selectedYear).length;
 
                   return (
                     <tr key={resident.id} className="hover:bg-slate-50 transition group">
-                      {/* Sl # on Top, ID Number Stacked Under */}
-                      <td className="py-1.5 px-1.5 font-mono sticky left-0 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap z-20 w-16 text-center border-b border-r border-slate-200">
-                        <div className="font-extrabold text-slate-900 text-xs leading-tight">
-                          #{slNumber}
-                        </div>
-                        <div className="text-[10px] text-slate-600 font-medium leading-none mt-0.5">
-                          {resident.permanentId}
+                      {/* Sticky Combined SL # / Resident Name First Column */}
+                      <td className="py-2 px-3 sticky left-0 bg-white group-hover:bg-slate-50 z-10 w-44 sm:w-52 border-b border-r border-slate-200">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedResidentId(resident.id);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="text-left min-w-0 flex-1 cursor-pointer group/name"
+                            title="Open Member Detail Desk"
+                          >
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-600 font-mono tabular-nums">
+                              <span className="font-bold text-slate-900">#{slNumber}</span>
+                              <span>·</span>
+                              <span>{resident.permanentId}</span>
+                            </div>
+                            <div className="font-bold text-slate-900 font-malayalam text-xs truncate group-hover/name:text-emerald-700 leading-relaxed">
+                              {resident.name}
+                            </div>
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              aria-label={`Edit Member ${resident.name}`}
+                              onClick={() => onEditResident(resident.id)}
+                              className="p-1 text-slate-500 hover:text-slate-900 rounded cursor-pointer shrink-0"
+                              title="Edit Member Details"
+                            >
+                              <Edit2 className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </td>
 
-                      {/* Member Name */}
-                      <td
-                        onClick={() => {
-                          if (isAdmin) onEditResident(resident.id);
-                        }}
-                        className={`py-2 px-2.5 font-bold text-slate-800 font-malayalam sticky left-16 bg-white group-hover:bg-slate-50 shadow-sm whitespace-nowrap truncate w-36 sm:w-44 z-20 border-b border-r border-slate-200 ${
-                          isAdmin ? 'cursor-pointer hover:text-blue-700' : ''
-                        }`}
-                        title={isAdmin ? 'Click to edit member & student details' : resident.name}
-                      >
-                        {resident.name}
-                      </td>
-
-                      {/* Type-a-Number Students Column (No + button, no student details clutter) */}
+                      {/* Editable Student Count */}
                       <td className="py-1.5 px-1 text-center whitespace-nowrap bg-white group-hover:bg-slate-50 border-b border-r border-slate-200 w-14">
                         <input
                           type="number"
@@ -1271,23 +1069,23 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               isNaN(val) ? 0 : Math.max(0, val)
                             );
                           }}
-                          className="w-10 py-1 text-center font-bold text-xs bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-emerald-600 rounded focus:ring-1 focus:ring-emerald-500 focus:outline-none transition shadow-2xs"
+                          className="w-10 py-1 text-center font-bold text-xs tabular-nums bg-slate-50 hover:bg-white focus:bg-white border border-slate-300 focus:border-emerald-600 rounded-md focus:ring-1 focus:ring-emerald-600 focus:outline-none transition"
                           title={`Type student count (0 = ${
                             resident.exemptMahalluFee
-                              ? 'No Mahallu Fee ₹0'
-                              : `Mahallu ₹${getFeeRuleForYear(selectedYear, feeRules).mahalluFee}`
-                          }, 1+ = ₹${getFeeRuleForYear(selectedYear, feeRules).studentFee}/std)`}
+                              ? 'Exempt ₹0'
+                              : `Mahallu ₹${selectedRule.mahalluFee}`
+                          }, 1+ = ₹${selectedRule.studentFee}/std)`}
                         />
                       </td>
 
-                      {/* 12 Months Interactive Direct Check-Off Cells */}
+                      {/* 12 Months Pastel Cells */}
                       {yearSummary.months.map((m) => {
                         const isPaid = m.paid;
 
                         return (
                           <td
                             key={m.monthKey}
-                            className="py-1 px-0.5 text-center whitespace-nowrap border-b border-slate-200"
+                            className="py-1.5 px-1 text-center whitespace-nowrap border-b border-slate-200"
                           >
                             {isPaid ? (
                               <div className="relative group/cell flex items-center justify-center">
@@ -1300,11 +1098,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                       monthIdx: m.monthIdx,
                                     });
                                   }}
-                                  className="w-full py-1.5 px-0.5 rounded bg-emerald-700 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer transition shadow-2xs flex items-center justify-center group/btn active:scale-95"
-                                  title={`Paid ₹${m.paidAmount} (${m.paymentDetails?.staff || 'Checked'}). Click to uncheck / mark unpaid`}
+                                  className="w-full py-1 px-1 rounded-lg bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border border-emerald-200 hover:border-rose-200 font-bold text-[10px] cursor-pointer transition flex items-center justify-center group/btn tabular-nums"
+                                  title={`Paid ₹${m.paidAmount} (${m.paymentDetails?.staff || 'Checked'}). Click to uncheck`}
                                 >
-                                  <span className="md:group-hover/btn:hidden">₹{m.paidAmount}</span>
-                                  <span className="hidden md:group-hover/btn:inline text-[9px]">✕ Uncheck</span>
+                                  <span className="md:group-hover/btn:hidden">✓ ₹{m.paidAmount}</span>
+                                  <span className="hidden md:group-hover/btn:inline text-[9px]">Uncheck</span>
                                 </button>
 
                                 {m.paymentDetails && (
@@ -1315,7 +1113,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                       e.stopPropagation();
                                       onOpenReceipt(m.paymentDetails, resident, m.monthName);
                                     }}
-                                    className="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 bg-slate-950 hover:bg-slate-800 text-emerald-400 rounded-full p-0.5 transition shadow z-10 cursor-pointer"
+                                    className="opacity-0 group-hover/cell:opacity-100 absolute -top-1.5 -right-1 bg-slate-900 text-white rounded-full p-0.5 transition shadow z-10 cursor-pointer"
                                     title="View Full Receipt"
                                   >
                                     <Receipt className="w-2.5 h-2.5" aria-hidden="true" />
@@ -1324,10 +1122,10 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                               </div>
                             ) : m.expectedFee === 0 ? (
                               <span
-                                className="w-full py-1.5 px-0.5 rounded bg-slate-100 text-slate-600 font-semibold text-[10px] border border-slate-200 flex items-center justify-center"
-                                title="₹0 (No Mahallu Fee / Student not started or paused)"
+                                className="w-full py-1 px-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[10px] flex items-center justify-center"
+                                title="₹0 (No Mahallu Fee / Not Enrolled)"
                               >
-                                ₹0
+                                —
                               </span>
                             ) : (
                               <button
@@ -1354,55 +1152,51 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                                     });
                                   }
                                 }}
-                                className="w-full py-1.5 px-0.5 rounded bg-slate-100 hover:bg-emerald-700 text-slate-700 hover:text-white font-semibold text-[11px] border border-dashed border-slate-300 hover:border-emerald-700 cursor-pointer transition shadow-2xs group flex items-center justify-center active:scale-95"
-                                title={`Due ₹${m.expectedFee}. Click to mark paid (prompts if earlier months are unpaid)`}
+                                className="w-full py-1 px-1 rounded-lg bg-rose-50 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 font-bold text-[10px] border border-rose-200 hover:border-emerald-200 cursor-pointer transition flex items-center justify-center tabular-nums"
+                                title={`Due ₹${m.expectedFee}. Click to mark paid`}
                               >
-                                <span className="md:group-hover:hidden">-</span>
-                                <span className="hidden md:group-hover:inline font-bold text-[9px]">
-                                  ✓ ₹{m.expectedFee}
-                                </span>
+                                Due ₹{m.expectedFee}
                               </button>
                             )}
                           </td>
                         );
                       })}
 
-                      <td className="py-2.5 px-3 text-right font-extrabold text-emerald-800 whitespace-nowrap bg-emerald-50/50 border-b border-slate-200">
+                      <td className="py-2 px-3 text-right font-bold text-emerald-700 whitespace-nowrap border-b border-l border-slate-200 tabular-nums">
                         {formatCurrency(yearSummary.totalPaid)}
                       </td>
 
-                      <td className="py-2.5 px-3 text-right font-extrabold text-rose-700 whitespace-nowrap bg-rose-50/50 border-b border-slate-200">
+                      <td className="py-2 px-3 text-right font-bold text-rose-700 whitespace-nowrap border-b border-slate-200 tabular-nums">
                         {formatCurrency(yearSummary.totalDue)}
                       </td>
                     </tr>
                   );
                 })
-                ) : (
-                  <tr>
-                    <td colSpan={17} className="py-10 text-center text-slate-600">
-                      No records match the filter criteria.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              ) : (
+                <tr>
+                  <td colSpan={16} className="py-12 text-center text-slate-600">
+                    No records match the filter criteria.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Pagination Bar (keeps search, filtering, CSV & totals across full dataset while rendering 25-100 DOM rows cleanly) */}
+      {/* Pagination Bar */}
       {totalFiltered > 0 && (
         <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 rounded-b-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-slate-600 font-medium">
-              Rows <span className="font-bold text-slate-900">{pageStartIdx + 1}–{pageEndIdx}</span> of{' '}
+            <span className="text-slate-600 font-medium tabular-nums">
+              Showing <span className="font-bold text-slate-900">{pageStartIdx + 1}–{pageEndIdx}</span> of{' '}
               <span className="font-bold text-slate-900">{totalFiltered}</span>
             </span>
             <select
               aria-label="Rows per page"
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
-              className="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer"
             >
               <option value={25}>25 / page</option>
               <option value={50}>50 / page</option>
@@ -1418,7 +1212,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 aria-label="Previous page"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Prev</span>
@@ -1436,9 +1230,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                     aria-label={`Page ${item}`}
                     aria-current={item === safePage ? 'page' : undefined}
                     onClick={() => setCurrentPage(item)}
-                    className={`min-w-[28px] px-2 py-1 rounded-md font-bold transition cursor-pointer border ${
+                    className={`min-w-[28px] px-2 py-1 rounded-lg font-bold transition cursor-pointer border tabular-nums ${
                       item === safePage
-                        ? 'bg-slate-900 text-emerald-400 border-slate-900 shadow-xs'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                     }`}
                   >
@@ -1452,7 +1246,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 aria-label="Next page"
                 disabled={safePage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />

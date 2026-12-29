@@ -3,24 +3,29 @@
 @tailwind utilities;
 
 @font-face {
-  font-family: 'Inter Fallback';
+  font-family: 'Plus Jakarta Fallback';
   src: local('Arial'), local('Segoe UI'), local('Roboto'), local('Helvetica Neue');
-  size-adjust: 107%;
-  ascent-override: 90%;
+  size-adjust: 103%;
+  ascent-override: 92%;
   descent-override: 22%;
   line-gap-override: 0%;
 }
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-800 antialiased font-sans;
-    font-family: 'Inter', 'Inter Fallback', 'Adobe Caslon Pro', 'Caslon', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    @apply bg-slate-50 text-slate-900 antialiased font-sans;
+    font-family: 'Plus Jakarta Sans', 'Plus Jakarta Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 }
 
-/* Typography for Malayalam & Adobe Caslon Pro names */
+/* Typography for Malayalam names with generous line height so vowel signs never clip */
 .font-malayalam, .font-member-name {
-  font-family: 'Adobe Caslon Pro', 'Caslon', 'Noto Sans Malayalam', 'Manjari', 'Gayathri', serif, sans-serif;
+  font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom Print Styles for Official Form SCR-2026 and Receipt Vouchers */
@@ -30,7 +35,7 @@
     color: black !important;
   }
 
-  header, footer, .no-print {
+  header, footer, aside, .no-print {
     display: none !important;
   }
 
@@ -40,7 +45,6 @@
   }
 }
 
-/* Smooth fade-in animation for dialogs */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -56,20 +60,20 @@
   animation: fadeIn 0.15s ease-out forwards;
 }
 
-@keyframes slideLeft {
+@keyframes slideRight {
   from {
-    transform: translateX(100%);
+    transform: translateX(-100%);
   }
   to {
     transform: translateX(0);
   }
 }
 
-.animate-slideLeft {
-  animation: slideLeft 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-slideRight {
+  animation: slideRight 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Hide scrollbar for clean horizontal month pills */
+/* Hide scrollbar for clean horizontal scroll strips */
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }

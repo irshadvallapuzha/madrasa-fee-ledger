@@ -422,6 +422,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                   className="sm:col-span-4 px-2.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs"
                 />
                 <select
+                  aria-label="New student class"
                   value={newStudentClass}
                   onChange={(e) => setNewStudentClass(e.target.value)}
                   className="sm:col-span-3 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs"
@@ -433,6 +434,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                   ))}
                 </select>
                 <select
+                  aria-label="New student start month"
                   value={newStudentStartMonth}
                   onChange={(e) => setNewStudentStartMonth(Number(e.target.value))}
                   className="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1 text-xs"
@@ -635,6 +637,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                               <span className="font-semibold text-slate-900">Stop Date:</span>
                               <div className="flex items-center gap-1">
                                 <select
+                                  aria-label="Student stopped month"
                                   value={studentStopMonth}
                                   onChange={(e) => setStudentStopMonth(Number(e.target.value))}
                                   className="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs"
@@ -680,6 +683,7 @@ export const EditResidentModal: React.FC<EditResidentModalProps> = ({
                                 <span className="font-bold text-emerald-950">Restart / Rejoin From:</span>
                                 <div className="flex items-center gap-1">
                                   <select
+                                    aria-label="Student restart month"
                                     value={studentRestartMonth}
                                     onChange={(e) => setStudentRestartMonth(Number(e.target.value))}
                                     className="bg-white border border-emerald-300 rounded px-1.5 py-0.5 text-xs"

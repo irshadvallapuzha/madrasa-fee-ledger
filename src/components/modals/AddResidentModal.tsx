@@ -303,6 +303,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                 className="sm:col-span-4 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
               />
               <select
+                aria-label="Student Class"
                 value={studentClass}
                 onChange={(e) => setStudentClass(e.target.value)}
                 className="sm:col-span-3 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1.5 text-xs"
@@ -314,6 +315,7 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
                 ))}
               </select>
               <select
+                aria-label="Student Start Month"
                 value={studentStartMonth}
                 onChange={(e) => setStudentStartMonth(Number(e.target.value))}
                 className="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1.5 text-xs"
