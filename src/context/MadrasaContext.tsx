@@ -146,6 +146,7 @@ import {
   getFeeRuleForYear,
   getStudentPeriods,
   getStudentsForYear,
+  isPlaceholderStudentName,
   normalizeLookupText,
   normalizeSortedYearMonths,
   parseDateParts,
@@ -2349,25 +2350,65 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const changedResidents: Resident[] = [];
     const nextList = residents.map((r) => {
-      const targetExisting = getEnrolledStudentsForYear(r, targetYear);
-      if (onlyFillEmpty && targetExisting.length > 0) {
-        return r;
-      }
+      const explicitTarget =
+        r.yearlyStudents?.[targetYear] ??
+        (r.yearlyStudents as Record<string, Student[]> | undefined)?.[String(targetYear)];
+      const hasExplicitTargetList = Array.isArray(explicitTarget);
+      const targetExisting = hasExplicitTargetList
+        ? explicitTarget.filter((s) =>
+            s.periods && s.periods.length > 0
+              ? (s.stoppedYear === null || s.stoppedYear > targetYear) &&
+                s.periods.some(
+                  (p) =>
+                    p.joinedYear <= targetYear &&
+                    (p.stoppedYear === null || p.stoppedYear > targetYear)
+                )
+              : s.joinedYear <= targetYear &&
+                (s.stoppedYear === null || s.stoppedYear > targetYear)
+          )
+        : [];
 
       const sourceActive = getEnrolledStudentsForYear(r, sourceYear);
       if (sourceActive.length === 0 && targetExisting.length === 0) {
         return r;
       }
 
-      const clonedForTarget: Student[] = sourceActive.map((s, idx) => ({
-        ...s,
-        id: s.id || `std_${r.id}_${targetYear}_${idx + 1}`,
-        joinedYear: Math.min(s.joinedYear || targetYear, targetYear),
-        joinedMonthIdx: s.joinedMonthIdx ?? 0,
-        stoppedYear: null,
-        stoppedMonthIdx: null,
-        periods: s.periods ? s.periods.map((p) => ({ ...p })) : undefined,
-      }));
+      if (onlyFillEmpty && hasExplicitTargetList && targetExisting.length > 0) {
+        const targetHasNamedStudents = targetExisting.some(
+          (s) => !isPlaceholderStudentName(s.name)
+        );
+        const sourceHasNamedStudents = sourceActive.some(
+          (s) => !isPlaceholderStudentName(s.name)
+        );
+        if (targetHasNamedStudents || !sourceHasNamedStudents) {
+          return r;
+        }
+      }
+
+      const clonedForTarget: Student[] = sourceActive.map((s, idx) => {
+        const nextPeriods = s.periods
+          ? s.periods.map((p, pIdx) =>
+              pIdx === s.periods!.length - 1
+                ? {
+                    ...p,
+                    joinedYear: Math.min(p.joinedYear || targetYear, targetYear),
+                    stoppedYear: null,
+                    stoppedMonthIdx: null,
+                  }
+                : { ...p }
+            )
+          : undefined;
+        return {
+          ...s,
+          id: s.id || `std_${r.id}_${targetYear}_${idx + 1}`,
+          name: (s.name || '').trim() || `Student ${idx + 1}`,
+          joinedYear: Math.min(s.joinedYear || targetYear, targetYear),
+          joinedMonthIdx: s.joinedMonthIdx ?? 0,
+          stoppedYear: null,
+          stoppedMonthIdx: null,
+          periods: nextPeriods,
+        };
+      });
 
       const updated = updateResidentStudentsForYear(
         r,

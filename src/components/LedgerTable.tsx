@@ -919,10 +919,25 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                       )}
                       <div className="text-xs text-slate-600 font-medium mt-1.5 flex items-center gap-1.5 flex-wrap">
                         {displayStudents.length > 0 ? (
-                          <span className="bg-emerald-50/80 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[11px] font-semibold">
-                            {displayStudents.length} Student{displayStudents.length > 1 ? 's' : ''} ·{' '}
-                            {displayStudents.map((s) => s.class).join(', ')}
-                          </span>
+                          displayStudents.map((std) => {
+                            const isStopped =
+                              std.stoppedYear !== null && std.stoppedMonthIdx !== null;
+                            return (
+                              <span
+                                key={std.id}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                                  isStopped
+                                    ? 'bg-slate-100 text-slate-500 border-slate-200 line-through'
+                                    : 'bg-emerald-50/80 text-emerald-900 border-emerald-200'
+                                }`}
+                              >
+                                <span className="font-malayalam">{std.name}</span>
+                                <span className="text-[10px] text-emerald-700 font-bold">
+                                  ({std.class})
+                                </span>
+                              </span>
+                            );
+                          })
                         ) : (
                           <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md text-[11px] font-semibold">
                             {monthlyCalc.isExemptNoFee
@@ -986,8 +1001,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 <th className="py-3 px-4">Resident Name</th>
                 <th className="py-3 px-4">Enrolled Students</th>
                 <th className="py-3 px-4 text-center">Fee Tier</th>
-                <th className="py-3 px-4 text-right">Due (₹)</th>
-                <th className="py-3 px-4 text-right">Paid (₹)</th>
+                <th className="py-3 px-4 text-right">Due</th>
+                <th className="py-3 px-4 text-right">Paid</th>
                 <th className="py-3 px-4 text-center">
                   {tableTab === 'collected' && !isAdmin
                     ? `Collected (${collectorScope === 'year' ? selectedYear : activeMonthShort})`

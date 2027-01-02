@@ -1565,6 +1565,28 @@ export function matchesMonthAndYearFilter(
   return true;
 }
 
+export function isPlaceholderStudentName(name?: string | null): boolean {
+  const clean = (name || '').trim();
+  if (!clean) return true;
+  if (/^[A-Z]$/i.test(clean)) return true;
+  if (/^(student|std)\s*\d*$/i.test(clean)) return true;
+  return false;
+}
+
+export function sortEntriesByDateOrder(entries: LedgerEntry[]): LedgerEntry[] {
+  return entries.slice().sort((a, b) => {
+    const da = (a.date || '').trim().slice(0, 10);
+    const db = (b.date || '').trim().slice(0, 10);
+    if (da !== db) return da.localeCompare(db);
+    const na = parseInt(String(a.receiptNo || '').replace(/\D/g, ''), 10);
+    const nb = parseInt(String(b.receiptNo || '').replace(/\D/g, ''), 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) {
+      return na - nb;
+    }
+    return String(a.receiptNo || '').localeCompare(String(b.receiptNo || ''));
+  });
+}
+
 export function findDuplicateRefEntry(
   entries: LedgerEntry[],
   refNo: string

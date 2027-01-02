@@ -89,38 +89,56 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
               : 'Track your receipt book counter, Cash/UPI totals by month or year, and open your collection report.'}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <select
-            aria-label="Filter collector totals by month"
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
-          >
-            <option value="ALL">All Months</option>
-            {MONTH_NAMES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter collector totals by year"
-            value={yearFilter}
-            onChange={(e) => setYearFilter(e.target.value)}
-            className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
-          >
-            <option value="ALL">All Years</option>
-            {reportYears.map((y) => (
-              <option key={y} value={String(y)}>
-                {y}
-              </option>
-            ))}
-          </select>
+        <div className="grid grid-cols-2 sm:flex sm:items-end gap-2 flex-wrap w-full sm:w-auto">
+          <div>
+            <label
+              htmlFor="collectors-month-filter"
+              className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+            >
+              Month
+            </label>
+            <select
+              id="collectors-month-filter"
+              aria-label="Filter collector totals by month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            >
+              <option value="ALL">All Months</option>
+              {MONTH_NAMES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="collectors-year-filter"
+              className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+            >
+              Year
+            </label>
+            <select
+              id="collectors-year-filter"
+              aria-label="Filter collector totals by year"
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            >
+              <option value="ALL">All Years</option>
+              {reportYears.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
+              className="col-span-2 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
             >
               <Settings className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Manage Collectors</span>

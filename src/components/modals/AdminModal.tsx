@@ -1078,7 +1078,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       onChange={(e) => setCopyOnlyEmpty(e.target.checked)}
                       className="rounded text-emerald-700"
                     />
-                    <span>Only fill families with 0 students in target year</span>
+                    <span>
+                      Keep families that already have named students in target year (auto-fills empty or placeholder Student 1/A entries)
+                    </span>
                   </label>
 
                   <button

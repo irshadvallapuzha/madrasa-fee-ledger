@@ -11,6 +11,7 @@ import {
   matchesCollectorFilter,
   matchesMonthAndYearFilter,
   searchLedgerReceipts,
+  sortEntriesByDateOrder,
   splitEntriesCashAndUpi,
 } from '../../utils/feeCalculator';
 import {
@@ -104,7 +105,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
       }
       return true;
     });
-    return hasSearch ? searchLedgerReceipts(base, searchQuery) : base;
+    return hasSearch ? searchLedgerReceipts(base, searchQuery) : sortEntriesByDateOrder(base);
   }, [
     reconciledEntries,
     selectedDate,
@@ -182,6 +183,13 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
     });
   };
 
+  const isSingleCollector = selectedCollector !== 'ALL';
+  const selectedCollectorObj = useMemo(() => {
+    if (!isSingleCollector) return null;
+    const clean = selectedCollector.trim().toLowerCase();
+    return collectors.find((c) => c.name.trim().toLowerCase() === clean) || null;
+  }, [isSingleCollector, selectedCollector, collectors]);
+
   if (!isOpen) return null;
 
   return (
@@ -230,16 +238,22 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
         </div>
 
         {/* Filters Bar (Hidden when printing) */}
-        <div className="bg-slate-50 border-b border-slate-200 p-3 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs print:hidden">
-          <div className="grid grid-cols-1 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap w-full sm:w-auto">
-            <div className="flex items-center justify-between sm:justify-start gap-2">
-              <span className="font-semibold text-slate-700 shrink-0">Month:</span>
+        <div className="bg-slate-50 border-b border-slate-200 p-3 sm:px-6 flex flex-col gap-2.5 text-xs print:hidden">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2.5 w-full">
+            <div>
+              <label
+                htmlFor="scr-month-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Month
+              </label>
               <select
+                id="scr-month-filter"
                 aria-label="Filter report by month"
                 value={selectedMonthOnly}
                 disabled={Boolean(selectedDate)}
                 onChange={(e) => setSelectedMonthOnly(e.target.value)}
-                className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium disabled:opacity-50"
+                className="w-full min-h-[38px] sm:min-h-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold disabled:opacity-50"
               >
                 <option value="ALL">All Months</option>
                 {MONTH_NAMES.map((m) => (
@@ -250,14 +264,20 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-start gap-2">
-              <span className="font-semibold text-slate-700 shrink-0">Year:</span>
+            <div>
+              <label
+                htmlFor="scr-year-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Year
+              </label>
               <select
+                id="scr-year-filter"
                 aria-label="Filter report by year"
                 value={selectedYearFilter}
                 disabled={Boolean(selectedDate)}
                 onChange={(e) => setSelectedYearFilter(e.target.value)}
-                className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium tabular-nums disabled:opacity-50"
+                className="w-full min-h-[38px] sm:min-h-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold tabular-nums disabled:opacity-50"
               >
                 <option value="ALL">All Years</option>
                 {reportYears.map((y) => (
@@ -268,21 +288,28 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-start gap-2">
-              <span className="font-semibold text-slate-700 shrink-0">Date:</span>
-              <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+            <div>
+              <label
+                htmlFor="scr-date-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Date
+              </label>
+              <div className="flex items-center gap-1">
                 <input
+                  id="scr-date-filter"
                   type="date"
                   aria-label="Filter report by specific date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2 py-1.5 sm:py-1 text-slate-800 font-medium"
+                  className="w-full min-h-[38px] sm:min-h-0 bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-800 font-medium"
                 />
                 {selectedDate && (
                   <button
                     type="button"
                     onClick={() => setSelectedDate('')}
-                    className="px-2 py-1.5 sm:py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[11px] font-semibold cursor-pointer shrink-0"
+                    aria-label="Clear selected date"
+                    className="min-h-[38px] sm:min-h-0 px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[11px] font-semibold cursor-pointer shrink-0"
                   >
                     Clear
                   </button>
@@ -290,13 +317,19 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-start gap-2">
-              <span className="font-semibold text-slate-700 shrink-0">Collector Usthad:</span>
+            <div>
+              <label
+                htmlFor="scr-collector-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Collector
+              </label>
               <select
+                id="scr-collector-filter"
                 aria-label="Filter report by Collector Usthad"
                 value={selectedCollector}
                 onChange={(e) => setSelectedCollector(e.target.value)}
-                className="flex-1 sm:flex-initial bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-slate-800 font-medium"
+                className="w-full min-h-[38px] sm:min-h-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold"
               >
                 <option value="ALL">All Collectors</option>
                 {collectors.map((c) => (
@@ -307,31 +340,42 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </select>
             </div>
 
-            <div className="relative flex items-center sm:w-60">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search receipt number, book, or member in report"
-                placeholder="Search Receipt #, Book, Name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-7 py-1.5 sm:py-1 bg-white border border-slate-300 rounded-md text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-600"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear report search"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
+            <div className="col-span-2 sm:flex-1 sm:min-w-[200px]">
+              <label
+                htmlFor="scr-search-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Search Receipt / Ref / Name
+              </label>
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
+                <input
+                  id="scr-search-filter"
+                  type="text"
+                  aria-label="Search receipt number, ref number, book, or member in report"
+                  placeholder="Receipt #, Ref #, Book, Name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full min-h-[38px] sm:min-h-0 pl-8 pr-7 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear report search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          <div className="text-slate-500 text-xs">
-            Showing <span className="font-bold text-slate-800">{filteredEntries.length}</span> receipts
+            <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-end text-slate-600 text-xs sm:pb-1.5">
+              <span>
+                Showing <strong className="text-slate-900">{filteredEntries.length}</strong> receipts
+              </span>
+            </div>
           </div>
         </div>
 
@@ -363,8 +407,35 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               FORM SCR-2026: STAFF COLLECTION & SETTLEMENT REGISTER
             </div>
             <div className="text-[11px] text-slate-500 mt-1">
-              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })} • Filter: {reportPeriodLabel} • Collector: {selectedCollector === 'ALL' ? 'All Staff' : selectedCollector}
+              Generated: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })} • Period: {reportPeriodLabel}
             </div>
+
+            {isSingleCollector && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4 text-left text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 print:bg-white print:border-slate-400">
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">
+                    Collector
+                  </span>
+                  <span className="font-extrabold text-slate-900 text-sm">
+                    {selectedCollectorObj?.name || selectedCollector}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">
+                    Receipt Book
+                  </span>
+                  <span className="font-bold font-mono text-emerald-800 print:text-black">
+                    {selectedCollectorObj?.receiptBook || 'Assigned Book'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">
+                    Statement Period
+                  </span>
+                  <span className="font-bold text-slate-900">{reportPeriodLabel}</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* KPI Summary Cards on Document */}
@@ -410,11 +481,13 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                 <tr>
                   <th className="py-2.5 px-3 border-r border-slate-300">Receipt #</th>
                   <th className="py-2.5 px-3 border-r border-slate-300">Date</th>
-                  <th className="py-2.5 px-3 border-r border-slate-300">Folio & Name</th>
-                  <th className="py-2.5 px-3 border-r border-slate-300">Months Covered</th>
-                  <th className="py-2.5 px-3 border-r border-slate-300">Enrolled Student Details</th>
-                  <th className="py-2.5 px-3 border-r border-slate-300">Collector Usthad</th>
-                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Sl &amp; Name</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Months Paid</th>
+                  <th className="py-2.5 px-3 border-r border-slate-300">Students / Tier</th>
+                  {!isSingleCollector && (
+                    <th className="py-2.5 px-3 border-r border-slate-300">Collector</th>
+                  )}
+                  <th className="py-2.5 px-3 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -426,7 +499,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                         <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
                           {entry.receiptBook} / #{entry.receiptNo}
                         </td>
-                        <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
+                        <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600 tabular-nums">
                           {entry.date}
                         </td>
                         <td className="py-2 px-3 border-r border-slate-200">
@@ -442,25 +515,32 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                             {entry.residentName}
                           </span>
                         </td>
-                        <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-800">
+                        <td className="py-2 px-3 border-r border-slate-200 font-medium text-slate-800">
                           <div>{entry.monthsCovered}</div>
                           {split.isCrossYear && (
                             <div className="text-[10px] text-emerald-800 font-semibold mt-0.5 tabular-nums">
                               {split.byYear.map((b) => `${b.year}: ₹${b.amount}`).join(' · ')}
                             </div>
                           )}
-                        </td>
-                        <td className="py-2 px-3 border-r border-slate-200 text-slate-600 text-[11px]">
-                          {entry.studentDetails}
-                        </td>
-                        <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
-                          <div>{entry.collectorUsthad}</div>
-                          {(isUpiEntry(entry) || entry.refNo) && (
-                            <div className="text-[10px] font-mono text-teal-700 font-semibold">
+                          {isSingleCollector && (isUpiEntry(entry) || entry.refNo) && (
+                            <div className="text-[10px] font-mono text-teal-700 font-semibold mt-0.5">
                               {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
                             </div>
                           )}
                         </td>
+                        <td className="py-2 px-3 border-r border-slate-200 text-slate-600 text-[11px]">
+                          {entry.studentDetails}
+                        </td>
+                        {!isSingleCollector && (
+                          <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
+                            <div>{entry.collectorUsthad}</div>
+                            {(isUpiEntry(entry) || entry.refNo) && (
+                              <div className="text-[10px] font-mono text-teal-700 font-semibold">
+                                {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                              </div>
+                            )}
+                          </td>
+                        )}
                         <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                           ₹{entry.amount}
                         </td>
@@ -469,7 +549,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                   })
                 ) : (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500 italic">
+                    <td colSpan={isSingleCollector ? 6 : 7} className="py-8 text-center text-slate-500 italic">
                       No collection entries recorded for the selected filter.
                     </td>
                   </tr>
@@ -477,7 +557,7 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </tbody>
               <tfoot className="bg-slate-100 font-black text-slate-900 border-t-2 border-slate-400">
                 <tr>
-                  <td colSpan={6} className="py-3 px-3 text-right uppercase tracking-wider text-xs">
+                  <td colSpan={isSingleCollector ? 5 : 6} className="py-3 px-3 text-right uppercase tracking-wider text-xs">
                     <span className="text-[11px] font-bold text-slate-700 mr-4 normal-case tabular-nums">
                       Cash: {formatCurrency(modeSplit.cashTotal)} · UPI: {formatCurrency(modeSplit.upiTotal)}
                     </span>

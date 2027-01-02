@@ -291,7 +291,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Months Covered:</span>
+              <span className="text-slate-500">Months Paid:</span>
               <span className="font-bold text-slate-900">{data.monthsSpan}</span>
             </div>
             {(data.paymentMode || data.refNo) && (

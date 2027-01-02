@@ -12,6 +12,7 @@ import {
   isUpiEntry,
   matchesMonthAndYearFilter,
   searchLedgerReceipts,
+  sortEntriesByDateOrder,
   splitEntriesCashAndUpi,
 } from '../utils/feeCalculator';
 import {
@@ -74,8 +75,10 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
   }, [residents]);
 
   const periodEntries = useMemo(() => {
-    return reconciledEntries.filter((entry) =>
-      matchesMonthAndYearFilter(entry, monthFilter, yearFilter)
+    return sortEntriesByDateOrder(
+      reconciledEntries.filter((entry) =>
+        matchesMonthAndYearFilter(entry, monthFilter, yearFilter)
+      )
     );
   }, [reconciledEntries, monthFilter, yearFilter]);
 
@@ -300,34 +303,52 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <select
-              aria-label="Filter staff collection report by month"
-              value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
-              className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
-            >
-              <option value="ALL">All Months</option>
-              {MONTH_NAMES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 sm:flex sm:items-end gap-2.5 flex-wrap w-full sm:w-auto">
+            <div>
+              <label
+                htmlFor="staff-view-month-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Month
+              </label>
+              <select
+                id="staff-view-month-filter"
+                aria-label="Filter staff collection report by month"
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+              >
+                <option value="ALL">All Months</option>
+                {MONTH_NAMES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              aria-label="Filter staff collection report by year"
-              value={yearFilter}
-              onChange={(e) => setYearFilter(e.target.value)}
-              className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
-            >
-              <option value="ALL">All Years</option>
-              {reportYears.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label
+                htmlFor="staff-view-year-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Year
+              </label>
+              <select
+                id="staff-view-year-filter"
+                aria-label="Filter staff collection report by year"
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+              >
+                <option value="ALL">All Years</option>
+                {reportYears.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {(monthFilter !== 'ALL' || yearFilter !== 'ALL') && (
               <button
@@ -336,7 +357,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                   setMonthFilter('ALL');
                   setYearFilter('ALL');
                 }}
-                className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold cursor-pointer transition"
+                className="col-span-2 sm:col-span-1 min-h-[40px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold cursor-pointer transition"
               >
                 All Collections
               </button>
@@ -345,7 +366,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenStaffReportModal('ALL')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shadow-xs"
+              className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
               <span>FORM SCR-2026 / PDF</span>
@@ -443,13 +464,13 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4">Collector Usthad</th>
-                <th className="py-3 px-4">Book &amp; Receipt Range</th>
+                <th className="py-3 px-4">Collector</th>
+                <th className="py-3 px-4">Book &amp; Receipt</th>
                 <th className="py-3 px-4 text-center">Receipts</th>
-                <th className="py-3 px-4 text-right">Cash (₹)</th>
-                <th className="py-3 px-4 text-right">UPI (₹)</th>
-                <th className="py-3 px-4 text-right">Total (₹)</th>
-                <th className="py-3 px-4 text-center">Settlement Status</th>
+                <th className="py-3 px-4 text-right">Cash</th>
+                <th className="py-3 px-4 text-right">UPI</th>
+                <th className="py-3 px-4 text-right">Total</th>
+                <th className="py-3 px-4 text-center">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -542,46 +563,60 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold shrink-0">
-              {(['ALL', 'Cash', 'UPI'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setModeFilter(mode)}
-                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg cursor-pointer transition ${
-                    modeFilter === mode
-                      ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {mode === 'ALL' ? 'All' : mode}
-                </button>
-              ))}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-2.5 w-full sm:w-auto">
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1 sm:hidden">
+                Payment Mode
+              </span>
+              <div className="grid grid-cols-3 sm:inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold shrink-0 w-full sm:w-auto">
+                {(['ALL', 'Cash', 'UPI'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setModeFilter(mode)}
+                    className={`min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                      modeFilter === mode
+                        ? 'bg-white text-emerald-700 shadow-2xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {mode === 'ALL' ? 'All' : mode}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search
-                className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                aria-label="Search Receipt Number, Ref Number, Book Number, Sl Number, or Member Name"
-                placeholder="Search Receipt #, Ref/UTR #, Book 25, Sl #93..."
-                value={receiptSearch}
-                onChange={(e) => setReceiptSearch(e.target.value)}
-                className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {receiptSearch && (
-                <button
-                  type="button"
-                  aria-label="Clear receipt search"
-                  onClick={() => setReceiptSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer p-1"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
+            <div className="w-full sm:w-72">
+              <label
+                htmlFor="staff-view-receipt-search"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1 sm:hidden"
+              >
+                Search Receipt / Ref / Name
+              </label>
+              <div className="relative w-full">
+                <Search
+                  className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="staff-view-receipt-search"
+                  type="text"
+                  aria-label="Search Receipt Number, Ref Number, Book Number, Sl Number, or Member Name"
+                  placeholder="Receipt #, Ref #, Book 25, Sl #93..."
+                  value={receiptSearch}
+                  onChange={(e) => setReceiptSearch(e.target.value)}
+                  className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                {receiptSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear receipt search"
+                    onClick={() => setReceiptSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer p-1"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -652,9 +687,9 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                 <th className="py-3 px-4">Book / Receipt #</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Sl # &amp; Member Name</th>
-                <th className="py-3 px-4">Months Covered &amp; Year Split</th>
+                <th className="py-3 px-4">Months Paid</th>
                 <th className="py-3 px-4">Collector</th>
-                <th className="py-3 px-4 text-right">Amount (₹)</th>
+                <th className="py-3 px-4 text-right">Amount</th>
                 {onOpenReceipt && <th className="py-3 px-4 text-right">Slip</th>}
               </tr>
             </thead>

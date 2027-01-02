@@ -13,6 +13,7 @@ import {
   isUpiEntry,
   matchesMonthAndYearFilter,
   searchLedgerReceipts,
+  sortEntriesByDateOrder,
   splitEntriesCashAndUpi,
 } from '../../utils/feeCalculator';
 import {
@@ -115,7 +116,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
       }
       return matchesMonthAndYearFilter(entry, monthFilter, yearFilter);
     });
-    return hasSearch ? searchLedgerReceipts(base, receiptSearch) : base;
+    return hasSearch ? searchLedgerReceipts(base, receiptSearch) : sortEntriesByDateOrder(base);
   }, [
     reconciledEntries,
     currentUser,
@@ -246,133 +247,163 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         </div>
 
         {/* Filter Toolbar (Hidden when printing) */}
-        <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden text-xs flex-shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-slate-700">Filter:</span>
-              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-300 p-1 bg-white shadow-sm w-full sm:w-auto">
-                <select
-                  aria-label="Filter collector report by month"
-                  value={monthFilter}
-                  onChange={(e) => {
-                    setPeriodFilter('month_year');
-                    setMonthFilter(e.target.value);
-                  }}
-                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  <option value="ALL">All Months</option>
-                  {MONTH_NAMES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter collector report by year"
-                  value={yearFilter}
-                  onChange={(e) => {
-                    setPeriodFilter('month_year');
-                    setYearFilter(e.target.value);
-                  }}
-                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-800 tabular-nums cursor-pointer"
-                >
-                  <option value="ALL">All Years</option>
-                  {reportYears.map((y) => (
-                    <option key={y} value={String(y)}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPeriodFilter('month_year');
-                    setMonthFilter('ALL');
-                    setYearFilter('ALL');
-                  }}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'month_year' && monthFilter === 'ALL' && yearFilter === 'ALL'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodFilter('today')}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'today'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodFilter('custom')}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'custom'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Custom Range
-                </button>
-              </div>
+        <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2.5 flex flex-col gap-2.5 print:hidden text-xs flex-shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-2 w-full">
+            <div>
+              <label
+                htmlFor="usthad-month-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Month
+              </label>
+              <select
+                id="usthad-month-filter"
+                aria-label="Filter collector report by month"
+                value={monthFilter}
+                onChange={(e) => {
+                  setPeriodFilter('month_year');
+                  setMonthFilter(e.target.value);
+                }}
+                className="w-full min-h-[38px] sm:min-h-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+              >
+                <option value="ALL">All Months</option>
+                {MONTH_NAMES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {/* Custom Range Inputs (Full visible row on mobile phones) */}
+            <div>
+              <label
+                htmlFor="usthad-year-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Year
+              </label>
+              <select
+                id="usthad-year-filter"
+                aria-label="Filter collector report by year"
+                value={yearFilter}
+                onChange={(e) => {
+                  setPeriodFilter('month_year');
+                  setYearFilter(e.target.value);
+                }}
+                className="w-full min-h-[38px] sm:min-h-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 tabular-nums cursor-pointer"
+              >
+                <option value="ALL">All Years</option>
+                {reportYears.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-1 bg-white border border-slate-300 rounded-lg p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodFilter('month_year');
+                  setMonthFilter('ALL');
+                  setYearFilter('ALL');
+                }}
+                className={`flex-1 sm:flex-initial px-2.5 py-1.5 sm:py-1 rounded-md font-semibold text-xs transition cursor-pointer ${
+                  periodFilter === 'month_year' && monthFilter === 'ALL' && yearFilter === 'ALL'
+                    ? 'bg-emerald-800 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setPeriodFilter('today')}
+                className={`flex-1 sm:flex-initial px-2.5 py-1.5 sm:py-1 rounded-md font-semibold text-xs transition cursor-pointer ${
+                  periodFilter === 'today'
+                    ? 'bg-emerald-800 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setPeriodFilter('custom')}
+                className={`flex-1 sm:flex-initial px-2.5 py-1.5 sm:py-1 rounded-md font-semibold text-xs transition cursor-pointer ${
+                  periodFilter === 'custom'
+                    ? 'bg-emerald-800 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Custom
+              </button>
+            </div>
+
             {periodFilter === 'custom' && (
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto bg-emerald-50/70 sm:bg-transparent p-2 sm:p-0 rounded-lg border border-emerald-200 sm:border-0">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-1">
-                  <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold">From:</span>
+              <div className="col-span-2 grid grid-cols-2 sm:flex sm:items-end gap-2 bg-emerald-50/70 sm:bg-transparent p-2 sm:p-0 rounded-lg border border-emerald-200 sm:border-0">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                    From Date
+                  </label>
                   <input
                     type="date"
+                    aria-label="Custom start date"
                     value={customStartDate}
                     onChange={(e) => setCustomStartDate(e.target.value)}
-                    className="w-full sm:w-auto px-2 py-1.5 sm:py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-slate-900"
+                    className="w-full min-h-[38px] sm:min-h-0 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
                   />
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-1">
-                  <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold">To:</span>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                    To Date
+                  </label>
                   <input
                     type="date"
+                    aria-label="Custom end date"
                     value={customEndDate}
                     onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="w-full sm:w-auto px-2 py-1.5 sm:py-0.5 bg-white border border-slate-300 rounded text-xs font-mono text-slate-900"
+                    className="w-full min-h-[38px] sm:min-h-0 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
                   />
                 </div>
               </div>
             )}
-          </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <div className="relative flex items-center flex-1 sm:flex-initial sm:w-52">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search receipt number or member in Usthad report"
-                placeholder="Search Receipt # or Name..."
-                value={receiptSearch}
-                onChange={(e) => setReceiptSearch(e.target.value)}
-                className="w-full pl-8 pr-7 py-1 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-              />
-              {receiptSearch && (
-                <button
-                  type="button"
-                  aria-label="Clear receipt search"
-                  onClick={() => setReceiptSearch('')}
-                  className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
+            <div className="col-span-2 sm:flex-1 sm:min-w-[180px]">
+              <label
+                htmlFor="usthad-search-filter"
+                className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1"
+              >
+                Search Receipt / Ref / Name
+              </label>
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
+                <input
+                  id="usthad-search-filter"
+                  type="text"
+                  aria-label="Search receipt number, ref number, or member in Usthad report"
+                  placeholder="Receipt #, Ref #, Name..."
+                  value={receiptSearch}
+                  onChange={(e) => setReceiptSearch(e.target.value)}
+                  className="w-full min-h-[38px] sm:min-h-0 pl-8 pr-7 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                />
+                {receiptSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear receipt search"
+                    onClick={() => setReceiptSearch('')}
+                    className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
-            <span className="text-[11px] text-slate-500 shrink-0">
+
+            <div className="col-span-2 sm:col-span-1 text-[11px] text-slate-600 sm:pb-1.5 shrink-0">
               Showing <strong>{usthadEntries.length}</strong> collections
-            </span>
+            </div>
           </div>
         </div>
 
@@ -461,9 +492,9 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
                 <th className="py-2 px-2 w-10">Sl</th>
                 <th className="py-2 px-2 w-24">Book / Receipt</th>
                 <th className="py-2 px-2 w-24">Date</th>
-                <th className="py-2 px-3">Resident / Family Name</th>
-                <th className="py-2 px-3">Months Covered</th>
-                <th className="py-2 px-3 text-right">Amount (₹)</th>
+                <th className="py-2 px-3">Member Name</th>
+                <th className="py-2 px-3">Months Paid</th>
+                <th className="py-2 px-3 text-right">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
