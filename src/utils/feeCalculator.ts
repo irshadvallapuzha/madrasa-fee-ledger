@@ -1822,3 +1822,53 @@ export function stripResidentDataBeforeYear(
     changed: true,
   };
 }
+
+/**
+ * Computes fixed display rank for institutional collectors while keeping their names intact.
+ * Order: Jafar -> Musthafa Karakkad -> Irshad -> Mustafa Parappuram -> others alphabetically.
+ */
+export function getCollectorDisplayOrderRank(collector: CollectorUsthad): number {
+  const n = normalizeLookupText(collector.name);
+  const u = normalizeLookupText(collector.username);
+
+  if (n.includes('jafar') || n.includes('jaffer') || u === 'jafar') return 0;
+  if (
+    n.includes('karakkad') ||
+    n.includes('karakad') ||
+    u === 'musthafa_k' ||
+    u === 'mustafa_k'
+  ) {
+    return 1;
+  }
+  if (n.includes('irshad') || u === 'irshad') return 2;
+  if (
+    n.includes('parappuram') ||
+    n.includes('parapuram') ||
+    n.includes('parappooram') ||
+    u === 'musthafa_p' ||
+    u === 'mustafa_p'
+  ) {
+    return 3;
+  }
+
+  const id = (collector.id || '').toLowerCase();
+  if (id === 'col_1') return 0;
+  if (id === 'col_2') return 1;
+  if (id === 'col_3') return 2;
+  if (id === 'col_4') return 3;
+
+  return 100;
+}
+
+/**
+ * Returns collectors sorted in the institutional order without modifying any collector fields or names.
+ */
+export function sortCollectorsByDisplayOrder(
+  list: CollectorUsthad[]
+): CollectorUsthad[] {
+  return [...list].sort((a, b) => {
+    const rankDiff = getCollectorDisplayOrderRank(a) - getCollectorDisplayOrderRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+}

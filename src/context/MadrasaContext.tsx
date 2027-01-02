@@ -152,6 +152,7 @@ import {
   normalizeLookupText,
   normalizeSortedYearMonths,
   parseDateParts,
+  sortCollectorsByDisplayOrder,
   stripResidentDataBeforeYear,
   updateResidentStudentsForYear,
   updateStudentAcrossYears,
@@ -495,7 +496,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const residentsRef = useRef<Resident[]>(residents);
   residentsRef.current = residents;
   const [collectors, setCollectors] = useState<CollectorUsthad[]>(
-    () => legacyBackup?.collectors || []
+    () => sortCollectorsByDisplayOrder(legacyBackup?.collectors || [])
   );
   const [feeRules, setFeeRules] = useState<FeeRuleYear[]>(
     () => legacyBackup?.feeRules || DEFAULT_INITIAL_FEE_RULES
@@ -749,8 +750,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const data = d.data() as CollectorUsthad;
           return { ...data, id: data.id || d.id };
         });
-        list.sort((a, b) => a.name.localeCompare(b.name));
-        setCollectors(list);
+        setCollectors(sortCollectorsByDisplayOrder(list));
 
         if (staffProfile) {
           const matchedCol = list.find(
@@ -1108,17 +1108,19 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }));
       if (staffProfile.collectorId) {
         setCollectors((prev) =>
-          prev.map((c) =>
-            c.id === staffProfile.collectorId
-              ? {
-                  ...c,
-                  name: cleanName,
-                  phone: phone?.trim() || undefined,
-                  gpayPhone: cleanGpay,
-                  upiId: cleanUpi,
-                  photoUrl: photoUrl === undefined ? c.photoUrl : photoUrl,
-                }
-              : c
+          sortCollectorsByDisplayOrder(
+            prev.map((c) =>
+              c.id === staffProfile.collectorId
+                ? {
+                    ...c,
+                    name: cleanName,
+                    phone: phone?.trim() || undefined,
+                    gpayPhone: cleanGpay,
+                    upiId: cleanUpi,
+                    photoUrl: photoUrl === undefined ? c.photoUrl : photoUrl,
+                  }
+                : c
+            )
           )
         );
       }
@@ -2868,7 +2870,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await saveStaffProfileCloud(profile);
       await saveCollectorCloud(newCollector, true);
 
-      setCollectors((prev) => [...prev, newCollector]);
+      setCollectors((prev) => sortCollectorsByDisplayOrder([...prev, newCollector]));
       setCloudStatus('synced');
       setLastSaved(new Date());
       return {
@@ -2938,7 +2940,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       setCollectors((prev) =>
-        prev.map((c) => (c.id === collectorId ? updatedCollector : c))
+        sortCollectorsByDisplayOrder(
+          prev.map((c) => (c.id === collectorId ? updatedCollector : c))
+        )
       );
       setCloudStatus('synced');
       setLastSaved(new Date());
@@ -2987,7 +2991,9 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const bookChanged =
       updates.receiptBook !== undefined && nextBook !== existing.receiptBook;
 
-    setCollectors((prev) => prev.map((col) => (col.id === id ? updated : col)));
+    setCollectors((prev) =>
+      sortCollectorsByDisplayOrder(prev.map((col) => (col.id === id ? updated : col)))
+    );
 
     let updatedLedgerIds: string[] = [];
     let updatedResidents: Resident[] = [];
@@ -3336,7 +3342,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       feeRulesRef.current = nextFeeRules;
       yearsRef.current = nextYears;
       setResidents(nextResidents);
-      setCollectors(nextCollectors);
+      setCollectors(sortCollectorsByDisplayOrder(nextCollectors));
       setFeeRules(nextFeeRules);
       setYears(nextYears);
       setLedgerEntries(nextLedger);
@@ -3374,7 +3380,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         feeRulesRef.current = INITIAL_FEE_RULES;
         yearsRef.current = INITIAL_YEARS;
         setResidents(INITIAL_RESIDENTS);
-        setCollectors(INITIAL_COLLECTORS);
+        setCollectors(sortCollectorsByDisplayOrder(INITIAL_COLLECTORS));
         setFeeRules(INITIAL_FEE_RULES);
         setYears(INITIAL_YEARS);
         setLedgerEntries(INITIAL_LEDGER_ENTRIES);
