@@ -1521,6 +1521,50 @@ export function splitEntriesCashAndUpi(
   return { cashTotal, upiTotal, cashCount, upiCount };
 }
 
+export function getAvailableReportYears(
+  configuredYears: number[],
+  entries: Pick<LedgerEntry, 'year'>[]
+): number[] {
+  const set = new Set<number>(configuredYears);
+  entries.forEach((e) => {
+    if (e.year && e.year >= 2000 && e.year <= 2100) {
+      set.add(e.year);
+    }
+  });
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+export function getCurrentCalendarDefaults(
+  availableYears: number[],
+  fallbackYear: number
+): { defaultMonth: string; defaultYear: string } {
+  const now = new Date();
+  const currentMonth = MONTH_NAMES[now.getMonth()];
+  const currentCalYear = now.getFullYear();
+  const defaultYear = availableYears.includes(currentCalYear)
+    ? String(currentCalYear)
+    : String(fallbackYear);
+  return { defaultMonth: currentMonth, defaultYear };
+}
+
+export function matchesMonthAndYearFilter(
+  entry: Pick<LedgerEntry, 'collectionMonth' | 'year'>,
+  monthFilter: string,
+  yearFilter: string
+): boolean {
+  if (yearFilter !== 'ALL' && Number(entry.year) !== Number(yearFilter)) {
+    return false;
+  }
+  if (monthFilter !== 'ALL') {
+    const colMonthWord =
+      (entry.collectionMonth || '').trim().split(/\s+/)[0]?.toLowerCase() || '';
+    if (colMonthWord !== monthFilter.trim().toLowerCase()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function findDuplicateRefEntry(
   entries: LedgerEntry[],
   refNo: string

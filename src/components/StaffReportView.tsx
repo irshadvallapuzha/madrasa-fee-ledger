@@ -4,10 +4,13 @@ import { LedgerEntry, MONTH_NAMES } from '../types';
 import type { ReceiptData } from './modals/ReceiptModal';
 import {
   formatCurrency,
+  getAvailableReportYears,
+  getCurrentCalendarDefaults,
   getEntryYearBreakdown,
   getReconciledLedgerEntries,
   isEntryForCollector,
   isUpiEntry,
+  matchesMonthAndYearFilter,
   searchLedgerReceipts,
   splitEntriesCashAndUpi,
 } from '../utils/feeCalculator';
@@ -38,21 +41,31 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
     ledgerEntries,
     residents,
     collectors,
+    years,
     selectedYear,
-    selectedMonthIdx,
     getMemberSerialForYear,
   } = useMadrasa();
-  const activeMonthName = MONTH_NAMES[selectedMonthIdx];
-
-  const [periodMode, setPeriodMode] = useState<'month' | 'year' | 'all'>('year');
-  const [receiptSearch, setReceiptSearch] = useState<string>('');
-  const [modeFilter, setModeFilter] = useState<'ALL' | 'Cash' | 'UPI'>('ALL');
-  const [settledCollectorIds, setSettledCollectorIds] = useState<Record<string, boolean>>({});
 
   const reconciledEntries = useMemo(
     () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
     [ledgerEntries, residents, getMemberSerialForYear]
   );
+
+  const reportYears = useMemo(
+    () => getAvailableReportYears(years, reconciledEntries),
+    [years, reconciledEntries]
+  );
+
+  const calendarDefaults = useMemo(
+    () => getCurrentCalendarDefaults(reportYears, selectedYear),
+    [reportYears, selectedYear]
+  );
+
+  const [monthFilter, setMonthFilter] = useState<string>(calendarDefaults.defaultMonth);
+  const [yearFilter, setYearFilter] = useState<string>(calendarDefaults.defaultYear);
+  const [receiptSearch, setReceiptSearch] = useState<string>('');
+  const [modeFilter, setModeFilter] = useState<'ALL' | 'Cash' | 'UPI'>('ALL');
+  const [settledCollectorIds, setSettledCollectorIds] = useState<Record<string, boolean>>({});
 
   const residentById = useMemo(() => {
     const map = new Map<string, typeof residents[number]>();
@@ -61,33 +74,29 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
   }, [residents]);
 
   const periodEntries = useMemo(() => {
-    return reconciledEntries.filter((entry) => {
-      if (periodMode === 'month') {
-        return entry.year === selectedYear && entry.collectionMonth.startsWith(activeMonthName);
-      }
-      if (periodMode === 'year') {
-        return entry.year === selectedYear;
-      }
-      return true;
-    });
-  }, [reconciledEntries, periodMode, selectedYear, activeMonthName]);
+    return reconciledEntries.filter((entry) =>
+      matchesMonthAndYearFilter(entry, monthFilter, yearFilter)
+    );
+  }, [reconciledEntries, monthFilter, yearFilter]);
 
-  // Cross-year receipts dated in another year (e.g. 2027) that include fees for selectedYear (e.g. 2026)
+  const activeFilterYearNum = yearFilter !== 'ALL' ? Number(yearFilter) : null;
+
+  // Cross-year receipts dated in another year (e.g. 2027) that include fees for activeFilterYearNum
   const crossYearOtherDateStats = useMemo(() => {
-    if (periodMode !== 'year') return { count: 0, portionAmount: 0 };
+    if (!activeFilterYearNum || monthFilter !== 'ALL') return { count: 0, portionAmount: 0 };
     let count = 0;
     let portionAmount = 0;
     reconciledEntries.forEach((entry) => {
-      if (entry.year === selectedYear) return;
+      if (entry.year === activeFilterYearNum) return;
       const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
-      const match = split.byYear.find((b) => b.year === selectedYear);
+      const match = split.byYear.find((b) => b.year === activeFilterYearNum);
       if (match) {
         count += 1;
         portionAmount += match.amount;
       }
     });
     return { count, portionAmount };
-  }, [periodMode, reconciledEntries, residentById, selectedYear]);
+  }, [activeFilterYearNum, monthFilter, reconciledEntries, residentById]);
 
   const filteredReceiptEntries = useMemo(() => {
     const hasSearch = receiptSearch.trim().length > 0;
@@ -249,21 +258,24 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
       </div>
 
       {/* Cross-Year Clarity Notice when viewing a single year */}
-      {crossYearOtherDateStats.count > 0 && (
+      {crossYearOtherDateStats.count > 0 && activeFilterYearNum && (
         <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-start sm:items-center gap-2">
             <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
             <span>
               <strong>{crossYearOtherDateStats.count} receipt(s)</strong> dated in another year also include{' '}
-              <strong className="tabular-nums">{formatCurrency(crossYearOtherDateStats.portionAmount)}</strong> for {selectedYear} months. Switch to <strong>All Years</strong> or search the receipt number below to view them together.
+              <strong className="tabular-nums">{formatCurrency(crossYearOtherDateStats.portionAmount)}</strong> for {activeFilterYearNum} months. Switch to <strong>All Years</strong> or search the receipt number below to view them together.
             </span>
           </div>
           <button
             type="button"
-            onClick={() => setPeriodMode('all')}
+            onClick={() => {
+              setMonthFilter('ALL');
+              setYearFilter('ALL');
+            }}
             className="min-h-[36px] px-3 py-1 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs cursor-pointer shrink-0"
           >
-            Show All Years
+            Show All Collections
           </button>
         </div>
       )}
@@ -274,49 +286,61 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
           <div>
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-              <span>Collector Settlement Register (FORM SCR-{selectedYear})</span>
+              <span>
+                Collector Settlement Register (FORM SCR-{yearFilter === 'ALL' ? 'ALL' : yearFilter})
+              </span>
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
-              Review staff cash totals or open official FORM SCR-2026 PDF &amp; print sheets.
+              Showing{' '}
+              <strong className="text-slate-800">
+                {monthFilter === 'ALL' ? 'All Months' : monthFilter}{' '}
+                {yearFilter === 'ALL' ? '(All Years)' : yearFilter}
+              </strong>{' '}
+              — select Month, Year, or &quot;All&quot; to inspect any collection period.
             </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold">
+            <select
+              aria-label="Filter staff collection report by month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            >
+              <option value="ALL">All Months</option>
+              {MONTH_NAMES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter staff collection report by year"
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+            >
+              <option value="ALL">All Years</option>
+              {reportYears.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
+
+            {(monthFilter !== 'ALL' || yearFilter !== 'ALL') && (
               <button
                 type="button"
-                onClick={() => setPeriodMode('month')}
-                className={`min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-lg cursor-pointer transition ${
-                  periodMode === 'month'
-                    ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                onClick={() => {
+                  setMonthFilter('ALL');
+                  setYearFilter('ALL');
+                }}
+                className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold cursor-pointer transition"
               >
-                {activeMonthName}
+                All Collections
               </button>
-              <button
-                type="button"
-                onClick={() => setPeriodMode('year')}
-                className={`min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-lg cursor-pointer transition tabular-nums ${
-                  periodMode === 'year'
-                    ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Year {selectedYear}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodMode('all')}
-                className={`min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-lg cursor-pointer transition ${
-                  periodMode === 'all'
-                    ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                All Years
-              </button>
-            </div>
+            )}
 
             <button
               type="button"

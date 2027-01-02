@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES } from '../types';
 import {
   formatCurrency,
+  getAvailableReportYears,
+  getCurrentCalendarDefaults,
   isEntryForCollector,
+  matchesMonthAndYearFilter,
   splitEntriesCashAndUpi,
 } from '../utils/feeCalculator';
 import {
@@ -37,14 +40,23 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
   const {
     collectors,
     ledgerEntries,
+    years,
     selectedYear,
-    selectedMonthIdx,
     currentUser,
     switchUser,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
-  const activeMonthName = MONTH_NAMES[selectedMonthIdx];
+  const reportYears = useMemo(
+    () => getAvailableReportYears(years, ledgerEntries),
+    [years, ledgerEntries]
+  );
+  const calendarDefaults = useMemo(
+    () => getCurrentCalendarDefaults(reportYears, selectedYear),
+    [reportYears, selectedYear]
+  );
+  const [monthFilter, setMonthFilter] = useState<string>(calendarDefaults.defaultMonth);
+  const [yearFilter, setYearFilter] = useState<string>(calendarDefaults.defaultYear);
 
   const visibleCollectors = isAdmin
     ? collectors
@@ -53,6 +65,15 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
           c.id === currentUser.collectorId ||
           c.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
       );
+
+  const periodHeadingLabel =
+    monthFilter === 'ALL' && yearFilter === 'ALL'
+      ? 'All Collection'
+      : monthFilter === 'ALL'
+      ? `${yearFilter}`
+      : yearFilter === 'ALL'
+      ? `${monthFilter} (All)`
+      : `${monthFilter.slice(0, 3)} ${yearFilter}`;
 
   return (
     <div className="space-y-5">
@@ -64,20 +85,48 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
             {isAdmin
-              ? 'View assigned receipt books, sequential sheet counters, or preview a collector desk.'
-              : 'Track your receipt book counter and open your personal collection report.'}
+              ? 'View assigned receipt books, sequential sheet counters, or filter collections by month and year.'
+              : 'Track your receipt book counter, Cash/UPI totals by month or year, and open your collection report.'}
           </p>
         </div>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            aria-label="Filter collector totals by month"
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
+            className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
           >
-            <Settings className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Manage Collectors</span>
-          </button>
-        )}
+            <option value="ALL">All Months</option>
+            {MONTH_NAMES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter collector totals by year"
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            className="min-h-[40px] sm:min-h-0 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+          >
+            <option value="ALL">All Years</option>
+            {reportYears.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
+              </option>
+            ))}
+          </select>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer transition shrink-0"
+            >
+              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Manage Collectors</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -99,12 +148,16 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
           const upiDetails = resolveCollectorUpiDetails(col);
 
           const colEntries = ledgerEntries.filter((e) => isEntryForCollector(e, colUser));
-          const yearEntries = colEntries.filter((e) => e.year === selectedYear);
-          const yearTotal = yearEntries.reduce((s, e) => s + e.amount, 0);
-          const yearSplit = splitEntriesCashAndUpi(yearEntries);
-          const monthTotal = colEntries
-            .filter((e) => e.year === selectedYear && e.collectionMonth.startsWith(activeMonthName))
-            .reduce((s, e) => s + e.amount, 0);
+          const filteredColEntries = colEntries.filter((e) =>
+            matchesMonthAndYearFilter(e, monthFilter, yearFilter)
+          );
+          const filteredTotal = filteredColEntries.reduce((s, e) => s + e.amount, 0);
+          const periodSplit = splitEntriesCashAndUpi(filteredColEntries);
+          const targetYearForTotal = yearFilter === 'ALL' ? null : Number(yearFilter);
+          const allScopeEntries = targetYearForTotal
+            ? colEntries.filter((e) => e.year === targetYearForTotal)
+            : colEntries;
+          const allScopeTotal = allScopeEntries.reduce((s, e) => s + e.amount, 0);
 
           return (
             <div
@@ -169,30 +222,38 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-600">{activeMonthName}</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">
+                    {periodHeadingLabel}
+                  </div>
                   <div className="text-sm font-extrabold text-emerald-700 tabular-nums mt-0.5">
-                    {formatCurrency(monthTotal)}
+                    {formatCurrency(filteredTotal)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-600">{selectedYear} Total</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">
+                    {targetYearForTotal ? `${targetYearForTotal} Total` : 'All-Time Total'}
+                  </div>
                   <div className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
-                    {formatCurrency(yearTotal)}
+                    {formatCurrency(allScopeTotal)}
                   </div>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-900">{selectedYear} Cash</span>
+                  <span className="text-[11px] font-bold text-emerald-900">
+                    {periodHeadingLabel} Cash
+                  </span>
                   <span className="font-extrabold text-emerald-800 tabular-nums">
-                    {formatCurrency(yearSplit.cashTotal)}
+                    {formatCurrency(periodSplit.cashTotal)}
                   </span>
                 </div>
                 <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-3 py-2 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-teal-900">{selectedYear} UPI</span>
+                  <span className="text-[11px] font-bold text-teal-900">
+                    {periodHeadingLabel} UPI
+                  </span>
                   <span className="font-extrabold text-teal-800 tabular-nums">
-                    {formatCurrency(yearSplit.upiTotal)}
+                    {formatCurrency(periodSplit.upiTotal)}
                   </span>
                 </div>
               </div>

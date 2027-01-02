@@ -3,12 +3,15 @@ import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES } from '../../types';
 import {
   formatCurrency,
+  getAvailableReportYears,
+  getCurrentCalendarDefaults,
   getEntryYearBreakdown,
   getLiveCollectorBook,
   getLocalDateString,
   getReconciledLedgerEntries,
   isEntryForCollector,
   isUpiEntry,
+  matchesMonthAndYearFilter,
   searchLedgerReceipts,
   splitEntriesCashAndUpi,
 } from '../../utils/feeCalculator';
@@ -39,9 +42,9 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     ledgerEntries,
     residents,
     collectors,
+    years,
     currentUser,
     selectedYear,
-    selectedMonthIdx,
     institutionProfile,
     getMemberSerialForYear,
   } = useMadrasa();
@@ -52,9 +55,25 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   );
 
   const todayStr = useMemo(() => getLocalDateString(), []);
-  const activeMonthName = MONTH_NAMES[selectedMonthIdx];
 
-  const [periodFilter, setPeriodFilter] = useState<'month' | 'year' | 'today' | 'all' | 'custom'>('month');
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const reportYears = useMemo(
+    () => getAvailableReportYears(years, reconciledEntries),
+    [years, reconciledEntries]
+  );
+
+  const calendarDefaults = useMemo(
+    () => getCurrentCalendarDefaults(reportYears, selectedYear),
+    [reportYears, selectedYear]
+  );
+
+  const [periodFilter, setPeriodFilter] = useState<'month_year' | 'today' | 'custom'>('month_year');
+  const [monthFilter, setMonthFilter] = useState<string>(calendarDefaults.defaultMonth);
+  const [yearFilter, setYearFilter] = useState<string>(calendarDefaults.defaultYear);
   const [customStartDate, setCustomStartDate] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
@@ -63,10 +82,13 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   const [receiptSearch, setReceiptSearch] = useState<string>('');
   const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
-  const reconciledEntries = useMemo(
-    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
-    [ledgerEntries, residents, getMemberSerialForYear]
-  );
+  React.useEffect(() => {
+    if (isOpen) {
+      setPeriodFilter('month_year');
+      setMonthFilter(calendarDefaults.defaultMonth);
+      setYearFilter(calendarDefaults.defaultYear);
+    }
+  }, [isOpen, calendarDefaults]);
 
   const residentById = useMemo(() => {
     const map = new Map<string, typeof residents[number]>();
@@ -84,21 +106,14 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         return true;
       }
 
-      // Period filter
       if (periodFilter === 'today') {
         return entry.date === todayStr;
-      }
-      if (periodFilter === 'month') {
-        return entry.year === selectedYear && entry.collectionMonth.startsWith(activeMonthName);
-      }
-      if (periodFilter === 'year') {
-        return entry.year === selectedYear;
       }
       if (periodFilter === 'custom') {
         if (!customStartDate || !customEndDate) return true;
         return entry.date >= customStartDate && entry.date <= customEndDate;
       }
-      return true; // 'all'
+      return matchesMonthAndYearFilter(entry, monthFilter, yearFilter);
     });
     return hasSearch ? searchLedgerReceipts(base, receiptSearch) : base;
   }, [
@@ -106,8 +121,8 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     currentUser,
     periodFilter,
     todayStr,
-    selectedYear,
-    activeMonthName,
+    monthFilter,
+    yearFilter,
     customStartDate,
     customEndDate,
     receiptSearch,
@@ -129,13 +144,15 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   const periodLabel =
     periodFilter === 'today'
       ? `Today (${todayStr})`
-      : periodFilter === 'month'
-      ? `${activeMonthName} ${selectedYear}`
-      : periodFilter === 'year'
-      ? `Full Year ${selectedYear}`
       : periodFilter === 'custom'
       ? `${customStartDate} to ${customEndDate}`
-      : `All Years`;
+      : monthFilter === 'ALL' && yearFilter === 'ALL'
+      ? 'All Months (All Years)'
+      : monthFilter === 'ALL'
+      ? `All Months (${yearFilter})`
+      : yearFilter === 'ALL'
+      ? `${monthFilter} (All Years)`
+      : `${monthFilter} ${yearFilter}`;
 
   const handlePrint = () => {
     window.print();
@@ -232,8 +249,55 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden text-xs flex-shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-slate-700">Filter Period:</span>
+              <span className="font-bold text-slate-700">Filter:</span>
               <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-300 p-1 bg-white shadow-sm w-full sm:w-auto">
+                <select
+                  aria-label="Filter collector report by month"
+                  value={monthFilter}
+                  onChange={(e) => {
+                    setPeriodFilter('month_year');
+                    setMonthFilter(e.target.value);
+                  }}
+                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-800 cursor-pointer"
+                >
+                  <option value="ALL">All Months</option>
+                  {MONTH_NAMES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter collector report by year"
+                  value={yearFilter}
+                  onChange={(e) => {
+                    setPeriodFilter('month_year');
+                    setYearFilter(e.target.value);
+                  }}
+                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-800 tabular-nums cursor-pointer"
+                >
+                  <option value="ALL">All Years</option>
+                  {reportYears.map((y) => (
+                    <option key={y} value={String(y)}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriodFilter('month_year');
+                    setMonthFilter('ALL');
+                    setYearFilter('ALL');
+                  }}
+                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
+                    periodFilter === 'month_year' && monthFilter === 'ALL' && yearFilter === 'ALL'
+                      ? 'bg-emerald-800 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  All
+                </button>
                 <button
                   type="button"
                   onClick={() => setPeriodFilter('today')}
@@ -243,40 +307,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Today ({todayStr})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodFilter('month')}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'month'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {activeMonthName} {selectedYear}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodFilter('year')}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'year'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Year {selectedYear}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodFilter('all')}
-                  className={`px-2 py-1 rounded-md font-semibold text-[11px] sm:text-xs transition cursor-pointer ${
-                    periodFilter === 'all'
-                      ? 'bg-emerald-800 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  All Years
+                  Today
                 </button>
                 <button
                   type="button"
