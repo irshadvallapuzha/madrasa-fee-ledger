@@ -16,7 +16,10 @@ import {
   CreditCard,
   Search,
   User,
+  QrCode,
 } from 'lucide-react';
+import { UpiQrCard } from '../UpiQrCard';
+import { resolveCollectorUpiDetails } from '../../utils/upiQr';
 
 interface DirectPayModalProps {
   isOpen: boolean;
@@ -67,12 +70,14 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     defaultCol?.currentReceiptNo ? String(defaultCol.currentReceiptNo) : '101'
   );
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [showUpiQr, setShowUpiQr] = useState<boolean>(false);
 
   React.useEffect(() => {
     if (!isOpen) return;
     setTargetResidentId(preSelectedResident ? preSelectedResident.id : '');
     setSearchQuery('');
     setSelectedMonths([]);
+    setShowUpiQr(false);
     const active = collectors.find((c) => c.id === collectorId) || defaultCol;
     if (active) {
       setCollectorId(active.id);
@@ -454,6 +459,54 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
               {formatCurrency(totalAmount)}
             </div>
           </div>
+
+          {/* Exact-Amount Collector GPay / UPI QR */}
+          {(() => {
+            const activeCol = collectors.find((c) => c.id === collectorId) || defaultCol;
+            if (!activeCol) return null;
+            const u = resolveCollectorUpiDetails(activeCol);
+            return (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpiQr((prev) => !prev)}
+                  className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                    showUpiQr
+                      ? 'bg-emerald-100 text-emerald-950 border-emerald-400'
+                      : 'bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-900 border-emerald-200'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <QrCode className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                    <span>
+                      {showUpiQr
+                        ? 'Hide Collector GPay / UPI QR'
+                        : totalAmount > 0
+                        ? `Pay via GPay / UPI QR (${formatCurrency(totalAmount)})`
+                        : 'Show Collector GPay / UPI Details'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200">
+                    {u.upiId || u.gpayPhone || 'Not Set'}
+                  </span>
+                </button>
+                {showUpiQr && (
+                  <UpiQrCard
+                    collector={activeCol}
+                    allCollectors={isAdmin ? collectors : undefined}
+                    onChangeCollectorId={isAdmin ? handleCollectorChange : undefined}
+                    amount={totalAmount}
+                    note={
+                      selectedMonths.length > 0
+                        ? `Sl ${currentYearSerial ?? selectedResident.serialNumber} ${formatCrossYearMonthsSpan(selectedMonths)}`
+                        : undefined
+                    }
+                    compact
+                  />
+                )}
+              </div>
+            );
+          })()}
 
           {/* Collector & Receipt Details (Notes removed) */}
           <div className="grid grid-cols-2 gap-2 text-xs">

@@ -14,7 +14,10 @@ import {
   Calendar,
   CreditCard,
   Building2,
+  QrCode,
 } from 'lucide-react';
+import { UpiQrCard } from '../UpiQrCard';
+import { resolveCollectorUpiDetails } from '../../utils/upiQr';
 
 interface MemberDuesLookupModalProps {
   isOpen: boolean;
@@ -27,10 +30,32 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
   onClose,
   onPayForMember,
 }) => {
-  const { residents, years, selectedYear, feeRules, getMemberSerialForYear } = useMadrasa();
+  const { residents, collectors, currentUser, years, selectedYear, feeRules, getMemberSerialForYear } =
+    useMadrasa();
 
   const [searchNumber, setSearchNumber] = useState('');
   const [inquiryYear, setInquiryYear] = useState<number>(selectedYear);
+  const [showQr, setShowQr] = useState(false);
+  const [qrScope, setQrScope] = useState<'year' | 'all'>('year');
+  const [qrCollectorId, setQrCollectorId] = useState<string>('');
+
+  const defaultQrCollector = useMemo(() => {
+    if (currentUser.role === 'usthad' && currentUser.collectorId) {
+      const own = collectors.find((c) => c.id === currentUser.collectorId);
+      if (own) return own;
+    }
+    return (
+      collectors.find((c) => {
+        const d = resolveCollectorUpiDetails(c);
+        return d.hasValidVpa || Boolean(d.gpayPhone);
+      }) || collectors[0]
+    );
+  }, [collectors, currentUser]);
+
+  const activeQrCollector = useMemo(
+    () => collectors.find((c) => c.id === qrCollectorId) || defaultQrCollector,
+    [collectors, qrCollectorId, defaultQrCollector]
+  );
 
   const matchedResident = useMemo(() => {
     if (!searchNumber.trim()) return null;
@@ -211,7 +236,7 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-1 flex-wrap">
                 <button
                   type="button"
                   onClick={handleWhatsApp}
@@ -220,6 +245,20 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
                   <Share2 className="w-3.5 h-3.5" />
                   <span>WhatsApp Slip</span>
                 </button>
+                {(summary.totalDue > 0 || allYears.totalAllYearsPending > 0) && activeQrCollector && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQr((prev) => !prev)}
+                    className={`flex-1 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer border ${
+                      showQr
+                        ? 'bg-emerald-100 text-emerald-950 border-emerald-400'
+                        : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
+                    }`}
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>{showQr ? 'Hide GPay QR' : 'GPay / UPI QR'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -232,6 +271,49 @@ export const MemberDuesLookupModal: React.FC<MemberDuesLookupModalProps> = ({
                   <span>Collect Dues</span>
                 </button>
               </div>
+
+              {showQr && activeQrCollector && (summary.totalDue > 0 || allYears.totalAllYearsPending > 0) && (
+                <div className="space-y-2 pt-1">
+                  {summary.totalDue > 0 && allYears.totalAllYearsPending > summary.totalDue && (
+                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setQrScope('year')}
+                        className={`py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          qrScope === 'year'
+                            ? 'bg-white text-emerald-800 shadow-2xs border border-slate-200'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        {inquiryYear} Due ({formatCurrency(summary.totalDue)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQrScope('all')}
+                        className={`py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          qrScope === 'all'
+                            ? 'bg-white text-emerald-800 shadow-2xs border border-slate-200'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        All-Years Due ({formatCurrency(allYears.totalAllYearsPending)})
+                      </button>
+                    </div>
+                  )}
+                  <UpiQrCard
+                    collector={activeQrCollector}
+                    allCollectors={currentUser.role === 'admin' ? collectors : undefined}
+                    onChangeCollectorId={currentUser.role === 'admin' ? setQrCollectorId : undefined}
+                    amount={
+                      qrScope === 'all' || summary.totalDue <= 0
+                        ? allYears.totalAllYearsPending
+                        : summary.totalDue
+                    }
+                    note={`Sl ${getMemberSerialForYear(matchedResident, inquiryYear)} Dues ${inquiryYear}`}
+                    compact
+                  />
+                </div>
+              )}
             </div>
           ) : searchNumber.trim() ? (
             <div className="p-4 bg-slate-50 border border-dashed border-slate-300 rounded-2xl text-center text-slate-500">

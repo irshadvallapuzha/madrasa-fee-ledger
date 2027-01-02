@@ -3,6 +3,12 @@ import { useMadrasa } from '../context/MadrasaContext';
 import { compressImageFileToDataUrl } from '../utils/imageUtils';
 import { getLiveCollectorBook } from '../utils/feeCalculator';
 import {
+  UPI_HANDLE_SUGGESTIONS,
+  buildUpiIdFromPhone,
+  extractIndianMobileDigits,
+  isValidUpiVpa,
+} from '../utils/upiQr';
+import {
   User,
   Camera,
   Trash2,
@@ -12,6 +18,8 @@ import {
   Phone,
   Mail,
   BookOpen,
+  QrCode,
+  Smartphone,
 } from 'lucide-react';
 
 export const StaffProfileForm: React.FC = () => {
@@ -20,6 +28,10 @@ export const StaffProfileForm: React.FC = () => {
 
   const [name, setName] = useState(staffProfile?.name || currentUser.name);
   const [phone, setPhone] = useState(staffProfile?.phone || currentUser.phone || '');
+  const [gpayPhone, setGpayPhone] = useState(
+    staffProfile?.gpayPhone || currentUser.gpayPhone || ''
+  );
+  const [upiId, setUpiId] = useState(staffProfile?.upiId || currentUser.upiId || '');
   const [photoUrl, setPhotoUrl] = useState<string | null>(
     staffProfile?.photoUrl ?? currentUser.photoUrl ?? null
   );
@@ -34,8 +46,17 @@ export const StaffProfileForm: React.FC = () => {
   useEffect(() => {
     setName(staffProfile?.name || currentUser.name);
     setPhone(staffProfile?.phone || currentUser.phone || '');
+    setGpayPhone(staffProfile?.gpayPhone || currentUser.gpayPhone || '');
+    setUpiId(staffProfile?.upiId || currentUser.upiId || '');
     setPhotoUrl(staffProfile?.photoUrl ?? currentUser.photoUrl ?? null);
-  }, [staffProfile, currentUser.name, currentUser.phone, currentUser.photoUrl]);
+  }, [
+    staffProfile,
+    currentUser.name,
+    currentUser.phone,
+    currentUser.gpayPhone,
+    currentUser.upiId,
+    currentUser.photoUrl,
+  ]);
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -62,8 +83,22 @@ export const StaffProfileForm: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
+    const trimmedUpi = upiId.trim();
+    if (trimmedUpi && !isValidUpiVpa(trimmedUpi)) {
+      setStatusMsg({
+        type: 'error',
+        msg: 'Enter a valid UPI ID with @ handle (for example: 9846012345@okicici), or leave UPI ID blank to save only the GPay phone number.',
+      });
+      return;
+    }
     setSaving(true);
-    const res = await updateMyProfile({ name, phone, photoUrl });
+    const res = await updateMyProfile({
+      name,
+      phone,
+      gpayPhone: gpayPhone.trim() || null,
+      upiId: trimmedUpi || null,
+      photoUrl,
+    });
     setSaving(false);
     setStatusMsg({
       type: res.success ? 'success' : 'error',
@@ -220,10 +255,92 @@ export const StaffProfileForm: React.FC = () => {
         </div>
       </div>
 
+      {/* GPay / UPI Payment Details (No bank account/IFSC required) */}
+      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+            <QrCode className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+            <span>GPay / UPI Payment Setup (For Online QR)</span>
+          </div>
+          {isValidUpiVpa(upiId) ? (
+            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+              QR Ready
+            </span>
+          ) : extractIndianMobileDigits(gpayPhone) ? (
+            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+              Phone Saved
+            </span>
+          ) : null}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label
+              htmlFor="staff-gpay-phone"
+              className="font-bold text-slate-700 flex items-center gap-1 mb-1"
+            >
+              <Smartphone className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+              <span>GPay / UPI Phone Number:</span>
+            </label>
+            <input
+              id="staff-gpay-phone"
+              type="tel"
+              maxLength={30}
+              value={gpayPhone}
+              onChange={(e) => setGpayPhone(e.target.value)}
+              placeholder="e.g. 9846012345"
+              className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label htmlFor="staff-upi-id" className="font-bold text-slate-700 block mb-1">
+              UPI ID for Auto-QR (Optional):
+            </label>
+            <input
+              id="staff-upi-id"
+              type="text"
+              maxLength={100}
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+              placeholder="e.g. 9846012345@okicici"
+              className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {extractIndianMobileDigits(gpayPhone) && (
+          <div className="space-y-1">
+            <span className="text-[10px] font-semibold text-slate-600 block">
+              1-Tap Handle (fills UPI ID for scannable GPay QR):
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {UPI_HANDLE_SUGGESTIONS.map((handle) => {
+                const candidate = buildUpiIdFromPhone(gpayPhone, handle) || '';
+                const isSelected = upiId.trim().toLowerCase() === candidate.toLowerCase();
+                return (
+                  <button
+                    key={handle}
+                    type="button"
+                    onClick={() => setUpiId(candidate)}
+                    className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border cursor-pointer transition ${
+                      isSelected
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                    }`}
+                  >
+                    {handle}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
       <button
         type="submit"
         disabled={saving}
-        className="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold rounded-xl text-xs cursor-pointer shadow transition inline-flex items-center gap-1.5 disabled:opacity-60"
+        className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs cursor-pointer shadow transition inline-flex items-center gap-1.5 disabled:opacity-60"
       >
         {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
         <span>Save My Profile</span>

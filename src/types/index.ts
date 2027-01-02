@@ -65,6 +65,8 @@ export interface CollectorUsthad {
   receiptBook: string; // Assigned receipt book e.g. "Book #1"
   currentReceiptNo: number;
   phone?: string;
+  gpayPhone?: string | null; // Collector's GPay / UPI mobile number (10 digits)
+  upiId?: string | null; // Collector's GPay / UPI ID (e.g. 9846012345@okicici) for exact-amount QR
   photoUrl?: string | null;
 }
 
@@ -128,6 +130,8 @@ export interface AuthUser {
   assignedBook?: string;
   collectorId?: string;
   phone?: string;
+  gpayPhone?: string | null;
+  upiId?: string | null;
   photoUrl?: string | null;
 }
 
@@ -139,6 +143,8 @@ export interface StaffProfileDoc {
   collectorId?: string | null;
   receiptBook?: string | null;
   phone?: string | null;
+  gpayPhone?: string | null;
+  upiId?: string | null;
   photoUrl?: string | null;
   createdAt: string;
   updatedAt?: string | null;

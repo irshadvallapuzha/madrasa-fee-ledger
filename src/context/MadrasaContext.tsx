@@ -218,6 +218,8 @@ interface MadrasaContextType {
   updateMyProfile: (params: {
     name: string;
     phone?: string;
+    gpayPhone?: string | null;
+    upiId?: string | null;
     photoUrl?: string | null;
   }) => Promise<{ success: boolean; message: string }>;
   updateInstitutionProfile: (
@@ -597,6 +599,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         assignedBook: profile.receiptBook || undefined,
         collectorId: profile.collectorId || undefined,
         phone: profile.phone || undefined,
+        gpayPhone: profile.gpayPhone ?? null,
+        upiId: profile.upiId ?? null,
         photoUrl: profile.photoUrl ?? null,
       });
     } catch (err: any) {
@@ -721,17 +725,40 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
               (staffProfile.role === 'usthad' &&
                 c.name.trim().toLowerCase() === staffProfile.name.trim().toLowerCase())
           );
-          if (matchedCol && matchedCol.receiptBook) {
-            setStaffProfile((prev) =>
-              prev && prev.receiptBook !== matchedCol.receiptBook
-                ? { ...prev, receiptBook: matchedCol.receiptBook }
-                : prev
-            );
-            setCurrentUser((prev) =>
-              prev.role === 'usthad' && prev.assignedBook !== matchedCol.receiptBook
-                ? { ...prev, assignedBook: matchedCol.receiptBook }
-                : prev
-            );
+          if (matchedCol) {
+            const nextBook = matchedCol.receiptBook || staffProfile.receiptBook;
+            const nextGpay =
+              matchedCol.gpayPhone !== undefined
+                ? matchedCol.gpayPhone
+                : staffProfile.gpayPhone;
+            const nextUpi =
+              matchedCol.upiId !== undefined ? matchedCol.upiId : staffProfile.upiId;
+            if (
+              matchedCol.receiptBook !== staffProfile.receiptBook ||
+              nextGpay !== staffProfile.gpayPhone ||
+              nextUpi !== staffProfile.upiId
+            ) {
+              setStaffProfile((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      receiptBook: nextBook || prev.receiptBook,
+                      gpayPhone: nextGpay ?? null,
+                      upiId: nextUpi ?? null,
+                    }
+                  : prev
+              );
+              setCurrentUser((prev) =>
+                prev.role === 'usthad'
+                  ? {
+                      ...prev,
+                      assignedBook: nextBook || prev.assignedBook,
+                      gpayPhone: nextGpay ?? null,
+                      upiId: nextUpi ?? null,
+                    }
+                  : prev
+              );
+            }
           }
         }
       },
@@ -984,10 +1011,14 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updateMyProfile = async ({
     name,
     phone,
+    gpayPhone,
+    upiId,
     photoUrl,
   }: {
     name: string;
     phone?: string;
+    gpayPhone?: string | null;
+    upiId?: string | null;
     photoUrl?: string | null;
   }): Promise<{ success: boolean; message: string }> => {
     if (!firebaseUser || !staffProfile) {
@@ -997,6 +1028,14 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!cleanName) {
       return { success: false, message: 'Name is required.' };
     }
+    const cleanGpay =
+      gpayPhone === undefined
+        ? staffProfile.gpayPhone ?? null
+        : gpayPhone?.trim() || null;
+    const cleanUpi =
+      upiId === undefined
+        ? staffProfile.upiId ?? null
+        : upiId?.trim() || null;
     try {
       setCloudStatus('syncing');
       await saveMyProfileCloud({
@@ -1004,6 +1043,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         collectorId: staffProfile.collectorId || null,
         name: cleanName,
         phone,
+        gpayPhone: cleanGpay,
+        upiId: cleanUpi,
         photoUrl,
       });
 
@@ -1011,6 +1052,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...staffProfile,
         name: cleanName,
         phone: phone?.trim() || null,
+        gpayPhone: cleanGpay,
+        upiId: cleanUpi,
         photoUrl: photoUrl === undefined ? staffProfile.photoUrl : photoUrl,
         updatedAt: new Date().toISOString(),
       };
@@ -1019,6 +1062,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...prev,
         name: prev.uid === firebaseUser.uid ? cleanName : prev.name,
         phone: prev.uid === firebaseUser.uid ? phone?.trim() || undefined : prev.phone,
+        gpayPhone: prev.uid === firebaseUser.uid ? cleanGpay : prev.gpayPhone,
+        upiId: prev.uid === firebaseUser.uid ? cleanUpi : prev.upiId,
         photoUrl:
           prev.uid === firebaseUser.uid
             ? photoUrl === undefined
@@ -1034,6 +1079,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   ...c,
                   name: cleanName,
                   phone: phone?.trim() || undefined,
+                  gpayPhone: cleanGpay,
+                  upiId: cleanUpi,
                   photoUrl: photoUrl === undefined ? c.photoUrl : photoUrl,
                 }
               : c
@@ -1115,6 +1162,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       assignedBook: staffProfile.receiptBook || undefined,
       collectorId: staffProfile.collectorId || undefined,
       phone: staffProfile.phone || undefined,
+      gpayPhone: staffProfile.gpayPhone ?? null,
+      upiId: staffProfile.upiId ?? null,
       photoUrl: staffProfile.photoUrl ?? null,
     });
   };
@@ -2639,6 +2688,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         receiptBook: data.receiptBook.trim(),
         currentReceiptNo: Math.max(0, Number(data.currentReceiptNo) || 1),
         phone: data.phone?.trim() || undefined,
+        gpayPhone: data.gpayPhone?.trim() || null,
+        upiId: data.upiId?.trim() || null,
       };
 
       const profile: StaffProfileDoc = {
@@ -2648,6 +2699,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         role: 'usthad',
         collectorId,
         receiptBook: newCollector.receiptBook,
+        gpayPhone: newCollector.gpayPhone ?? null,
+        upiId: newCollector.upiId ?? null,
         createdAt: nowIso,
         updatedAt: nowIso,
       };

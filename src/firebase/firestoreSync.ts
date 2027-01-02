@@ -212,6 +212,18 @@ export function toFirestoreCollector(
   if (collector.phone && collector.phone.trim()) {
     payload.phone = collector.phone.trim().slice(0, 30);
   }
+  if (collector.gpayPhone !== undefined) {
+    payload.gpayPhone =
+      typeof collector.gpayPhone === 'string' && collector.gpayPhone.trim()
+        ? collector.gpayPhone.trim().slice(0, 30)
+        : null;
+  }
+  if (collector.upiId !== undefined) {
+    payload.upiId =
+      typeof collector.upiId === 'string' && collector.upiId.trim()
+        ? collector.upiId.trim().slice(0, 100)
+        : null;
+  }
   if (collector.photoUrl !== undefined) {
     payload.photoUrl =
       typeof collector.photoUrl === 'string' && collector.photoUrl.trim()
@@ -783,6 +795,8 @@ export async function saveMyProfileCloud(params: {
   collectorId?: string | null;
   name: string;
   phone?: string;
+  gpayPhone?: string | null;
+  upiId?: string | null;
   photoUrl?: string | null;
 }): Promise<void> {
   const nowIso = new Date().toISOString();
@@ -793,12 +807,25 @@ export async function saveMyProfileCloud(params: {
       ? params.photoUrl.slice(0, 250000)
       : null;
 
-  const updates = {
+  const updates: Record<string, unknown> = {
     name: cleanName,
     phone: cleanPhone,
     photoUrl: cleanPhoto,
     updatedAt: nowIso,
   };
+
+  if (params.gpayPhone !== undefined) {
+    updates.gpayPhone =
+      typeof params.gpayPhone === 'string' && params.gpayPhone.trim()
+        ? params.gpayPhone.trim().slice(0, 30)
+        : null;
+  }
+  if (params.upiId !== undefined) {
+    updates.upiId =
+      typeof params.upiId === 'string' && params.upiId.trim()
+        ? params.upiId.trim().slice(0, 100)
+        : null;
+  }
 
   await updateDoc(doc(db, 'users', params.uid), updates);
 

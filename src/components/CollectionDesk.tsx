@@ -44,15 +44,18 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { StudentInlineEditor } from './StudentInlineEditor';
+import { UpiQrCard } from './UpiQrCard';
 
 interface CollectionDeskProps {
   onShowReceipt: (receiptData: ReceiptData) => void;
   onOpenEditResident: (residentId: string) => void;
+  onOpenProfile?: () => void;
 }
 
 export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   onShowReceipt,
   onOpenEditResident,
+  onOpenProfile,
 }) => {
   const {
     residents,
@@ -1335,10 +1338,26 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                   }`}
                 >
                   <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>UPI</span>
+                  <span>UPI / GPay QR</span>
                 </button>
               </div>
             </div>
+
+            {paymentMode === 'UPI' && (
+              <UpiQrCard
+                collector={collectors.find((c) => c.id === selectedCollectorId) || defaultCol}
+                allCollectors={isAdmin ? collectors : undefined}
+                onChangeCollectorId={isAdmin ? handleCollectorChange : undefined}
+                amount={multiMonthTotal}
+                note={
+                  selectedMonthsToPay.length > 0
+                    ? `Sl ${currentYearSerial} ${formatCrossYearMonthsSpan(selectedMonthsToPay)}`
+                    : undefined
+                }
+                compact
+                onOpenSetupProfile={onOpenProfile}
+              />
+            )}
 
             {/* Collector Usthad */}
             <div className="space-y-3 text-xs">

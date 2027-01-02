@@ -299,6 +299,7 @@ const AuthenticatedApp: React.FC = () => {
             <CollectionDesk
               onShowReceipt={handleShowReceipt}
               onOpenEditResident={handleOpenEditResident}
+              onOpenProfile={() => setIsProfileOpen(true)}
             />
           ) : activeView === 'staff_report' && isAdmin ? (
             <StaffReportView
@@ -317,6 +318,7 @@ const AuthenticatedApp: React.FC = () => {
               }}
               onOpenUsthadReportModal={() => setIsUsthadReportOpen(true)}
               onSelectLedgerView={() => handleSelectWorkspaceView('ledger')}
+              onOpenProfile={() => setIsProfileOpen(true)}
             />
           ) : activeView === 'matrix' ? (
             <LedgerTable

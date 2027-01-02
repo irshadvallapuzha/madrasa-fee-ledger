@@ -29,13 +29,15 @@ rules_version = '2';
 //      - collectorId: string | null (optional, <= 64 chars)
 //      - receiptBook: string | null (optional, <= 64 chars)
 //      - phone: string | null (optional, <= 30 chars)
+//      - gpayPhone: string | null (optional, <= 30 chars)
+//      - upiId: string | null (optional, <= 100 chars)
 //      - photoUrl: string | null (optional, <= 250000 chars)
 //      - createdAt: timestamp | ISO date string (required, immutable)
 //      - updatedAt: timestamp | ISO date string | null (optional)
 //    Access: Read by owner or Admin; Create by Admin or one-time bootstrap owner
 //            before /settings/madrasa_config exists; Update by Admin (self-downgrade
 //            blocked) or by existing staff owner updating ONLY safe profile fields
-//            (name, phone, photoUrl, updatedAt); Delete by Admin only (self-deletion
+//            (name, phone, photoUrl, gpayPhone, upiId, updatedAt); Delete by Admin only (self-deletion
 //            blocked).
 //
 // 3. Collection: settings
@@ -64,13 +66,15 @@ rules_version = '2';
 //      - receiptBook: string (required, 1..64 chars)
 //      - currentReceiptNo: int (required, 0..10000000)
 //      - phone: string | null (optional, <= 30 chars)
+//      - gpayPhone: string | null (optional, <= 30 chars)
+//      - upiId: string | null (optional, <= 100 chars)
 //      - photoUrl: string | null (optional, <= 250000 chars)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
 //      (Password storage is strictly prohibited.)
 //    Access: Read by active Staff; Create/Delete by Admin; Update by Admin, or
 //            by assigned Usthad updating ONLY currentReceiptNo (monotonic >=)
 //            and optional updatedAt, OR updating ONLY safe profile fields
-//            (name, phone, photoUrl, updatedAt) with currentReceiptNo unchanged.
+//            (name, phone, photoUrl, gpayPhone, upiId, updatedAt) with currentReceiptNo unchanged.
 //
 // 5. Collection: residents
 //    Document ID: {residentId}
@@ -258,6 +262,7 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'uid', 'email', 'name', 'role',
                'collectorId', 'receiptBook', 'phone', 'photoUrl',
+               'gpayPhone', 'upiId',
                'createdAt', 'updatedAt'
              ]) &&
              validStringValue(data.uid, 1, 128) &&
@@ -269,6 +274,8 @@ service cloud.firestore {
              isValidOptionalString(data, 'receiptBook', 0, 64) &&
              isValidOptionalString(data, 'phone', 0, 30) &&
              isValidOptionalString(data, 'photoUrl', 0, 250000) &&
+             isValidOptionalString(data, 'gpayPhone', 0, 30) &&
+             isValidOptionalString(data, 'upiId', 0, 100) &&
              isValidTimestampOrDateString(data.createdAt) &&
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
@@ -330,6 +337,7 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'id', 'name', 'username', 'email', 'uid',
                'receiptBook', 'currentReceiptNo', 'phone', 'photoUrl',
+               'gpayPhone', 'upiId',
                'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
@@ -343,6 +351,8 @@ service cloud.firestore {
              data.currentReceiptNo <= 10000000 &&
              isValidOptionalString(data, 'phone', 0, 30) &&
              isValidOptionalString(data, 'photoUrl', 0, 250000) &&
+             isValidOptionalString(data, 'gpayPhone', 0, 30) &&
+             isValidOptionalString(data, 'upiId', 0, 100) &&
              isValidOptionalTimestampOrDate(data, 'createdAt') &&
              isValidOptionalTimestampOrDate(data, 'updatedAt');
     }
@@ -527,7 +537,7 @@ service cloud.firestore {
           isOwner(userId) &&
           userExists() &&
           isStaff() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'gpayPhone', 'upiId', 'updatedAt']) &&
           areImmutableFieldsUnchanged(['uid', 'email', 'role', 'collectorId', 'receiptBook', 'createdAt'])
         )
       );
@@ -571,7 +581,7 @@ service cloud.firestore {
         (
           isUsthad() &&
           isAssignedCollector(collectorId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'photoUrl', 'gpayPhone', 'upiId', 'updatedAt']) &&
           fieldUnchangedIfPresent('createdAt') &&
           request.resource.data.currentReceiptNo == resource.data.currentReceiptNo
         )
