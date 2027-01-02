@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { getLiveCollectorBook } from '../utils/feeCalculator';
 import {
@@ -16,6 +16,7 @@ import {
   Download,
   X,
   Calculator,
+  ChevronUp,
 } from 'lucide-react';
 
 export type AppWorkspaceView = 'ledger' | 'matrix' | 'staff_report' | 'collectors';
@@ -61,6 +62,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isAdmin = currentUser.role === 'admin';
   const liveAssignedBook = getLiveCollectorBook(collectors, currentUser);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isProfileMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('[data-sidebar-profile-menu]')
+      ) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isProfileMenuOpen]);
 
   const getUserCode = (): string => {
     if (isAdmin || currentUser.username.toLowerCase() === 'admin') return 'AD';
@@ -75,11 +98,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const userCode = getUserCode();
 
   const handleNavClick = (view: AppWorkspaceView) => {
+    setIsProfileMenuOpen(false);
     onSelectView(view);
     onCloseMobile();
   };
 
   const handleModalClick = (cb: () => void) => {
+    setIsProfileMenuOpen(false);
     onCloseMobile();
     cb();
   };
@@ -154,8 +179,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Main Navigation Links */}
-      <nav aria-label="Primary sidebar navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      {/* Main Navigation Links (scrollbar hidden cleanly) */}
+      <nav
+        aria-label="Primary sidebar navigation"
+        className="flex-1 overflow-y-auto no-scrollbar px-3 py-3 space-y-1"
+      >
         <div className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300/80">
           Ledger Workspace
         </div>
@@ -276,9 +304,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </nav>
 
-      {/* Bottom Logged-In User Profile Card */}
-      <div className="p-3 border-t border-emerald-800/60 bg-emerald-950/50 space-y-2">
-        <div className="flex items-center gap-2.5 px-1">
+      {/* Bottom Logged-In User Profile Trigger (Opens Profile / Sign Out Menu on Click) */}
+      <div
+        data-sidebar-profile-menu
+        className="relative p-2.5 border-t border-emerald-800/60 bg-emerald-950/50"
+      >
+        {isProfileMenuOpen && (
+          <div
+            role="menu"
+            aria-label="User profile actions"
+            className="absolute bottom-full left-2.5 right-2.5 mb-2 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 p-1.5 space-y-1 z-50 animate-fadeIn"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleModalClick(onOpenProfile)}
+              className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer transition text-left"
+            >
+              <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span>Profile</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleModalClick(logout)}
+              className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-rose-700 hover:bg-rose-50 hover:text-rose-800 cursor-pointer transition text-left"
+            >
+              <LogOut className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setIsProfileMenuOpen((v) => !v)}
+          aria-label="Open profile and sign out menu"
+          aria-haspopup="menu"
+          aria-expanded={isProfileMenuOpen}
+          className={`w-full flex items-center gap-2.5 p-1.5 rounded-xl transition cursor-pointer text-left ${
+            isProfileMenuOpen
+              ? 'bg-white/15 ring-1 ring-emerald-400/40'
+              : 'hover:bg-white/10'
+          }`}
+        >
           <div className="w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-400/40 text-white font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden">
             {currentUser.photoUrl ? (
               <img
@@ -300,26 +369,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isAdmin ? 'Super Admin' : `Collector · ${liveAssignedBook}`}
             </div>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleModalClick(onOpenProfile)}
-            className="min-h-[44px] lg:min-h-0 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-emerald-100 hover:text-white text-[11px] font-semibold cursor-pointer transition"
-          >
-            <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Profile</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleModalClick(logout)}
-            className="min-h-[44px] lg:min-h-0 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 hover:text-white border border-rose-400/20 text-[11px] font-semibold cursor-pointer transition"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sign Out</span>
-          </button>
-        </div>
+          <ChevronUp
+            className={`w-4 h-4 text-emerald-200 shrink-0 transition-transform ${
+              isProfileMenuOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
       </div>
     </div>
   );

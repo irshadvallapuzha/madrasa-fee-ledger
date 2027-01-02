@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { LedgerEntry, MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
 import type { ReceiptData } from './modals/ReceiptModal';
@@ -22,6 +22,8 @@ import {
   SlidersHorizontal,
   Calendar,
   Receipt,
+  UserCheck,
+  LogOut,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -69,12 +71,35 @@ export const Header: React.FC<HeaderProps> = ({
     selectedResidentId,
     setSelectedResidentId,
     getMemberSerialForYear,
+    logout,
   } = useMadrasa();
 
   const isAdmin = currentUser.role === 'admin';
   const [globalQuery, setGlobalQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [isMobileProfileMenuOpen, setIsMobileProfileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileProfileMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('[data-mobile-profile-menu]')
+      ) {
+        setIsMobileProfileMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMobileProfileMenuOpen]);
 
   const memberMatches = useMemo(() => {
     const q = globalQuery.toLowerCase().trim();
@@ -419,24 +444,69 @@ export const Header: React.FC<HeaderProps> = ({
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            aria-label="Open profile"
-            className="w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-300/60 text-white text-[11px] font-extrabold flex items-center justify-center overflow-hidden cursor-pointer shrink-0"
-          >
-            {currentUser.photoUrl ? (
-              <img
-                src={currentUser.photoUrl}
-                alt={currentUser.name}
-                width={36}
-                height={36}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              userInitials
+          <div data-mobile-profile-menu className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMobileProfileMenuOpen((v) => !v)}
+              aria-label="Open profile and sign out menu"
+              aria-haspopup="menu"
+              aria-expanded={isMobileProfileMenuOpen}
+              className="w-9 h-9 rounded-full bg-emerald-700 ring-1 ring-emerald-300/60 text-white text-[11px] font-extrabold flex items-center justify-center overflow-hidden cursor-pointer shrink-0"
+            >
+              {currentUser.photoUrl ? (
+                <img
+                  src={currentUser.photoUrl}
+                  alt={currentUser.name}
+                  width={36}
+                  height={36}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                userInitials
+              )}
+            </button>
+
+            {isMobileProfileMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Profile options"
+                className="absolute right-0 top-full mt-2 w-44 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 p-1.5 space-y-1 z-50 animate-fadeIn"
+              >
+                <div className="px-2.5 py-1.5 border-b border-slate-100">
+                  <div className="text-xs font-bold text-slate-900 truncate">
+                    {currentUser.name}
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-600 truncate">
+                    {isAdmin ? 'Super Admin' : 'Collector Desk'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMobileProfileMenuOpen(false);
+                    onOpenProfile();
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer transition text-left"
+                >
+                  <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                  <span>Profile</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMobileProfileMenuOpen(false);
+                    logout();
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-bold text-rose-700 hover:bg-rose-50 hover:text-rose-800 cursor-pointer transition text-left"
+                >
+                  <LogOut className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
             )}
-          </button>
+          </div>
         </div>
       </div>
 
