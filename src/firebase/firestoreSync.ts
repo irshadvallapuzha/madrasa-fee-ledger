@@ -262,6 +262,12 @@ export function toFirestoreLedgerEntry(
   if (entry.studentDetails !== undefined) {
     payload.studentDetails = String(entry.studentDetails).slice(0, 500);
   }
+  if (entry.paymentMode && entry.paymentMode.trim()) {
+    payload.paymentMode = entry.paymentMode.trim().slice(0, 20);
+  }
+  if (entry.refNo && entry.refNo.trim()) {
+    payload.refNo = entry.refNo.trim().slice(0, 120);
+  }
   if (options.isNew) {
     payload.createdAt = nowIso;
     if (options.createdByUid) {

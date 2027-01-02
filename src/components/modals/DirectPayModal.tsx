@@ -16,7 +16,8 @@ import {
   CreditCard,
   Search,
   User,
-  QrCode,
+  Banknote,
+  Smartphone,
 } from 'lucide-react';
 import { UpiQrCard } from '../UpiQrCard';
 import { resolveCollectorUpiDetails } from '../../utils/upiQr';
@@ -70,14 +71,16 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
     defaultCol?.currentReceiptNo ? String(defaultCol.currentReceiptNo) : '101'
   );
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [showUpiQr, setShowUpiQr] = useState<boolean>(false);
+  const [paymentMode, setPaymentMode] = useState<'Cash' | 'UPI'>('Cash');
+  const [refNo, setRefNo] = useState<string>('');
 
   React.useEffect(() => {
     if (!isOpen) return;
     setTargetResidentId(preSelectedResident ? preSelectedResident.id : '');
     setSearchQuery('');
     setSelectedMonths([]);
-    setShowUpiQr(false);
+    setPaymentMode('Cash');
+    setRefNo('');
     const active = collectors.find((c) => c.id === collectorId) || defaultCol;
     if (active) {
       setCollectorId(active.id);
@@ -196,6 +199,8 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
       receiptBook: cleanBook,
       receiptSheet,
       date,
+      paymentMode,
+      refNo: refNo.trim() || undefined,
     });
 
     onClose();
@@ -209,6 +214,9 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
       monthsSpan: res.monthsSpan,
       amount: res.totalAmount,
       date,
+      paymentMode: res.paymentMode,
+      refNo: res.refNo,
+      justRecorded: true,
       residentId: selectedResident.id,
       residentPhone: selectedResident.phone,
       permanentId: selectedResident.permanentId,
@@ -460,60 +468,24 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
             </div>
           </div>
 
-          {/* Exact-Amount Collector GPay / UPI QR */}
-          {(() => {
-            const activeCol = collectors.find((c) => c.id === collectorId) || defaultCol;
-            if (!activeCol) return null;
-            const u = resolveCollectorUpiDetails(activeCol);
-            return (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setShowUpiQr((prev) => !prev)}
-                  className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
-                    showUpiQr
-                      ? 'bg-emerald-100 text-emerald-950 border-emerald-400'
-                      : 'bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-900 border-emerald-200'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <QrCode className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                    <span>
-                      {showUpiQr
-                        ? 'Hide Collector GPay / UPI QR'
-                        : totalAmount > 0
-                        ? `Pay via GPay / UPI QR (${formatCurrency(totalAmount)})`
-                        : 'Show Collector GPay / UPI Details'}
-                    </span>
-                  </span>
-                  <span className="text-[10px] font-mono text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200">
-                    {u.upiId || u.gpayPhone || 'Not Set'}
-                  </span>
-                </button>
-                {showUpiQr && (
-                  <UpiQrCard
-                    collector={activeCol}
-                    allCollectors={isAdmin ? collectors : undefined}
-                    onChangeCollectorId={isAdmin ? handleCollectorChange : undefined}
-                    amount={totalAmount}
-                    note={
-                      selectedMonths.length > 0
-                        ? `Sl ${currentYearSerial ?? selectedResident.serialNumber} ${formatCrossYearMonthsSpan(selectedMonths)}`
-                        : undefined
-                    }
-                    compact
-                  />
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Collector & Receipt Details (Notes removed) */}
+          {/* Collector, Payment Mode (Cash vs UPI QR) & Receipt Details */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="col-span-2">
-              <label className="font-semibold text-slate-700 block mb-0.5">
-                Collector Usthad:
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <label className="font-semibold text-slate-700 block">
+                  Collector Usthad:
+                </label>
+                {(() => {
+                  const activeCol = collectors.find((c) => c.id === collectorId) || defaultCol;
+                  const u = resolveCollectorUpiDetails(activeCol);
+                  if (!u.upiId && !u.gpayPhone) return null;
+                  return (
+                    <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                      {u.upiId || `GPay: ${u.gpayPhone}`}
+                    </span>
+                  );
+                })()}
+              </div>
               {isAdmin ? (
                 <select
                   aria-label="Select Collector Usthad"
@@ -539,6 +511,53 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Cash vs UPI Selector — selecting UPI automatically shows this collector's QR */}
+            <div className="col-span-2">
+              <span className="font-semibold text-slate-700 block mb-1">Payment Mode:</span>
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode('Cash')}
+                  className={`py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    paymentMode === 'Cash'
+                      ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Cash</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMode('UPI')}
+                  className={`py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    paymentMode === 'UPI'
+                      ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>UPI</span>
+                </button>
+              </div>
+            </div>
+
+            {paymentMode === 'UPI' && (
+              <div className="col-span-2">
+                <UpiQrCard
+                  collector={collectors.find((c) => c.id === collectorId) || defaultCol}
+                  amount={totalAmount}
+                  note={
+                    selectedMonths.length > 0
+                      ? `Sl ${currentYearSerial ?? selectedResident.serialNumber} ${formatCrossYearMonthsSpan(selectedMonths)}`
+                      : undefined
+                  }
+                  compact
+                />
+              </div>
+            )}
+
             <div>
               <label className="font-semibold text-slate-700 block mb-0.5">
                 Receipt Book:
@@ -592,7 +611,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 return null;
               })()}
             </div>
-            <div className="col-span-2">
+            <div>
               <label className="font-semibold text-slate-700 block mb-0.5">
                 Payment Date:
               </label>
@@ -602,6 +621,19 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 block mb-0.5">
+                {paymentMode === 'UPI' ? 'Ref No (UPI / UTR):' : 'Ref No (Optional):'}
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                placeholder={paymentMode === 'UPI' ? 'e.g. 501234567890' : 'Optional ref no...'}
+                value={refNo}
+                onChange={(e) => setRefNo(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs font-mono"
               />
             </div>
           </div>

@@ -242,7 +242,16 @@ interface MadrasaContextType {
     receiptBook: string;
     receiptSheet: string;
     date: string;
-  }) => { paymentGroupId: string; receiptSheet: string; totalAmount: number; monthsSpan: string };
+    paymentMode?: 'Cash' | 'UPI';
+    refNo?: string;
+  }) => {
+    paymentGroupId: string;
+    receiptSheet: string;
+    totalAmount: number;
+    monthsSpan: string;
+    paymentMode: 'Cash' | 'UPI';
+    refNo?: string;
+  };
   deletePayment: (residentId: string, monthKey: string, paymentGroupId?: string) => void;
   toggleMonthPaymentDirect: (params: {
     residentId: string;
@@ -1218,6 +1227,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     receiptBook,
     receiptSheet,
     date,
+    paymentMode = 'Cash',
+    refNo,
   }: {
     residentId: string;
     year: number;
@@ -1227,7 +1238,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     receiptBook: string;
     receiptSheet: string;
     date: string;
+    paymentMode?: 'Cash' | 'UPI';
+    refNo?: string;
   }) => {
+    const cleanRefNo = refNo?.trim() ? refNo.trim().slice(0, 120) : undefined;
     const resident = residents.find((r) => r.id === residentId);
     if (!resident) {
       throw new Error(`Resident ${residentId} not found`);
@@ -1261,6 +1275,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         staff: collectorName,
         receiptBook,
         receiptSheet,
+        paymentMode,
+        ...(cleanRefNo ? { refNo: cleanRefNo } : {}),
         paymentGroupId,
         monthsPaidSpan: monthsSpan,
         batchMonths,
@@ -1320,6 +1336,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       collectorUsthad: collectorName,
       collectionMonth,
       year: ledgerYear,
+      paymentMode,
+      ...(cleanRefNo ? { refNo: cleanRefNo } : {}),
     };
 
     setLedgerEntries((prev) => [newEntry, ...prev]);
@@ -1340,6 +1358,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       receiptSheet,
       totalAmount,
       monthsSpan,
+      paymentMode,
+      refNo: cleanRefNo,
     };
   };
 

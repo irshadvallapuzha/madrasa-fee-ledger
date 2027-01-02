@@ -83,8 +83,8 @@ export const StaffProfileForm: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
-    const trimmedUpi = upiId.trim();
-    if (trimmedUpi && !isValidUpiVpa(trimmedUpi)) {
+    const trimmedUpi = !isCloudAdmin ? upiId.trim() : '';
+    if (!isCloudAdmin && trimmedUpi && !isValidUpiVpa(trimmedUpi)) {
       setStatusMsg({
         type: 'error',
         msg: 'Enter a valid UPI ID with @ handle (for example: 9846012345@okicici), or leave UPI ID blank to save only the GPay phone number.',
@@ -95,8 +95,12 @@ export const StaffProfileForm: React.FC = () => {
     const res = await updateMyProfile({
       name,
       phone,
-      gpayPhone: gpayPhone.trim() || null,
-      upiId: trimmedUpi || null,
+      ...(isCloudAdmin
+        ? {}
+        : {
+            gpayPhone: gpayPhone.trim() || null,
+            upiId: trimmedUpi || null,
+          }),
       photoUrl,
     });
     setSaving(false);
@@ -255,87 +259,89 @@ export const StaffProfileForm: React.FC = () => {
         </div>
       </div>
 
-      {/* GPay / UPI Payment Details (No bank account/IFSC required) */}
-      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="font-bold text-emerald-950 flex items-center gap-1.5">
-            <QrCode className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-            <span>GPay / UPI Payment Setup (For Online QR)</span>
+      {/* GPay / UPI Payment Details — Collector panel only (not shown in Admin settings) */}
+      {!isCloudAdmin && (
+        <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+              <QrCode className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>GPay / UPI Payment Setup (For Online QR)</span>
+            </div>
+            {isValidUpiVpa(upiId) ? (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                QR Ready
+              </span>
+            ) : extractIndianMobileDigits(gpayPhone) ? (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                Phone Saved
+              </span>
+            ) : null}
           </div>
-          {isValidUpiVpa(upiId) ? (
-            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-              QR Ready
-            </span>
-          ) : extractIndianMobileDigits(gpayPhone) ? (
-            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
-              Phone Saved
-            </span>
-          ) : null}
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label
-              htmlFor="staff-gpay-phone"
-              className="font-bold text-slate-700 flex items-center gap-1 mb-1"
-            >
-              <Smartphone className="w-3 h-3 text-emerald-700" aria-hidden="true" />
-              <span>GPay / UPI Phone Number:</span>
-            </label>
-            <input
-              id="staff-gpay-phone"
-              type="tel"
-              maxLength={30}
-              value={gpayPhone}
-              onChange={(e) => setGpayPhone(e.target.value)}
-              placeholder="e.g. 9846012345"
-              className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label htmlFor="staff-upi-id" className="font-bold text-slate-700 block mb-1">
-              UPI ID for Auto-QR (Optional):
-            </label>
-            <input
-              id="staff-upi-id"
-              type="text"
-              maxLength={100}
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="e.g. 9846012345@okicici"
-              className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {extractIndianMobileDigits(gpayPhone) && (
-          <div className="space-y-1">
-            <span className="text-[10px] font-semibold text-slate-600 block">
-              1-Tap Handle (fills UPI ID for scannable GPay QR):
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {UPI_HANDLE_SUGGESTIONS.map((handle) => {
-                const candidate = buildUpiIdFromPhone(gpayPhone, handle) || '';
-                const isSelected = upiId.trim().toLowerCase() === candidate.toLowerCase();
-                return (
-                  <button
-                    key={handle}
-                    type="button"
-                    onClick={() => setUpiId(candidate)}
-                    className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border cursor-pointer transition ${
-                      isSelected
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white hover:bg-emerald-100 text-emerald-800 border-emerald-200'
-                    }`}
-                  >
-                    {handle}
-                  </button>
-                );
-              })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor="staff-gpay-phone"
+                className="font-bold text-slate-700 flex items-center gap-1 mb-1"
+              >
+                <Smartphone className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+                <span>GPay / UPI Phone Number:</span>
+              </label>
+              <input
+                id="staff-gpay-phone"
+                type="tel"
+                maxLength={30}
+                value={gpayPhone}
+                onChange={(e) => setGpayPhone(e.target.value)}
+                placeholder="e.g. 9846012345"
+                className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="staff-upi-id" className="font-bold text-slate-700 block mb-1">
+                UPI ID for Auto-QR (Optional):
+              </label>
+              <input
+                id="staff-upi-id"
+                type="text"
+                maxLength={100}
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="e.g. 9846012345@okicici"
+                className="w-full px-2.5 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-emerald-600 focus:outline-none"
+              />
             </div>
           </div>
-        )}
-      </div>
+
+          {extractIndianMobileDigits(gpayPhone) && (
+            <div className="space-y-1">
+              <span className="text-[10px] font-semibold text-slate-600 block">
+                1-Tap Handle (fills UPI ID for scannable GPay QR):
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {UPI_HANDLE_SUGGESTIONS.map((handle) => {
+                  const candidate = buildUpiIdFromPhone(gpayPhone, handle) || '';
+                  const isSelected = upiId.trim().toLowerCase() === candidate.toLowerCase();
+                  return (
+                    <button
+                      key={handle}
+                      type="button"
+                      onClick={() => setUpiId(candidate)}
+                      className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border cursor-pointer transition ${
+                        isSelected
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                      }`}
+                    >
+                      {handle}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <button
         type="submit"

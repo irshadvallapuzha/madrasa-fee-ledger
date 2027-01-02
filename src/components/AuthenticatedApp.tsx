@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Loader2,
   AlertTriangle,
+  CheckCircle2,
   Cloud,
   Upload,
   X,
@@ -111,6 +112,7 @@ const AuthenticatedApp: React.FC = () => {
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
 
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
+  const [paymentToast, setPaymentToast] = useState<string | null>(null);
   const [migratingLocal, setMigratingLocal] = useState(false);
   const [migrationBannerDismissed, setMigrationBannerDismissed] = useState(false);
   const [migrationMsg, setMigrationMsg] = useState<string | null>(null);
@@ -127,7 +129,20 @@ const AuthenticatedApp: React.FC = () => {
 
   const handleShowReceipt = (data: ReceiptData) => {
     setReceiptData(data);
+    if (data.justRecorded) {
+      const refText = data.refNo ? ` · Ref: ${data.refNo}` : '';
+      const modeText = data.paymentMode ? ` (${data.paymentMode}${refText})` : refText;
+      setPaymentToast(
+        `Payment Recorded Successfully! ₹${data.amount.toLocaleString('en-IN')} · Receipt #${data.receiptNo}${modeText}`
+      );
+    }
   };
+
+  React.useEffect(() => {
+    if (!paymentToast) return;
+    const t = setTimeout(() => setPaymentToast(null), 7000);
+    return () => clearTimeout(t);
+  }, [paymentToast]);
 
   const reconciledEntries = useMemo(
     () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
@@ -155,6 +170,8 @@ const AuthenticatedApp: React.FC = () => {
       monthsSpan: resolved.monthsSpan,
       amount: resolved.amount,
       date: resolved.date,
+      paymentMode: resolved.paymentMode,
+      refNo: resolved.refNo,
       residentId: resident.id,
       residentPhone: resident.phone,
       permanentId: resident.permanentId,
@@ -514,6 +531,27 @@ const AuthenticatedApp: React.FC = () => {
               data={receiptData}
               onClose={() => setReceiptData(null)}
             />
+          )}
+
+          {paymentToast && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-md z-[70] bg-emerald-900 text-white border border-emerald-500/60 shadow-2xl rounded-2xl px-4 py-3 text-xs font-bold flex items-center justify-between gap-3 animate-fadeIn print:hidden"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" aria-hidden="true" />
+                <span className="leading-snug">{paymentToast}</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss payment success notification"
+                onClick={() => setPaymentToast(null)}
+                className="p-1 text-emerald-200 hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           )}
 
           {isDateLookupOpen && (

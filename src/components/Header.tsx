@@ -168,6 +168,8 @@ export const Header: React.FC<HeaderProps> = ({
       monthsSpan: entry.monthsCovered || entry.collectionMonth,
       amount: entry.amount,
       date: entry.date,
+      paymentMode: entry.paymentMode,
+      refNo: entry.refNo,
       residentId: entry.residentId,
       residentPhone: resident?.phone,
       permanentId: entry.permanentId || resident?.permanentId,

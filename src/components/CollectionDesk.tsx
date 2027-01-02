@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { StudentInlineEditor } from './StudentInlineEditor';
 import { UpiQrCard } from './UpiQrCard';
+import { resolveCollectorUpiDetails } from '../utils/upiQr';
 
 interface CollectionDeskProps {
   onShowReceipt: (receiptData: ReceiptData) => void;
@@ -328,14 +329,16 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         receiptBook: cleanBook,
         receiptSheet,
         date: paymentDate,
+        paymentMode,
+        refNo: paymentNote.trim() || undefined,
       });
 
       const modeNote = paymentNote.trim()
-        ? ` (${paymentMode} · ${paymentNote.trim()})`
+        ? ` (${paymentMode} · Ref: ${paymentNote.trim()})`
         : ` (${paymentMode})`;
 
       setSuccessMsg(
-        `Recorded ₹${res.totalAmount} for ${res.monthsSpan}. Receipt #${res.receiptSheet}${modeNote}`
+        `Payment Success! Recorded ₹${res.totalAmount} for ${res.monthsSpan}. Receipt #${res.receiptSheet}${modeNote}`
       );
       setTimeout(() => setSuccessMsg(null), 6000);
 
@@ -350,6 +353,9 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
         monthsSpan: res.monthsSpan,
         amount: res.totalAmount,
         date: paymentDate,
+        paymentMode: res.paymentMode,
+        refNo: res.refNo,
+        justRecorded: true,
         residentId: currentResident.id,
         residentPhone: currentResident.phone,
         permanentId: currentResident.permanentId,
@@ -1176,6 +1182,8 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                               monthsSpan: resolved.monthsSpan,
                               amount: resolved.amount,
                               date: resolved.date,
+                              paymentMode: resolved.paymentMode,
+                              refNo: resolved.refNo,
                               residentId: currentResident.id,
                               residentPhone: currentResident.phone,
                               permanentId: currentResident.permanentId,
@@ -1310,59 +1318,22 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               </div>
             </div>
 
-            {/* Cash vs UPI Segmented Toggle */}
-            <div>
-              <span className="text-xs font-bold text-slate-700 block mb-1.5">
-                Payment Mode
-              </span>
-              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('Cash')}
-                  className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    paymentMode === 'Cash'
-                      ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Cash</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('UPI')}
-                  className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    paymentMode === 'UPI'
-                      ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>UPI / GPay QR</span>
-                </button>
-              </div>
-            </div>
-
-            {paymentMode === 'UPI' && (
-              <UpiQrCard
-                collector={collectors.find((c) => c.id === selectedCollectorId) || defaultCol}
-                allCollectors={isAdmin ? collectors : undefined}
-                onChangeCollectorId={isAdmin ? handleCollectorChange : undefined}
-                amount={multiMonthTotal}
-                note={
-                  selectedMonthsToPay.length > 0
-                    ? `Sl ${currentYearSerial} ${formatCrossYearMonthsSpan(selectedMonthsToPay)}`
-                    : undefined
-                }
-                compact
-                onOpenSetupProfile={onOpenProfile}
-              />
-            )}
-
             {/* Collector Usthad */}
             <div className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Collector Usthad</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="font-bold text-slate-700 block">Collector Usthad</label>
+                  {(() => {
+                    const activeCol = collectors.find((c) => c.id === selectedCollectorId) || defaultCol;
+                    const u = resolveCollectorUpiDetails(activeCol);
+                    if (!u.upiId && !u.gpayPhone) return null;
+                    return (
+                      <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        {u.upiId || `GPay: ${u.gpayPhone}`}
+                      </span>
+                    );
+                  })()}
+                </div>
                 {isAdmin ? (
                   <select
                     aria-label="Select Collector Usthad"
@@ -1388,6 +1359,53 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Cash vs UPI Segmented Toggle */}
+              <div>
+                <span className="text-xs font-bold text-slate-700 block mb-1.5">
+                  Payment Mode
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMode('Cash')}
+                    className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      paymentMode === 'Cash'
+                        ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Cash</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMode('UPI')}
+                    className={`min-h-[44px] sm:min-h-0 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      paymentMode === 'UPI'
+                        ? 'bg-white text-emerald-700 shadow-2xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>UPI</span>
+                  </button>
+                </div>
+              </div>
+
+              {paymentMode === 'UPI' && (
+                <UpiQrCard
+                  collector={collectors.find((c) => c.id === selectedCollectorId) || defaultCol}
+                  amount={multiMonthTotal}
+                  note={
+                    selectedMonthsToPay.length > 0
+                      ? `Sl ${currentYearSerial} ${formatCrossYearMonthsSpan(selectedMonthsToPay)}`
+                      : undefined
+                  }
+                  compact
+                  onOpenSetupProfile={!isAdmin ? onOpenProfile : undefined}
+                />
+              )}
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -1457,14 +1475,17 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Note / Reference</label>
+                <label className="font-bold text-slate-700 block mb-1">
+                  {paymentMode === 'UPI' ? 'Ref No (UPI / UTR)' : 'Ref No / Note (Optional)'}
+                </label>
                 <input
                   type="text"
-                  aria-label="Payment reference or note"
-                  placeholder={paymentMode === 'UPI' ? 'Optional UPI Ref ID...' : 'Optional receipt note...'}
+                  maxLength={120}
+                  aria-label="Payment reference number or note"
+                  placeholder={paymentMode === 'UPI' ? 'e.g. 501234567890 (GPay Ref)' : 'Optional receipt note or ref...'}
                   value={paymentNote}
                   onChange={(e) => setPaymentNote(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-500"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono text-slate-900 placeholder:text-slate-500"
                 />
               </div>
             </div>

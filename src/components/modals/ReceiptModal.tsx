@@ -27,6 +27,9 @@ export interface ReceiptData {
   monthsSpan: string;
   amount: number;
   date: string;
+  paymentMode?: 'Cash' | 'UPI';
+  refNo?: string;
+  justRecorded?: boolean;
   residentId?: string;
   residentPhone?: string;
   permanentId?: string;
@@ -76,6 +79,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       `📅 തീയതി: ${data.date}\n` +
       `🗓️ അടച്ച മാസങ്ങൾ: ${data.monthsSpan}\n` +
       `💰 അടച്ച തുക: ₹${data.amount}\n` +
+      (data.paymentMode ? `💳 രീതി: ${data.paymentMode}\n` : '') +
+      (data.refNo ? `🔖 Ref No: ${data.refNo}\n` : '') +
       `✍️ സ്വീകരിച്ചത്: ${data.collector}\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `അല്ലാഹു സ്വീകരിക്കട്ടെ. ജസാക്കല്ലാഹു ഖൈറൻ.`
@@ -155,6 +160,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Success Notification Banner when payment just completed */}
+        {data.justRecorded && (
+          <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 flex items-center justify-between gap-2 print:hidden">
+            <div className="flex items-center gap-2 text-emerald-900 text-xs font-bold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>
+                Payment Success! Recorded {formatCurrency(data.amount)}
+                {data.paymentMode ? ` via ${data.paymentMode}` : ''}
+                {data.refNo ? ` · Ref: ${data.refNo}` : ''}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-extrabold uppercase shrink-0">
+              Saved
+            </span>
+          </div>
+        )}
 
         {/* WhatsApp Messaging Control Desk (Hidden in print) */}
         <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-slate-100 p-4 border-b border-slate-800 print:hidden space-y-3">
@@ -272,6 +294,24 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <span className="text-slate-500">Months Covered:</span>
               <span className="font-bold text-slate-900">{data.monthsSpan}</span>
             </div>
+            {(data.paymentMode || data.refNo) && (
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-dashed border-slate-200">
+                <div>
+                  <span className="text-slate-500">Mode: </span>
+                  <span className="font-bold text-slate-900">
+                    {data.paymentMode || 'Cash'}
+                  </span>
+                </div>
+                {data.refNo && (
+                  <div className="text-right">
+                    <span className="text-slate-500">Ref No: </span>
+                    <span className="font-mono font-bold text-slate-900 break-all">
+                      {data.refNo}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Amount Box */}

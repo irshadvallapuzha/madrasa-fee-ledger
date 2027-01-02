@@ -1539,6 +1539,8 @@ export function resolveFullReceiptForMonthPayment(params: {
   monthsSpan: string;
   amount: number;
   date: string;
+  paymentMode?: 'Cash' | 'UPI';
+  refNo?: string;
 } {
   const { resident, paymentDetails, reconciledEntries, fallbackMonthSpan, fallbackAmount } = params;
   const sheet = (paymentDetails?.receiptSheet || '').trim();
@@ -1562,6 +1564,8 @@ export function resolveFullReceiptForMonthPayment(params: {
         monthsSpan: match.monthsCovered || paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
         amount: match.amount,
         date: match.date || paymentDetails?.date || '',
+        paymentMode: match.paymentMode || paymentDetails?.paymentMode,
+        refNo: match.refNo || paymentDetails?.refNo,
       };
     }
 
@@ -1588,6 +1592,8 @@ export function resolveFullReceiptForMonthPayment(params: {
             : paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
         amount: total,
         date: paymentDetails?.date || '',
+        paymentMode: paymentDetails?.paymentMode,
+        refNo: paymentDetails?.refNo,
       };
     }
   }
@@ -1599,6 +1605,8 @@ export function resolveFullReceiptForMonthPayment(params: {
     monthsSpan: paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
     amount: fallbackAmount,
     date: paymentDetails?.date || '',
+    paymentMode: paymentDetails?.paymentMode,
+    refNo: paymentDetails?.refNo,
   };
 }
 

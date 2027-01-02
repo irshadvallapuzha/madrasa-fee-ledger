@@ -324,7 +324,8 @@ export const UpiQrCard: React.FC<UpiQrCardProps> = ({
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 text-center">
           <p className="text-slate-600 text-xs">
-            No GPay number or UPI ID is configured for <strong>{collector.name}</strong> yet.
+            No GPay number or UPI ID is configured by <strong>{collector.name}</strong> yet.
+            {!onOpenSetupProfile && ' The collector can set their GPay number in their Collector Profile.'}
           </p>
           {onOpenSetupProfile && (
             <button

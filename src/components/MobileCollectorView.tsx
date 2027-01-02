@@ -157,6 +157,8 @@ export const MobileCollectorView: React.FC<MobileCollectorViewProps> = ({
       monthsSpan: res.monthsSpan,
       amount: res.totalAmount,
       date,
+      paymentMode: 'Cash',
+      justRecorded: true,
     });
 
     setSelectedMonths([]);

@@ -24,6 +24,8 @@ export interface MonthPayment {
   staff: string; // Collector name
   receiptBook: string;
   receiptSheet: string;
+  paymentMode?: 'Cash' | 'UPI';
+  refNo?: string;
   paymentGroupId?: string; // Links multi-month payments in one receipt
   monthsPaidSpan?: string; // e.g. "Apr to Nov 2026 (8 Mos)"
   batchMonths?: string[]; // e.g. ["April 2026", "May 2026", ...]
@@ -85,6 +87,8 @@ export interface LedgerEntry {
   collectorUsthad: string;
   collectionMonth: string; // e.g. "November 2026"
   year: number;
+  paymentMode?: 'Cash' | 'UPI';
+  refNo?: string;
   createdByUid?: string;
 }
 

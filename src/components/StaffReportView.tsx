@@ -166,6 +166,8 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
       monthsSpan: entry.monthsCovered || entry.collectionMonth,
       amount: entry.amount,
       date: entry.date,
+      paymentMode: entry.paymentMode,
+      refNo: entry.refNo,
       residentId: entry.residentId,
       residentPhone: resident?.phone,
       permanentId: entry.permanentId || resident?.permanentId,
@@ -539,6 +541,11 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                     <div className="text-xs text-slate-600 mt-0.5">
                       {entry.monthsCovered} · {entry.date}
                     </div>
+                    {(entry.paymentMode === 'UPI' || entry.refNo) && (
+                      <div className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md px-2 py-0.5 inline-block mt-1 font-mono">
+                        {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                      </div>
+                    )}
                     {split.isCrossYear && (
                       <div className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 inline-block mt-1 tabular-nums">
                         {split.byYear.map((b) => `${b.year}: ₹${b.amount} (${b.monthsCount}m)`).join(' · ')}
@@ -615,7 +622,12 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                         )}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">
-                        {entry.collectorUsthad}
+                        <div>{entry.collectorUsthad}</div>
+                        {(entry.paymentMode === 'UPI' || entry.refNo) && (
+                          <div className="text-[10px] font-mono text-teal-700 font-semibold">
+                            {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap tabular-nums">
                         {formatCurrency(entry.amount)}

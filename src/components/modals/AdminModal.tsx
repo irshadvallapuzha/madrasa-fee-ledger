@@ -30,7 +30,6 @@ import {
 } from 'lucide-react';
 import { InstitutionProfileForm } from '../InstitutionProfileForm';
 import { StaffProfileForm } from '../StaffProfileForm';
-import { isValidUpiVpa } from '../../utils/upiQr';
 
 interface AdminModalProps {
   isOpen: boolean;
@@ -137,9 +136,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [colBookDrafts, setColBookDrafts] = useState<
     Record<string, { book: string; sheet: string }>
   >({});
-  const [colUpiDrafts, setColUpiDrafts] = useState<
-    Record<string, { gpayPhone: string; upiId: string }>
-  >({});
 
   useEffect(() => {
     setColBookDrafts((prev) => {
@@ -156,47 +152,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   useEffect(() => {
     const synced: Record<string, { book: string; sheet: string }> = {};
-    const syncedUpi: Record<string, { gpayPhone: string; upiId: string }> = {};
     collectors.forEach((c) => {
       synced[c.id] = {
         book: c.receiptBook,
         sheet: String(c.currentReceiptNo),
       };
-      syncedUpi[c.id] = {
-        gpayPhone: c.gpayPhone || '',
-        upiId: c.upiId || '',
-      };
     });
     setColBookDrafts(synced);
-    setColUpiDrafts(syncedUpi);
   }, [isOpen, collectors]);
-
-  const commitCollectorUpi = (
-    colId: string,
-    colName: string,
-    origGpay?: string | null,
-    origUpi?: string | null
-  ) => {
-    const draft = colUpiDrafts[colId];
-    if (!draft) return;
-    const cleanPhone = draft.gpayPhone.trim() || null;
-    const cleanUpi = draft.upiId.trim() || null;
-    if (cleanUpi && !isValidUpiVpa(cleanUpi)) {
-      setCollectorStatusMsg({
-        type: 'error',
-        msg: `${colName}: Enter a valid UPI ID with @ handle (e.g. 9846012345@okicici), or leave UPI ID blank to save only GPay phone.`,
-      });
-      return;
-    }
-    if (cleanPhone === (origGpay || null) && cleanUpi === (origUpi || null)) {
-      return;
-    }
-    updateCollector(colId, { gpayPhone: cleanPhone, upiId: cleanUpi });
-    setCollectorStatusMsg({
-      type: 'success',
-      msg: `Saved GPay / UPI details for ${colName}!`,
-    });
-  };
 
   const commitCollectorBookAndSheet = (colId: string, originalBook: string, originalSheet: number) => {
     const draft = colBookDrafts[colId];
@@ -257,8 +220,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [newCollectorBook, setNewCollectorBook] = useState('Book #5');
   const [newCollectorReceipt, setNewCollectorReceipt] = useState<number>(1);
   const [newCollectorPhone, setNewCollectorPhone] = useState('');
-  const [newCollectorGpayPhone, setNewCollectorGpayPhone] = useState('');
-  const [newCollectorUpiId, setNewCollectorUpiId] = useState('');
   const [addingCollector, setAddingCollector] = useState(false);
 
   // Delete year confirmation state
@@ -292,14 +253,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       return;
     }
 
-    if (newCollectorUpiId.trim() && !isValidUpiVpa(newCollectorUpiId.trim())) {
-      setCollectorStatusMsg({
-        type: 'error',
-        msg: 'Optional UPI ID must include @ handle (e.g. 9846012345@okicici), or leave it blank.',
-      });
-      return;
-    }
-
     setAddingCollector(true);
     const res = await createCollectorWithLogin({
       name: newCollectorName.trim(),
@@ -309,8 +262,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       receiptBook: newCollectorBook.trim(),
       currentReceiptNo: Number(newCollectorReceipt) || 1,
       phone: newCollectorPhone.trim() || undefined,
-      gpayPhone: newCollectorGpayPhone.trim() || null,
-      upiId: newCollectorUpiId.trim() || null,
     });
     setAddingCollector(false);
 
@@ -319,8 +270,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setNewCollectorEmail('');
       setNewCollectorPassword('');
       setNewCollectorPhone('');
-      setNewCollectorGpayPhone('');
-      setNewCollectorUpiId('');
       setCollectorStatusMsg({ type: 'success', msg: res.message });
     } else {
       setCollectorStatusMsg({ type: 'error', msg: res.message });
@@ -880,85 +829,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         </div>
                       </div>
 
-                      {/* GPay / UPI Payment Setup (Phone & Optional UPI ID) */}
-                      {(() => {
-                        const upiDraft = colUpiDrafts[col.id] || {
-                          gpayPhone: col.gpayPhone || '',
-                          upiId: col.upiId || '',
-                        };
-                        const isUpiDirty =
-                          upiDraft.gpayPhone.trim() !== (col.gpayPhone || '') ||
-                          upiDraft.upiId.trim() !== (col.upiId || '');
-                        return (
-                          <div className="pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] items-end gap-2">
-                            <div>
-                              <span className="text-[10px] font-bold text-slate-600 block mb-0.5">
-                                GPay Phone Number:
-                              </span>
-                              <input
-                                type="tel"
-                                maxLength={30}
-                                placeholder="e.g. 9846012345"
-                                value={upiDraft.gpayPhone}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setColUpiDrafts((prev) => ({
-                                    ...prev,
-                                    [col.id]: { ...upiDraft, gpayPhone: val },
-                                  }));
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitCollectorUpi(col.id, col.name, col.gpayPhone, col.upiId);
-                                  }
-                                }}
-                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-mono text-xs"
-                              />
-                            </div>
-                            <div>
-                              <span className="text-[10px] font-bold text-slate-600 block mb-0.5">
-                                UPI ID (Optional, for QR):
-                              </span>
-                              <input
-                                type="text"
-                                maxLength={100}
-                                placeholder="e.g. 9846012345@okicici"
-                                value={upiDraft.upiId}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setColUpiDrafts((prev) => ({
-                                    ...prev,
-                                    [col.id]: { ...upiDraft, upiId: val },
-                                  }));
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitCollectorUpi(col.id, col.name, col.gpayPhone, col.upiId);
-                                  }
-                                }}
-                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-mono text-xs"
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              disabled={!isUpiDirty}
-                              onClick={() =>
-                                commitCollectorUpi(col.id, col.name, col.gpayPhone, col.upiId)
-                              }
-                              className={`px-2.5 py-1 rounded text-[11px] font-bold transition cursor-pointer ${
-                                isUpiDirty
-                                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                                  : 'bg-slate-200 text-slate-600 cursor-default'
-                              }`}
-                            >
-                              {isUpiDirty ? 'Save GPay' : col.gpayPhone || col.upiId ? 'GPay Saved' : 'Set GPay'}
-                            </button>
-                          </div>
-                        );
-                      })()}
-
                       {(!hasCloud || isEditingLogin) && (
                         <div className="pt-2 border-t border-slate-200 space-y-2">
                           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -1093,24 +963,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       )}
                     </button>
                   </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    type="tel"
-                    maxLength={30}
-                    placeholder="GPay Phone (optional, e.g. 9846012345)"
-                    value={newCollectorGpayPhone}
-                    onChange={(e) => setNewCollectorGpayPhone(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-emerald-300 rounded font-mono text-xs"
-                  />
-                  <input
-                    type="text"
-                    maxLength={100}
-                    placeholder="UPI ID (optional, e.g. 9846012345@okicici)"
-                    value={newCollectorUpiId}
-                    onChange={(e) => setNewCollectorUpiId(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-emerald-300 rounded font-mono text-xs"
-                  />
                 </div>
                 <button
                   type="submit"

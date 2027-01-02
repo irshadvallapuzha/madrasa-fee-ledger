@@ -117,6 +117,8 @@ rules_version = '2';
 //      - collectorUsthad: string (required, 1..120 chars)
 //      - collectionMonth: string (required, 1..40 chars)
 //      - year: int (required, 2000..2100)
+//      - paymentMode: string | null (optional, <= 20 chars)
+//      - refNo: string | null (optional, <= 120 chars)
 //      - createdByUid: string | null (optional, <= 128 chars)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
 //    Access: Read/Create by active Staff; Update by Admin only; Delete by Admin,
@@ -462,6 +464,7 @@ service cloud.firestore {
                'id', 'slNo', 'permanentId', 'residentId', 'residentName',
                'monthsCovered', 'studentDetails', 'receiptBook', 'receiptNo',
                'date', 'amount', 'collectorUsthad', 'collectionMonth', 'year',
+               'paymentMode', 'refNo',
                'createdByUid', 'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
@@ -483,6 +486,8 @@ service cloud.firestore {
              data.year is int &&
              data.year >= 2000 &&
              data.year <= 2100 &&
+             isValidOptionalString(data, 'paymentMode', 0, 20) &&
+             isValidOptionalString(data, 'refNo', 0, 120) &&
              isValidOptionalString(data, 'createdByUid', 1, 128) &&
              isValidOptionalTimestampOrDate(data, 'createdAt') &&
              isValidOptionalTimestampOrDate(data, 'updatedAt');
