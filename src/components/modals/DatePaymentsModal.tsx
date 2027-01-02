@@ -5,6 +5,7 @@ import {
   getLiveCollectorBook,
   getLocalDateString,
   getPaymentsForDate,
+  getReconciledLedgerEntries,
 } from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -41,16 +42,21 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
   const [collectorFilter, setCollectorFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
   const baseSummary = useMemo(() => {
     return getPaymentsForDate({
-      ledgerEntries,
+      ledgerEntries: reconciledEntries,
       residents,
       dateStr: selectedDate || todayStr,
       collectorUser: isAdmin ? null : currentUser,
       getMemberSerialForYear,
     });
   }, [
-    ledgerEntries,
+    reconciledEntries,
     residents,
     selectedDate,
     todayStr,

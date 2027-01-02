@@ -1094,25 +1094,51 @@ export function parseMonthKey(monthKey: string): { year: number; monthIdx: numbe
 }
 
 /**
- * Reconciles cloud `ledgerEntries` with any real paid receipts found in `residents[i].months`
- * that do not already have a matching `LedgerEntry` document (ignoring historical bulk-imported
- * `'Migrated'` markers), without ever double-counting existing ledger entries.
+ * Normalizes a receipt sheet identifier for matching across residents & ledger entries.
+ */
+function normalizeSheetKey(sheet?: string): string {
+  return (sheet || '').trim().toLowerCase().replace(/^#/, '');
+}
+
+function normalizeBookKey(book?: string): string {
+  return (book || '').trim().toLowerCase();
+}
+
+/**
+ * Reconciles cloud `ledgerEntries` with paid receipts found in `residents[i].months`
+ * (ignoring historical bulk-imported `'Migrated'` markers):
+ * - Recovers any unlogged paid receipts from `residents[i].months`.
+ * - Consolidates numbered receipts sharing the same `(residentId + receiptNo)` so split or
+ *   cross-year entries (e.g., ₹600 in 2026 + ₹900 in 2027 on Receipt #3211) resolve cleanly
+ *   to the true full receipt amount (₹1,500) and full months span (`Nov 2026 to Mar 2027`).
  */
 export function getReconciledLedgerEntries(
   ledgerEntries: LedgerEntry[],
   residents: Resident[],
   getMemberSerialForYear?: (resident: Resident, yr: number) => number
 ): LedgerEntry[] {
-  const existingReceiptKeys = new Set<string>();
-  const existingHardCopyKeys = new Set<string>();
+  const residentById = new Map<string, Resident>();
+  residents.forEach((r) => residentById.set(r.id, r));
 
-  ledgerEntries.forEach((entry) => {
-    const normBook = (entry.receiptBook || '').trim().toLowerCase();
-    const normSheet = (entry.receiptNo || '').trim().toLowerCase();
-    if (normSheet && normSheet !== 'checked' && normSheet !== 'migrated') {
-      existingReceiptKeys.add(`${entry.residentId}::${normBook}::${normSheet}`);
-      existingReceiptKeys.add(`${entry.residentId}::${normSheet}`);
+  // 1. Aggregate per-(residentId + numbered receiptNo) directly from resident.months
+  const resNumberedReceipts = new Map<
+    string,
+    {
+      resident: Resident;
+      items: YearMonthItem[];
+      amount: number;
+      date: string;
+      staff: string;
+      receiptBook: string;
+      receiptSheet: string;
     }
+  >();
+
+  // Also collect unlogged 'Checked' / Hard Copy month entries
+  const existingHardCopyKeys = new Set<string>();
+  ledgerEntries.forEach((entry) => {
+    const normBook = normalizeBookKey(entry.receiptBook);
+    const normSheet = normalizeSheetKey(entry.receiptNo);
     if (normBook === 'hard copy' || normSheet === 'checked') {
       existingHardCopyKeys.add(
         `${entry.residentId}::${(entry.collectionMonth || '').trim().toLowerCase()}`
@@ -1120,26 +1146,13 @@ export function getReconciledLedgerEntries(
     }
   });
 
-  const extraEntries: LedgerEntry[] = [];
+  const extraCheckedEntries: LedgerEntry[] = [];
 
   residents.forEach((res) => {
-    const groups = new Map<
-      string,
-      {
-        items: YearMonthItem[];
-        amount: number;
-        date: string;
-        staff: string;
-        receiptBook: string;
-        receiptSheet: string;
-        monthsPaidSpan?: string;
-      }
-    >();
-
     Object.entries(res.months || {}).forEach(([monthKey, payment]) => {
       if (!payment?.paid) return;
-      const normBook = (payment.receiptBook || '').trim().toLowerCase();
-      const normSheet = (payment.receiptSheet || '').trim().toLowerCase();
+      const normBook = normalizeBookKey(payment.receiptBook);
+      const normSheet = normalizeSheetKey(payment.receiptSheet);
       if (normSheet === 'migrated') return;
 
       const parsedMk = parseMonthKey(monthKey);
@@ -1150,31 +1163,54 @@ export function getReconciledLedgerEntries(
         if (existingHardCopyKeys.has(`${res.id}::${monthKey.trim().toLowerCase()}`)) {
           return;
         }
-      } else {
-        if (
-          existingReceiptKeys.has(`${res.id}::${normBook}::${normSheet}`) ||
-          existingReceiptKeys.has(`${res.id}::${normSheet}`)
-        ) {
-          return;
-        }
+        const dParts = parseDateParts(payment.date);
+        const ledgerYear = dParts ? dParts.year : parsedMk.year;
+        const collectionMonth = dParts
+          ? `${MONTH_NAMES[dParts.monthIdx]} ${dParts.year}`
+          : monthKey;
+        const slNo = getMemberSerialForYear
+          ? getMemberSerialForYear(res, parsedMk.year)
+          : res.serialNumber;
+        const activeStudents = getActiveStudentsInMonth(
+          getStudentsForYear(res, parsedMk.year),
+          parsedMk.year,
+          parsedMk.monthIdx
+        );
+        extraCheckedEntries.push({
+          id: `rec_${res.id}_hc_${monthKey}`,
+          slNo,
+          permanentId: res.permanentId,
+          residentId: res.id,
+          residentName: res.name,
+          monthsCovered: payment.monthsPaidSpan || monthKey,
+          studentDetails:
+            activeStudents.length > 0
+              ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
+              : 'Mahallu Tier (No active students)',
+          receiptBook: payment.receiptBook || 'Hard Copy',
+          receiptNo: payment.receiptSheet || 'Checked',
+          date:
+            payment.date ||
+            `${parsedMk.year}-${String(parsedMk.monthIdx + 1).padStart(2, '0')}-01`,
+          amount: Number(payment.amount) || 0,
+          collectorUsthad: payment.staff || 'Admin',
+          collectionMonth,
+          year: ledgerYear,
+        });
+        return;
       }
 
-      const groupKey = payment.paymentGroupId
-        ? payment.paymentGroupId
-        : isChecked
-        ? `hc_${monthKey}`
-        : `${normBook}_${normSheet}_${payment.date || ''}`;
-
-      const prev = groups.get(groupKey);
+      const recKey = `${res.id}::${normSheet}`;
+      const prev = resNumberedReceipts.get(recKey);
       if (!prev) {
-        groups.set(groupKey, {
+        resNumberedReceipts.set(recKey, {
+          resident: res,
           items: [parsedMk],
           amount: Number(payment.amount) || 0,
           date: payment.date || '',
           staff: payment.staff || 'Admin',
           receiptBook: payment.receiptBook || 'Book',
-          receiptSheet: payment.receiptSheet || 'Checked',
-          monthsPaidSpan: payment.monthsPaidSpan,
+          receiptSheet: payment.receiptSheet || '',
         });
       } else {
         if (
@@ -1190,51 +1226,141 @@ export function getReconciledLedgerEntries(
         }
       }
     });
+  });
 
-    groups.forEach((g, groupKey) => {
-      const sortedItems = normalizeSortedYearMonths(g.items);
-      if (sortedItems.length === 0) return;
-      const first = sortedItems[0];
-      const dParts = parseDateParts(g.date);
-      const ledgerYear = dParts ? dParts.year : first.year;
-      const collectionMonth = dParts
-        ? `${MONTH_NAMES[dParts.monthIdx]} ${dParts.year}`
-        : `${MONTH_NAMES[first.monthIdx]} ${first.year}`;
-      const monthsCovered = g.monthsPaidSpan || formatCrossYearMonthsSpan(sortedItems);
-      const activeStudents = getActiveStudentsInMonth(
-        getStudentsForYear(res, first.year),
-        first.year,
-        first.monthIdx
-      );
-      const studentDetails =
-        activeStudents.length > 0
-          ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
-          : 'Mahallu Tier (No active students)';
-      const slNo = getMemberSerialForYear
-        ? getMemberSerialForYear(res, first.year)
-        : res.serialNumber;
+  // 2. Consolidate existing numbered ledgerEntries per (residentId + normSheet)
+  const groupedNumbered = new Map<string, LedgerEntry[]>();
+  const passthroughEntries: LedgerEntry[] = [];
 
-      extraEntries.push({
-        id: `rec_${res.id}_${groupKey}`,
-        slNo,
-        permanentId: res.permanentId,
-        residentId: res.id,
-        residentName: res.name,
-        monthsCovered,
-        studentDetails,
-        receiptBook: g.receiptBook,
-        receiptNo: g.receiptSheet,
-        date: g.date || `${first.year}-${String(first.monthIdx + 1).padStart(2, '0')}-01`,
-        amount: g.amount,
-        collectorUsthad: g.staff,
-        collectionMonth,
-        year: ledgerYear,
+  ledgerEntries.forEach((entry) => {
+    const normBook = normalizeBookKey(entry.receiptBook);
+    const normSheet = normalizeSheetKey(entry.receiptNo);
+    const isChecked = normBook === 'hard copy' || normSheet === 'checked' || !normSheet;
+    if (isChecked || normSheet === 'migrated') {
+      passthroughEntries.push(entry);
+      return;
+    }
+    const key = `${entry.residentId}::${normSheet}`;
+    const list = groupedNumbered.get(key);
+    if (list) {
+      list.push(entry);
+    } else {
+      groupedNumbered.set(key, [entry]);
+    }
+  });
+
+  const consolidatedNumbered: LedgerEntry[] = [];
+  const handledReceiptKeys = new Set<string>();
+
+  groupedNumbered.forEach((group, key) => {
+    handledReceiptKeys.add(key);
+    // Pick representative entry with highest amount, breaking ties by latest date
+    const sortedGroup = group.slice().sort((a, b) => {
+      const amtDiff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      if (amtDiff !== 0) return amtDiff;
+      return (b.date || '').localeCompare(a.date || '');
+    });
+    const best = sortedGroup[0];
+    const maxLedgerAmount = Number(best.amount) || 0;
+    const resSummary = resNumberedReceipts.get(key);
+
+    if (!resSummary) {
+      // Check if group has multiple disjoint collectionMonths that should sum
+      const bySpan = new Map<string, number>();
+      group.forEach((e) => {
+        const spanKey = (e.monthsCovered || e.collectionMonth || '').trim().toLowerCase();
+        bySpan.set(spanKey, Math.max(bySpan.get(spanKey) || 0, Number(e.amount) || 0));
       });
+      const distinctSpanSum = Array.from(bySpan.values()).reduce((s, v) => s + v, 0);
+      const finalAmt = Math.max(maxLedgerAmount, distinctSpanSum);
+      const combinedMonths =
+        group.length > 1 && distinctSpanSum > maxLedgerAmount
+          ? Array.from(new Set(group.map((e) => e.monthsCovered).filter(Boolean))).join(' + ')
+          : best.monthsCovered;
+
+      consolidatedNumbered.push(
+        finalAmt !== best.amount || combinedMonths !== best.monthsCovered
+          ? { ...best, amount: finalAmt, monthsCovered: combinedMonths }
+          : best
+      );
+      return;
+    }
+
+    const sortedItems = normalizeSortedYearMonths(resSummary.items);
+    const fullMonthsSpan =
+      sortedItems.length > 0 ? formatCrossYearMonthsSpan(sortedItems) : best.monthsCovered;
+    const resAmt = resSummary.amount;
+    const finalAmt = Math.max(resAmt, maxLedgerAmount);
+    const latestDate =
+      group
+        .map((e) => e.date || '')
+        .concat(resSummary.date ? [resSummary.date] : [])
+        .filter(Boolean)
+        .sort()
+        .pop() || best.date;
+    const dParts = parseDateParts(latestDate);
+    const collectionMonth = dParts
+      ? `${MONTH_NAMES[dParts.monthIdx]} ${dParts.year}`
+      : best.collectionMonth;
+    const ledgerYear = dParts ? dParts.year : best.year;
+
+    const finalMonthsCovered =
+      resAmt >= maxLedgerAmount && fullMonthsSpan ? fullMonthsSpan : best.monthsCovered;
+
+    consolidatedNumbered.push({
+      ...best,
+      amount: finalAmt,
+      monthsCovered: finalMonthsCovered,
+      date: latestDate,
+      collectionMonth,
+      year: ledgerYear,
     });
   });
 
-  if (extraEntries.length === 0) return ledgerEntries;
-  return [...ledgerEntries, ...extraEntries].sort((a, b) =>
+  // 3. Add any numbered receipts present only on resident.months (not yet in ledgerEntries)
+  resNumberedReceipts.forEach((g, key) => {
+    if (handledReceiptKeys.has(key)) return;
+    const sortedItems = normalizeSortedYearMonths(g.items);
+    if (sortedItems.length === 0) return;
+    const first = sortedItems[0];
+    const dParts = parseDateParts(g.date);
+    const ledgerYear = dParts ? dParts.year : first.year;
+    const collectionMonth = dParts
+      ? `${MONTH_NAMES[dParts.monthIdx]} ${dParts.year}`
+      : `${MONTH_NAMES[first.monthIdx]} ${first.year}`;
+    const monthsCovered = formatCrossYearMonthsSpan(sortedItems);
+    const activeStudents = getActiveStudentsInMonth(
+      getStudentsForYear(g.resident, first.year),
+      first.year,
+      first.monthIdx
+    );
+    const studentDetails =
+      activeStudents.length > 0
+        ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
+        : 'Mahallu Tier (No active students)';
+    const slNo = getMemberSerialForYear
+      ? getMemberSerialForYear(g.resident, first.year)
+      : g.resident.serialNumber;
+
+    consolidatedNumbered.push({
+      id: `rec_${g.resident.id}_${normalizeSheetKey(g.receiptSheet)}`,
+      slNo,
+      permanentId: g.resident.permanentId,
+      residentId: g.resident.id,
+      residentName: g.resident.name,
+      monthsCovered,
+      studentDetails,
+      receiptBook: g.receiptBook,
+      receiptNo: g.receiptSheet,
+      date: g.date || `${first.year}-${String(first.monthIdx + 1).padStart(2, '0')}-01`,
+      amount: g.amount,
+      collectorUsthad: g.staff,
+      collectionMonth,
+      year: ledgerYear,
+    });
+  });
+
+  return [...consolidatedNumbered, ...passthroughEntries, ...extraCheckedEntries].sort((a, b) =>
     (b.date || '').localeCompare(a.date || '')
   );
 }
@@ -1277,11 +1403,8 @@ export function getEntryYearBreakdown(
       if (normEntrySheet && normEntrySheet !== 'checked') {
         isMatch =
           normPaySheet === normEntrySheet &&
-          (!normEntryBook || !normPayBook || normPayBook === normEntryBook) &&
-          (!payment.monthsPaidSpan ||
-            !entry.monthsCovered ||
-            payment.monthsPaidSpan === entry.monthsCovered);
-        if (!isMatch && normPaySheet === normEntrySheet && (!entryDate || (payment.date || '').trim().slice(0, 10) === entryDate)) {
+          (!normEntryBook || !normPayBook || normPayBook === normEntryBook);
+        if (!isMatch && normPaySheet === normEntrySheet) {
           isMatch = true;
         }
       } else if (
@@ -1400,7 +1523,87 @@ export function doesLedgerEntryMatchQuery(entry: LedgerEntry, query: string): bo
 }
 
 /**
- * Searches ledger receipts prioritizing exact & prefix receipt number matches.
+ * Resolves the full consolidated receipt summary (full amount + full months span) when opening
+ * a receipt slip from any single month tile or table row.
+ */
+export function resolveFullReceiptForMonthPayment(params: {
+  resident: Resident;
+  paymentDetails: Partial<MonthPayment> | null | undefined;
+  reconciledEntries: LedgerEntry[];
+  fallbackMonthSpan: string;
+  fallbackAmount: number;
+}): {
+  receiptNo: string;
+  receiptBook: string;
+  collector: string;
+  monthsSpan: string;
+  amount: number;
+  date: string;
+} {
+  const { resident, paymentDetails, reconciledEntries, fallbackMonthSpan, fallbackAmount } = params;
+  const sheet = (paymentDetails?.receiptSheet || '').trim();
+  const normSheet = normalizeSheetKey(sheet);
+  const normBook = normalizeBookKey(paymentDetails?.receiptBook);
+
+  if (normSheet && normSheet !== 'checked' && normSheet !== 'migrated') {
+    const match = reconciledEntries.find(
+      (e) =>
+        e.residentId === resident.id &&
+        normalizeSheetKey(e.receiptNo) === normSheet &&
+        (!normBook || normalizeBookKey(e.receiptBook) === normBook)
+    ) || reconciledEntries.find(
+      (e) => e.residentId === resident.id && normalizeSheetKey(e.receiptNo) === normSheet
+    );
+    if (match) {
+      return {
+        receiptNo: match.receiptNo || sheet,
+        receiptBook: match.receiptBook || paymentDetails?.receiptBook || 'Book',
+        collector: match.collectorUsthad || paymentDetails?.staff || 'Collector',
+        monthsSpan: match.monthsCovered || paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
+        amount: match.amount,
+        date: match.date || paymentDetails?.date || '',
+      };
+    }
+
+    // Fallback sum directly from resident.months for this receiptSheet
+    const items: YearMonthItem[] = [];
+    let total = 0;
+    Object.entries(resident.months || {}).forEach(([mk, p]) => {
+      if (!p?.paid) return;
+      if (normalizeSheetKey(p.receiptSheet) === normSheet) {
+        total += Number(p.amount) || 0;
+        const parsed = parseMonthKey(mk);
+        if (parsed) items.push(parsed);
+      }
+    });
+    if (total > fallbackAmount) {
+      const sorted = normalizeSortedYearMonths(items);
+      return {
+        receiptNo: sheet || 'N/A',
+        receiptBook: paymentDetails?.receiptBook || 'Book',
+        collector: paymentDetails?.staff || 'Collector',
+        monthsSpan:
+          sorted.length > 0
+            ? formatCrossYearMonthsSpan(sorted)
+            : paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
+        amount: total,
+        date: paymentDetails?.date || '',
+      };
+    }
+  }
+
+  return {
+    receiptNo: sheet || 'N/A',
+    receiptBook: paymentDetails?.receiptBook || 'Book',
+    collector: paymentDetails?.staff || 'Collector',
+    monthsSpan: paymentDetails?.monthsPaidSpan || fallbackMonthSpan,
+    amount: fallbackAmount,
+    date: paymentDetails?.date || '',
+  };
+}
+
+/**
+ * Searches ledger receipts prioritizing exact & prefix receipt number matches, then highest amount & latest date.
  */
 export function searchLedgerReceipts(
   entries: LedgerEntry[],
@@ -1411,8 +1614,8 @@ export function searchLedgerReceipts(
 
   const matched = entries.filter((e) => doesLedgerEntryMatchQuery(e, query));
   return matched.sort((a, b) => {
-    const aRcpt = (a.receiptNo || '').toLowerCase().trim();
-    const bRcpt = (b.receiptNo || '').toLowerCase().trim();
+    const aRcpt = (a.receiptNo || '').toLowerCase().trim().replace(/^#/, '');
+    const bRcpt = (b.receiptNo || '').toLowerCase().trim().replace(/^#/, '');
     const aExact = aRcpt === clean;
     const bExact = bRcpt === clean;
     if (aExact && !bExact) return -1;
@@ -1421,6 +1624,8 @@ export function searchLedgerReceipts(
     const bStarts = bRcpt.startsWith(clean);
     if (aStarts && !bStarts) return -1;
     if (!aStarts && bStarts) return 1;
+    const amtDiff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
+    if (amtDiff !== 0) return amtDiff;
     return (b.date || '').localeCompare(a.date || '');
   });
 }

@@ -14,9 +14,11 @@ import {
   formatCrossYearMonthsSpan,
   formatStudentTimelineLabel,
   getFeeRuleForYear,
+  getReconciledLedgerEntries,
   getSelectablePayYears,
   getStudentsForYear,
   normalizeSortedYearMonths,
+  resolveFullReceiptForMonthPayment,
   studentExistsInEarlierYear,
 } from '../utils/feeCalculator';
 import { ReceiptData } from './modals/ReceiptModal';
@@ -55,6 +57,7 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   const {
     residents,
     collectors,
+    ledgerEntries,
     feeRules,
     years,
     selectedYear,
@@ -174,6 +177,11 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
           getMemberSerialForYear(a, selectedYear) - getMemberSerialForYear(b, selectedYear)
       );
   }, [residents, selectedYear, getMemberSerialForYear]);
+
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
 
   const currentIndexInList = useMemo(() => {
     if (!currentResident) return -1;
@@ -1148,23 +1156,28 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                       <div className="flex items-center justify-between gap-1 pt-1 border-t border-emerald-200/70">
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const resolved = resolveFullReceiptForMonthPayment({
+                              resident: currentResident,
+                              paymentDetails: mStatus.paymentDetails,
+                              reconciledEntries,
+                              fallbackMonthSpan: `${mName} ${scheduleYear}`,
+                              fallbackAmount: mStatus.paidAmount,
+                            });
                             onShowReceipt({
-                              receiptNo: mStatus.paymentDetails?.receiptSheet || 'N/A',
-                              receiptBook: mStatus.paymentDetails?.receiptBook || 'Book',
-                              collector: mStatus.paymentDetails?.staff || 'Collector',
+                              receiptNo: resolved.receiptNo,
+                              receiptBook: resolved.receiptBook,
+                              collector: resolved.collector,
                               residentName: currentResident.name,
                               folio: `${scheduleYear}/#${getMemberSerialForYear(currentResident, scheduleYear)} (${currentResident.permanentId})`,
-                              monthsSpan:
-                                mStatus.paymentDetails?.monthsPaidSpan ||
-                                `${mName} ${scheduleYear}`,
-                              amount: mStatus.paidAmount,
-                              date: mStatus.paymentDetails?.date || '',
+                              monthsSpan: resolved.monthsSpan,
+                              amount: resolved.amount,
+                              date: resolved.date,
                               residentId: currentResident.id,
                               residentPhone: currentResident.phone,
                               permanentId: currentResident.permanentId,
-                            })
-                          }
+                            });
+                          }}
                           className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 hover:underline cursor-pointer"
                         >
                           <Receipt className="w-3 h-3" aria-hidden="true" />

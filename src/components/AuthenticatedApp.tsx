@@ -1,6 +1,10 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { getLocalDateString } from '../utils/feeCalculator';
+import {
+  getLocalDateString,
+  getReconciledLedgerEntries,
+  resolveFullReceiptForMonthPayment,
+} from '../utils/feeCalculator';
 import { Sidebar, AppWorkspaceView } from './Sidebar';
 import { Header } from './Header';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -71,6 +75,7 @@ const AuthenticatedApp: React.FC = () => {
     currentUser,
     institutionProfile,
     residents,
+    ledgerEntries,
     selectedResidentId,
     setSelectedResidentId,
     getMemberSerialForYear,
@@ -124,20 +129,32 @@ const AuthenticatedApp: React.FC = () => {
     setReceiptData(data);
   };
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
   const handleOpenReceiptFromTable = (
     paymentDetails: any,
     resident: Resident,
     monthName: string
   ) => {
+    const resolved = resolveFullReceiptForMonthPayment({
+      resident,
+      paymentDetails,
+      reconciledEntries,
+      fallbackMonthSpan: monthName.includes('20') ? monthName : `${monthName} ${selectedYear}`,
+      fallbackAmount: Number(paymentDetails?.amount) || 0,
+    });
     setReceiptData({
-      receiptNo: paymentDetails.receiptSheet,
-      receiptBook: paymentDetails.receiptBook,
-      collector: paymentDetails.staff,
+      receiptNo: resolved.receiptNo,
+      receiptBook: resolved.receiptBook,
+      collector: resolved.collector,
       residentName: resident.name,
       folio: `${selectedYear}/#${getMemberSerialForYear(resident, selectedYear)} (${resident.permanentId})`,
-      monthsSpan: paymentDetails.monthsPaidSpan || `${monthName} ${selectedYear}`,
-      amount: paymentDetails.amount,
-      date: paymentDetails.date,
+      monthsSpan: resolved.monthsSpan,
+      amount: resolved.amount,
+      date: resolved.date,
       residentId: resident.id,
       residentPhone: resident.phone,
       permanentId: resident.permanentId,
