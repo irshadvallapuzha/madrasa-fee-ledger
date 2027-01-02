@@ -7,7 +7,9 @@ import {
   getEntryYearBreakdown,
   getReconciledLedgerEntries,
   isEntryForCollector,
+  isUpiEntry,
   searchLedgerReceipts,
+  splitEntriesCashAndUpi,
 } from '../utils/feeCalculator';
 import {
   FileSpreadsheet,
@@ -44,6 +46,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
 
   const [periodMode, setPeriodMode] = useState<'month' | 'year' | 'all'>('year');
   const [receiptSearch, setReceiptSearch] = useState<string>('');
+  const [modeFilter, setModeFilter] = useState<'ALL' | 'Cash' | 'UPI'>('ALL');
   const [settledCollectorIds, setSettledCollectorIds] = useState<Record<string, boolean>>({});
 
   const reconciledEntries = useMemo(
@@ -88,11 +91,13 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
 
   const filteredReceiptEntries = useMemo(() => {
     const hasSearch = receiptSearch.trim().length > 0;
-    if (hasSearch) {
-      return searchLedgerReceipts(reconciledEntries, receiptSearch);
-    }
-    return periodEntries;
-  }, [reconciledEntries, periodEntries, receiptSearch]);
+    const base = hasSearch
+      ? searchLedgerReceipts(reconciledEntries, receiptSearch)
+      : periodEntries;
+    if (modeFilter === 'Cash') return base.filter((e) => !isUpiEntry(e));
+    if (modeFilter === 'UPI') return base.filter((e) => isUpiEntry(e));
+    return base;
+  }, [reconciledEntries, periodEntries, receiptSearch, modeFilter]);
 
   const collectorRows = useMemo(() => {
     return collectors.map((col) => {
@@ -106,6 +111,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
       };
       const entries = periodEntries.filter((e) => isEntryForCollector(e, colUser));
       const collectedAmount = entries.reduce((sum, e) => sum + e.amount, 0);
+      const { cashTotal, upiTotal } = splitEntriesCashAndUpi(entries);
       const familiesCount = new Set(entries.map((e) => e.residentId)).size;
       const numericReceipts = entries
         .map((e) => parseInt(String(e.receiptNo || '').replace(/\D/g, ''), 10))
@@ -124,6 +130,8 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
         familiesCount,
         receiptRange,
         collectedAmount,
+        cashAmount: cashTotal,
+        upiAmount: upiTotal,
         isSettled: isMarkedSettled,
       };
     });
@@ -131,6 +139,11 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
 
   const totalCollected = useMemo(
     () => periodEntries.reduce((sum, e) => sum + e.amount, 0),
+    [periodEntries]
+  );
+
+  const periodModeTotals = useMemo(
+    () => splitEntriesCashAndUpi(periodEntries),
     [periodEntries]
   );
 
@@ -190,8 +203,13 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
           <div className="mt-2.5 sm:mt-3 text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {formatCurrency(totalCollected)}
           </div>
-          <div className="mt-1.5 text-[11px] sm:text-xs text-slate-600 tabular-nums">
-            {periodEntries.length} receipts recorded
+          <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11px] font-bold tabular-nums">
+            <span className="text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+              Cash: {formatCurrency(periodModeTotals.cashTotal)}
+            </span>
+            <span className="text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+              UPI: {formatCurrency(periodModeTotals.upiTotal)}
+            </span>
           </div>
         </div>
 
@@ -357,22 +375,28 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">Cash</div>
+                  <div className="text-xs font-extrabold text-emerald-700 tabular-nums mt-0.5">
+                    {formatCurrency(row.cashAmount)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">UPI / GPay</div>
+                  <div className="text-xs font-extrabold text-teal-700 tabular-nums mt-0.5">
+                    {formatCurrency(row.upiAmount)}
+                  </div>
+                </div>
                 <div>
                   <div className="text-[10px] font-bold uppercase text-slate-600">Receipts</div>
                   <div className="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">
-                    {row.receiptCount}
+                    {row.receiptCount} ({row.familiesCount} fam)
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-600">Families</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">Total</div>
                   <div className="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">
-                    {row.familiesCount}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase text-slate-600">Collected</div>
-                  <div className="text-xs font-extrabold text-emerald-700 tabular-nums mt-0.5">
                     {formatCurrency(row.collectedAmount)}
                   </div>
                 </div>
@@ -398,8 +422,9 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                 <th className="py-3 px-4">Collector Usthad</th>
                 <th className="py-3 px-4">Book &amp; Receipt Range</th>
                 <th className="py-3 px-4 text-center">Receipts</th>
-                <th className="py-3 px-4 text-center">Families</th>
-                <th className="py-3 px-4 text-right">Collected (₹)</th>
+                <th className="py-3 px-4 text-right">Cash (₹)</th>
+                <th className="py-3 px-4 text-right">UPI (₹)</th>
+                <th className="py-3 px-4 text-right">Total (₹)</th>
                 <th className="py-3 px-4 text-center">Settlement Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -420,10 +445,13 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                     <span className="text-slate-600"> · {row.receiptRange} (Next #{row.collector.currentReceiptNo})</span>
                   </td>
                   <td className="py-3.5 px-4 text-center font-semibold text-slate-800 tabular-nums">
-                    {row.receiptCount}
+                    {row.receiptCount} <span className="text-[11px] text-slate-500">({row.familiesCount})</span>
                   </td>
-                  <td className="py-3.5 px-4 text-center font-semibold text-slate-800 tabular-nums">
-                    {row.familiesCount}
+                  <td className="py-3.5 px-4 text-right font-bold text-emerald-700 tabular-nums">
+                    {formatCurrency(row.cashAmount)}
+                  </td>
+                  <td className="py-3.5 px-4 text-right font-bold text-teal-700 tabular-nums">
+                    {formatCurrency(row.upiAmount)}
                   </td>
                   <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 tabular-nums">
                     {formatCurrency(row.collectedAmount)}
@@ -490,29 +518,47 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              aria-label="Search Receipt Number, Book Number, Sl Number, or Member Name"
-              placeholder="Search Receipt #, Book 25, Sl #93..."
-              value={receiptSearch}
-              onChange={(e) => setReceiptSearch(e.target.value)}
-              className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
-            {receiptSearch && (
-              <button
-                type="button"
-                aria-label="Clear receipt search"
-                onClick={() => setReceiptSearch('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer p-1"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold shrink-0">
+              {(['ALL', 'Cash', 'UPI'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setModeFilter(mode)}
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                    modeFilter === mode
+                      ? 'bg-white text-emerald-700 shadow-2xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {mode === 'ALL' ? 'All' : mode}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Search Receipt Number, Ref Number, Book Number, Sl Number, or Member Name"
+                placeholder="Search Receipt #, Ref/UTR #, Book 25, Sl #93..."
+                value={receiptSearch}
+                onChange={(e) => setReceiptSearch(e.target.value)}
+                className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+              {receiptSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear receipt search"
+                  onClick={() => setReceiptSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer p-1"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

@@ -4,10 +4,12 @@ import { MONTH_NAMES, MONTH_SHORT_NAMES, Resident } from '../../types';
 import {
   YearMonthItem,
   calculateMonthlyFee,
+  findDuplicateRefEntry,
   formatCurrency,
   formatCrossYearMonthsSpan,
   getEnrolledStudentsForYear,
   getFeeRuleForYear,
+  getReconciledLedgerEntries,
   getSelectablePayYears,
   normalizeSortedYearMonths,
 } from '../../utils/feeCalculator';
@@ -38,6 +40,7 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
   const {
     residents,
     collectors,
+    ledgerEntries,
     feeRules,
     years,
     selectedYear,
@@ -73,6 +76,12 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'UPI'>('Cash');
   const [refNo, setRefNo] = useState<string>('');
+
+  const duplicateRefMatch = useMemo(() => {
+    if (paymentMode !== 'UPI' || refNo.trim().length < 4) return undefined;
+    const reconciled = getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear);
+    return findDuplicateRefEntry(reconciled, refNo);
+  }, [paymentMode, ledgerEntries, residents, getMemberSerialForYear, refNo]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -625,17 +634,33 @@ export const DirectPayModal: React.FC<DirectPayModalProps> = ({
             </div>
             <div>
               <label className="font-semibold text-slate-700 block mb-0.5">
-                {paymentMode === 'UPI' ? 'Ref No (UPI / UTR):' : 'Ref No (Optional):'}
+                {paymentMode === 'UPI' ? 'Ref / Reg No (UPI / UTR):' : 'Ref No / Note (Optional):'}
               </label>
               <input
                 type="text"
                 maxLength={120}
-                placeholder={paymentMode === 'UPI' ? 'e.g. 501234567890' : 'Optional ref no...'}
+                placeholder={
+                  paymentMode === 'UPI'
+                    ? 'Last 4–6 digits or full Ref/Reg No'
+                    : 'Optional ref no...'
+                }
                 value={refNo}
                 onChange={(e) => setRefNo(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-xs font-mono"
               />
             </div>
+            {paymentMode === 'UPI' && (
+              <div className="col-span-2 space-y-1">
+                <p className="text-[10px] text-slate-600 leading-snug">
+                  Already paid via GPay earlier? Enter the last 4–6 digits or full Ref/Reg No to print on receipt.
+                </p>
+                {duplicateRefMatch && (
+                  <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    ⚠️ Ref &quot;{refNo.trim()}&quot; already exists on Receipt #{duplicateRefMatch.receiptNo} (Sl #{duplicateRefMatch.slNo} · {duplicateRefMatch.date}).
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Action Buttons */}

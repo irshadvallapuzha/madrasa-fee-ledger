@@ -304,7 +304,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
                 {data.refNo && (
                   <div className="text-right">
-                    <span className="text-slate-500">Ref No: </span>
+                    <span className="text-slate-500">Ref / Reg No: </span>
                     <span className="font-mono font-bold text-slate-900 break-all">
                       {data.refNo}
                     </span>

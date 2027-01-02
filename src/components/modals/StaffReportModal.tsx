@@ -4,8 +4,10 @@ import {
   formatCurrency,
   getEntryYearBreakdown,
   getReconciledLedgerEntries,
+  isUpiEntry,
   matchesCollectorFilter,
   searchLedgerReceipts,
+  splitEntriesCashAndUpi,
 } from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -96,6 +98,11 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
     return filteredEntries.reduce((sum, e) => sum + e.amount, 0);
   }, [filteredEntries]);
 
+  const modeSplit = useMemo(
+    () => splitEntriesCashAndUpi(filteredEntries),
+    [filteredEntries]
+  );
+
   const uniqueFamiliesReached = useMemo(() => {
     return new Set(filteredEntries.map((e) => e.residentId)).size;
   }, [filteredEntries]);
@@ -116,6 +123,8 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
       periodLabel,
       collectorLabel: selectedCollector === 'ALL' ? 'All Staff Collectors' : selectedCollector,
       totalAmount,
+      cashTotal: modeSplit.cashTotal,
+      upiTotal: modeSplit.upiTotal,
       totalFamilies: uniqueFamiliesReached,
       rows: filteredEntries.map((e) => ({
         slNo: e.slNo,
@@ -126,6 +135,8 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
         date: e.date,
         monthsCovered: e.monthsCovered,
         collectorName: e.collectorUsthad,
+        paymentMode: e.paymentMode,
+        refNo: e.refNo,
         amount: e.amount,
       })),
     });
@@ -313,29 +324,37 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
           </div>
 
           {/* KPI Summary Cards on Document */}
-          <div className="grid grid-cols-3 gap-3 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
             <div className="border border-emerald-300 bg-emerald-50/60 p-3 rounded-xl print:border-slate-300">
               <span className="text-[10px] uppercase font-bold text-emerald-800 block">
                 Total Collection
               </span>
-              <span className="text-xl font-black text-emerald-950">
+              <span className="text-xl font-black text-emerald-950 tabular-nums">
                 {formatCurrency(totalAmount)}
+              </span>
+            </div>
+            <div className="border border-emerald-200 bg-white p-3 rounded-xl print:border-slate-300">
+              <span className="text-[10px] uppercase font-bold text-emerald-700 block">
+                Cash Total ({modeSplit.cashCount})
+              </span>
+              <span className="text-xl font-black text-emerald-900 tabular-nums">
+                {formatCurrency(modeSplit.cashTotal)}
               </span>
             </div>
             <div className="border border-teal-300 bg-teal-50/60 p-3 rounded-xl print:border-slate-300">
               <span className="text-[10px] uppercase font-bold text-teal-800 block">
-                Total Receipts Issued
+                UPI / GPay ({modeSplit.upiCount})
               </span>
-              <span className="text-xl font-black text-teal-950">
-                {filteredEntries.length} Receipts
+              <span className="text-xl font-black text-teal-950 tabular-nums">
+                {formatCurrency(modeSplit.upiTotal)}
               </span>
             </div>
             <div className="border border-blue-200 bg-blue-50/60 p-3 rounded-xl print:border-slate-300">
               <span className="text-[10px] uppercase font-bold text-blue-800 block">
-                Families Reached
+                Receipts / Families
               </span>
-              <span className="text-xl font-black text-blue-950">
-                {uniqueFamiliesReached} Families
+              <span className="text-lg font-black text-blue-950 tabular-nums">
+                {filteredEntries.length} / {uniqueFamiliesReached}
               </span>
             </div>
           </div>
@@ -391,7 +410,12 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                           {entry.studentDetails}
                         </td>
                         <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
-                          {entry.collectorUsthad}
+                          <div>{entry.collectorUsthad}</div>
+                          {(isUpiEntry(entry) || entry.refNo) && (
+                            <div className="text-[10px] font-mono text-teal-700 font-semibold">
+                              {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
                           ₹{entry.amount}
@@ -410,9 +434,12 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               <tfoot className="bg-slate-100 font-black text-slate-900 border-t-2 border-slate-400">
                 <tr>
                   <td colSpan={6} className="py-3 px-3 text-right uppercase tracking-wider text-xs">
+                    <span className="text-[11px] font-bold text-slate-700 mr-4 normal-case tabular-nums">
+                      Cash: {formatCurrency(modeSplit.cashTotal)} · UPI: {formatCurrency(modeSplit.upiTotal)}
+                    </span>
                     Grand Total Settlement:
                   </td>
-                  <td className="py-3 px-3 text-right text-sm text-emerald-950 font-black">
+                  <td className="py-3 px-3 text-right text-sm text-emerald-950 font-black tabular-nums">
                     {formatCurrency(totalAmount)}
                   </td>
                 </tr>

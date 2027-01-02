@@ -8,7 +8,9 @@ import {
   getLocalDateString,
   getReconciledLedgerEntries,
   isEntryForCollector,
+  isUpiEntry,
   searchLedgerReceipts,
+  splitEntriesCashAndUpi,
 } from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -115,6 +117,11 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     return usthadEntries.reduce((sum, e) => sum + e.amount, 0);
   }, [usthadEntries]);
 
+  const modeSplit = useMemo(
+    () => splitEntriesCashAndUpi(usthadEntries),
+    [usthadEntries]
+  );
+
   const uniqueFamiliesReached = useMemo(() => {
     return new Set(usthadEntries.map((e) => e.residentId)).size;
   }, [usthadEntries]);
@@ -141,6 +148,8 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
       periodLabel,
       collectorLabel: `${currentUser.name} (${liveAssignedBook})`,
       totalAmount,
+      cashTotal: modeSplit.cashTotal,
+      upiTotal: modeSplit.upiTotal,
       totalFamilies: uniqueFamiliesReached,
       rows: usthadEntries.map((e) => ({
         slNo: e.slNo,
@@ -150,6 +159,8 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
         receiptNo: e.receiptNo,
         date: e.date,
         monthsCovered: e.monthsCovered,
+        paymentMode: e.paymentMode,
+        refNo: e.refNo,
         amount: e.amount,
       })),
     });
@@ -381,23 +392,33 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
           </div>
 
           {/* KPI Summary Cards */}
-          <div className="grid grid-cols-3 gap-3 mb-6 font-sans">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 font-sans">
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center print:border-black">
               <span className="text-[10px] uppercase font-bold text-emerald-800 block">Total Collected</span>
-              <span className="text-xl sm:text-2xl font-black text-emerald-950 font-mono">
+              <span className="text-xl font-black text-emerald-950 font-mono tabular-nums">
                 {formatCurrency(totalAmount)}
               </span>
             </div>
+            <div className="p-3 rounded-xl bg-white border border-emerald-300 text-center print:border-black">
+              <span className="text-[10px] uppercase font-bold text-emerald-700 block">
+                Cash ({modeSplit.cashCount})
+              </span>
+              <span className="text-xl font-black text-emerald-900 font-mono tabular-nums">
+                {formatCurrency(modeSplit.cashTotal)}
+              </span>
+            </div>
             <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-center print:border-black">
-              <span className="text-[10px] uppercase font-bold text-teal-800 block">Receipts Issued</span>
-              <span className="text-xl sm:text-2xl font-black text-teal-950 font-mono">
-                {usthadEntries.length}
+              <span className="text-[10px] uppercase font-bold text-teal-800 block">
+                UPI / GPay ({modeSplit.upiCount})
+              </span>
+              <span className="text-xl font-black text-teal-950 font-mono tabular-nums">
+                {formatCurrency(modeSplit.upiTotal)}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-center print:border-black">
-              <span className="text-[10px] uppercase font-bold text-blue-900 block">Families Reached</span>
-              <span className="text-xl sm:text-2xl font-black text-blue-950 font-mono">
-                {uniqueFamiliesReached}
+              <span className="text-[10px] uppercase font-bold text-blue-900 block">Receipts / Families</span>
+              <span className="text-lg font-black text-blue-950 font-mono tabular-nums">
+                {usthadEntries.length} / {uniqueFamiliesReached}
               </span>
             </div>
           </div>
@@ -433,6 +454,11 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
                       </td>
                       <td className="py-2 px-3 text-slate-700 text-[11px]">
                         <div>{entry.monthsCovered}</div>
+                        {(isUpiEntry(entry) || entry.refNo) && (
+                          <div className="text-[10px] font-mono text-teal-700 font-semibold mt-0.5">
+                            {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                          </div>
+                        )}
                         {split.isCrossYear && (
                           <div className="text-[10px] text-emerald-800 font-semibold mt-0.5 tabular-nums">
                             {split.byYear.map((b) => `${b.year}: ₹${b.amount}`).join(' · ')}
@@ -456,9 +482,12 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
             <tfoot>
               <tr className="border-t-2 border-slate-900 font-bold bg-slate-50 print:bg-transparent">
                 <td colSpan={5} className="py-2.5 px-3 text-right uppercase tracking-wider text-xs">
+                  <span className="text-[11px] font-bold text-slate-700 mr-4 normal-case tabular-nums">
+                    Cash: {formatCurrency(modeSplit.cashTotal)} · UPI: {formatCurrency(modeSplit.upiTotal)}
+                  </span>
                   Grand Total Handover:
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono text-base font-black text-emerald-950 print:text-black">
+                <td className="py-2.5 px-3 text-right font-mono text-base font-black text-emerald-950 print:text-black tabular-nums">
                   {formatCurrency(totalAmount)}
                 </td>
               </tr>

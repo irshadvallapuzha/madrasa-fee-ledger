@@ -10,6 +10,7 @@ import {
   calculateMonthlyFee,
   calculateYearlySummary,
   calculateAllYearsBalance,
+  findDuplicateRefEntry,
   formatCurrency,
   formatCrossYearMonthsSpan,
   formatStudentTimelineLabel,
@@ -1476,17 +1477,36 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">
-                  {paymentMode === 'UPI' ? 'Ref No (UPI / UTR)' : 'Ref No / Note (Optional)'}
+                  {paymentMode === 'UPI' ? 'Ref / Reg No (UPI / UTR)' : 'Ref No / Note (Optional)'}
                 </label>
                 <input
                   type="text"
                   maxLength={120}
                   aria-label="Payment reference number or note"
-                  placeholder={paymentMode === 'UPI' ? 'e.g. 501234567890 (GPay Ref)' : 'Optional receipt note or ref...'}
+                  placeholder={
+                    paymentMode === 'UPI'
+                      ? 'Last 4–6 digits or full Ref/Reg No (e.g. 4829)'
+                      : 'Optional receipt note or ref...'
+                  }
                   value={paymentNote}
                   onChange={(e) => setPaymentNote(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-mono text-slate-900 placeholder:text-slate-500"
                 />
+                {paymentMode === 'UPI' && (
+                  <p className="mt-1 text-[10px] text-slate-600 leading-snug">
+                    Already paid via GPay earlier? Enter the last 4–6 digits or full Ref/Reg No to print on receipt.
+                  </p>
+                )}
+                {paymentMode === 'UPI' &&
+                  (() => {
+                    const dup = findDuplicateRefEntry(reconciledEntries, paymentNote);
+                    if (!dup) return null;
+                    return (
+                      <div className="mt-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                        ⚠️ Ref &quot;{paymentNote.trim()}&quot; already exists on Receipt #{dup.receiptNo} (Sl #{dup.slNo} · {dup.date}).
+                      </div>
+                    );
+                  })()}
               </div>
             </div>
 

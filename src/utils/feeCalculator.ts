@@ -1486,8 +1486,56 @@ export function matchesCollectorFilter(
   return false;
 }
 
+export function isUpiEntry(
+  entry: Pick<LedgerEntry, 'paymentMode' | 'refNo'> | null | undefined
+): boolean {
+  if (!entry) return false;
+  const mode = (entry.paymentMode || '').trim().toUpperCase();
+  if (mode === 'UPI') return true;
+  if (!mode && Boolean(entry.refNo && entry.refNo.trim())) return true;
+  return false;
+}
+
+export function splitEntriesCashAndUpi(
+  entries: Pick<LedgerEntry, 'amount' | 'paymentMode' | 'refNo'>[]
+): {
+  cashTotal: number;
+  upiTotal: number;
+  cashCount: number;
+  upiCount: number;
+} {
+  let cashTotal = 0;
+  let upiTotal = 0;
+  let cashCount = 0;
+  let upiCount = 0;
+  entries.forEach((entry) => {
+    const amt = Number(entry.amount) || 0;
+    if (isUpiEntry(entry)) {
+      upiTotal += amt;
+      upiCount += 1;
+    } else {
+      cashTotal += amt;
+      cashCount += 1;
+    }
+  });
+  return { cashTotal, upiTotal, cashCount, upiCount };
+}
+
+export function findDuplicateRefEntry(
+  entries: LedgerEntry[],
+  refNo: string
+): LedgerEntry | undefined {
+  const clean = refNo.trim().toLowerCase();
+  if (clean.length < 4) return undefined;
+  return entries.find((e) => {
+    const existing = (e.refNo || '').trim().toLowerCase();
+    if (!existing) return false;
+    return existing === clean || (existing.length >= clean.length && existing.endsWith(clean));
+  });
+}
+
 /**
- * Checks whether a LedgerEntry matches a receipt/book/member search query.
+ * Checks whether a LedgerEntry matches a receipt/book/refNo/member search query.
  */
 export function doesLedgerEntryMatchQuery(entry: LedgerEntry, query: string): boolean {
   const clean = query.toLowerCase().trim();
@@ -1500,9 +1548,13 @@ export function doesLedgerEntryMatchQuery(entry: LedgerEntry, query: string): bo
 
   const bookRaw = (entry.receiptBook || '').toLowerCase();
   const receiptRaw = (entry.receiptNo || '').toLowerCase();
+  const refRaw = (entry.refNo || '').toLowerCase();
+  const modeRaw = (entry.paymentMode || '').toLowerCase();
   const bookDigits = bookRaw.replace(/[^0-9]/g, '');
   const haystack = [
     receiptRaw,
+    refRaw,
+    modeRaw,
     bookRaw,
     `${bookRaw}/#${receiptRaw}`,
     `${bookRaw} ${receiptRaw}`,
@@ -1624,12 +1676,14 @@ export function searchLedgerReceipts(
   return matched.sort((a, b) => {
     const aRcpt = (a.receiptNo || '').toLowerCase().trim().replace(/^#/, '');
     const bRcpt = (b.receiptNo || '').toLowerCase().trim().replace(/^#/, '');
-    const aExact = aRcpt === clean;
-    const bExact = bRcpt === clean;
+    const aRef = (a.refNo || '').toLowerCase().trim().replace(/^#/, '');
+    const bRef = (b.refNo || '').toLowerCase().trim().replace(/^#/, '');
+    const aExact = aRcpt === clean || (Boolean(aRef) && aRef === clean);
+    const bExact = bRcpt === clean || (Boolean(bRef) && bRef === clean);
     if (aExact && !bExact) return -1;
     if (!aExact && bExact) return 1;
-    const aStarts = aRcpt.startsWith(clean);
-    const bStarts = bRcpt.startsWith(clean);
+    const aStarts = aRcpt.startsWith(clean) || (Boolean(aRef) && aRef.includes(clean));
+    const bStarts = bRcpt.startsWith(clean) || (Boolean(bRef) && bRef.includes(clean));
     if (aStarts && !bStarts) return -1;
     if (!aStarts && bStarts) return 1;
     const amtDiff = (Number(b.amount) || 0) - (Number(a.amount) || 0);

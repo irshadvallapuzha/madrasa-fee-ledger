@@ -235,6 +235,11 @@ export const Header: React.FC<HeaderProps> = ({
                           <span className="font-mono font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded tabular-nums">
                             {entry.receiptBook} / #{entry.receiptNo}
                           </span>
+                          {(entry.paymentMode === 'UPI' || entry.refNo) && (
+                            <span className="font-mono font-bold text-[10px] text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.2 rounded">
+                              {entry.paymentMode || 'UPI'}{entry.refNo ? ` · Ref: ${entry.refNo}` : ''}
+                            </span>
+                          )}
                           <span className="font-bold text-slate-900 font-malayalam truncate">
                             #{entry.slNo} {entry.residentName}
                           </span>
@@ -445,8 +450,8 @@ export const Header: React.FC<HeaderProps> = ({
             />
             <input
               type="text"
-              aria-label="Search Serial #, Permanent ID, Member Name, Student Name, or Receipt #"
-              placeholder="Search Sl #, ID, Name, Receipt #..."
+              aria-label="Search Serial #, Permanent ID, Member Name, Student Name, Receipt #, or Ref #"
+              placeholder="Search Sl #, ID, Name, Receipt #, Ref #..."
               value={globalQuery}
               onFocus={() => setIsSearchOpen(true)}
               onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}
@@ -568,8 +573,8 @@ export const Header: React.FC<HeaderProps> = ({
             />
             <input
               type="text"
-              aria-label="Search Serial #, Permanent ID, Resident Name, Student Name, or Receipt #"
-              placeholder="Search Sl #, ID, Name, Receipt #..."
+              aria-label="Search Serial #, Permanent ID, Resident Name, Student Name, Receipt #, or Ref #"
+              placeholder="Search Sl #, ID, Name, Receipt #, Ref #..."
               value={globalQuery}
               onFocus={() => setIsSearchOpen(true)}
               onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}

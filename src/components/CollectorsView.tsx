@@ -1,7 +1,11 @@
 import React from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
 import { MONTH_NAMES } from '../types';
-import { formatCurrency, isEntryForCollector } from '../utils/feeCalculator';
+import {
+  formatCurrency,
+  isEntryForCollector,
+  splitEntriesCashAndUpi,
+} from '../utils/feeCalculator';
 import {
   Users,
   BookOpen,
@@ -95,9 +99,9 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
           const upiDetails = resolveCollectorUpiDetails(col);
 
           const colEntries = ledgerEntries.filter((e) => isEntryForCollector(e, colUser));
-          const yearTotal = colEntries
-            .filter((e) => e.year === selectedYear)
-            .reduce((s, e) => s + e.amount, 0);
+          const yearEntries = colEntries.filter((e) => e.year === selectedYear);
+          const yearTotal = yearEntries.reduce((s, e) => s + e.amount, 0);
+          const yearSplit = splitEntriesCashAndUpi(yearEntries);
           const monthTotal = colEntries
             .filter((e) => e.year === selectedYear && e.collectionMonth.startsWith(activeMonthName))
             .reduce((s, e) => s + e.amount, 0);
@@ -175,6 +179,21 @@ export const CollectorsView: React.FC<CollectorsViewProps> = ({
                   <div className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
                     {formatCurrency(yearTotal)}
                   </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-900">{selectedYear} Cash</span>
+                  <span className="font-extrabold text-emerald-800 tabular-nums">
+                    {formatCurrency(yearSplit.cashTotal)}
+                  </span>
+                </div>
+                <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-teal-900">{selectedYear} UPI</span>
+                  <span className="font-extrabold text-teal-800 tabular-nums">
+                    {formatCurrency(yearSplit.upiTotal)}
+                  </span>
                 </div>
               </div>
 

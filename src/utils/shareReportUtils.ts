@@ -10,6 +10,8 @@ export interface ShareCollectionRow {
   date: string;
   monthsCovered: string;
   collectorName?: string;
+  paymentMode?: 'Cash' | 'UPI';
+  refNo?: string;
   amount: number;
 }
 
@@ -34,6 +36,8 @@ export function buildCollectionReportText(params: {
   periodLabel: string;
   collectorLabel?: string;
   totalAmount: number;
+  cashTotal?: number;
+  upiTotal?: number;
   totalFamilies: number;
   rows: ShareCollectionRow[];
 }): string {
@@ -43,6 +47,8 @@ export function buildCollectionReportText(params: {
     periodLabel,
     collectorLabel,
     totalAmount,
+    cashTotal,
+    upiTotal,
     totalFamilies,
     rows,
   } = params;
@@ -55,6 +61,9 @@ export function buildCollectionReportText(params: {
     collectorLabel ? `Collector: *${collectorLabel}*` : '',
     `Period: *${periodLabel}*`,
     `Total Collected: *${formatCurrency(totalAmount)}*`,
+    cashTotal !== undefined && upiTotal !== undefined
+      ? `Cash: *${formatCurrency(cashTotal)}* | UPI: *${formatCurrency(upiTotal)}*`
+      : '',
     `Total Receipts / Entries: *${rows.length}*`,
     `Members / Families: *${totalFamilies}*`,
     `━━━━━━━━━━━━━━━━━━━━`,
@@ -67,8 +76,12 @@ export function buildCollectionReportText(params: {
       const receiptRef = row.receiptNo ? `${row.receiptBook}/#${row.receiptNo}` : row.receiptBook;
       const dateStr = row.date ? ` | ${row.date}` : '';
       const staffStr = row.collectorName ? ` | ${row.collectorName}` : '';
+      const modeTag =
+        row.paymentMode === 'UPI' || row.refNo
+          ? ` | ${row.paymentMode || 'UPI'}${row.refNo ? ` Ref:${row.refNo}` : ''}`
+          : '';
       lines.push(
-        `${idx + 1}. #${row.slNo} ${idTag}${row.residentName} — *${formatCurrency(row.amount)}* (${row.monthsCovered} | ${receiptRef}${staffStr}${dateStr})`
+        `${idx + 1}. #${row.slNo} ${idTag}${row.residentName} — *${formatCurrency(row.amount)}* (${row.monthsCovered} | ${receiptRef}${modeTag}${staffStr}${dateStr})`
       );
     });
     lines.push(`━━━━━━━━━━━━━━━━━━━━`);
