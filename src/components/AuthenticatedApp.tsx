@@ -67,6 +67,9 @@ const ReceiptModal = React.lazy(() =>
 const DatePaymentsModal = React.lazy(() =>
   import('./modals/DatePaymentsModal').then((m) => ({ default: m.DatePaymentsModal }))
 );
+const MemberDuesLookupModal = React.lazy(() =>
+  import('./modals/MemberDuesLookupModal').then((m) => ({ default: m.MemberDuesLookupModal }))
+);
 
 const AuthenticatedApp: React.FC = () => {
   const {
@@ -93,6 +96,8 @@ const AuthenticatedApp: React.FC = () => {
 
   const [isDateLookupOpen, setIsDateLookupOpen] = useState(false);
   const [dateLookupValue, setDateLookupValue] = useState(() => getLocalDateString());
+  const [isDuesLookupOpen, setIsDuesLookupOpen] = useState(false);
+  const [duesLookupResidentId, setDuesLookupResidentId] = useState<string | null>(null);
 
   const [isDirectPayOpen, setIsDirectPayOpen] = useState(false);
   const [preSelectedResident, setPreSelectedResident] = useState<Resident | null>(null);
@@ -196,6 +201,10 @@ const AuthenticatedApp: React.FC = () => {
         onOpenProfile={() => setIsProfileOpen(true)}
         onOpenAddResident={() => setIsAddResidentOpen(true)}
         onOpenUsthadReport={() => setIsUsthadReportOpen(true)}
+        onOpenDuesLookup={() => {
+          setDuesLookupResidentId(selectedResidentId || null);
+          setIsDuesLookupOpen(true);
+        }}
         onExportCSV={() => {
           import('../utils/exportUtils').then(({ exportYearRegisterToCSV }) => {
             exportYearRegisterToCSV({
@@ -317,6 +326,10 @@ const AuthenticatedApp: React.FC = () => {
               onShowReceipt={handleShowReceipt}
               onOpenEditResident={handleOpenEditResident}
               onOpenProfile={() => setIsProfileOpen(true)}
+              onOpenDuesLookup={(resId) => {
+                setDuesLookupResidentId(resId);
+                setIsDuesLookupOpen(true);
+              }}
             />
           ) : activeView === 'staff_report' && isAdmin ? (
             <StaffReportView
@@ -345,6 +358,10 @@ const AuthenticatedApp: React.FC = () => {
               onQuickPay={(res) => handleOpenDirectPay(res)}
               onEditResident={handleOpenEditResident}
               onOpenReceipt={handleOpenReceiptFromTable}
+              onOpenDuesLookup={() => {
+                setDuesLookupResidentId(null);
+                setIsDuesLookupOpen(true);
+              }}
             />
           ) : (
             <>
@@ -356,6 +373,10 @@ const AuthenticatedApp: React.FC = () => {
                 onQuickPay={(res) => handleOpenDirectPay(res)}
                 onEditResident={handleOpenEditResident}
                 onOpenReceipt={handleOpenReceiptFromTable}
+                onOpenDuesLookup={() => {
+                  setDuesLookupResidentId(null);
+                  setIsDuesLookupOpen(true);
+                }}
               />
             </>
           )}
@@ -418,6 +439,8 @@ const AuthenticatedApp: React.FC = () => {
           setIsStudentPromotionOpen(false);
           setIsBulkImportOpen(false);
           setIsDateLookupOpen(false);
+          setIsDuesLookupOpen(false);
+          setDuesLookupResidentId(null);
           setReceiptData(null);
         }}
       >
@@ -562,6 +585,17 @@ const AuthenticatedApp: React.FC = () => {
               onDateChange={(nextDate) =>
                 setDateLookupValue(nextDate || getLocalDateString())
               }
+            />
+          )}
+
+          {isDuesLookupOpen && (
+            <MemberDuesLookupModal
+              isOpen={isDuesLookupOpen}
+              onClose={() => {
+                setIsDuesLookupOpen(false);
+                setDuesLookupResidentId(null);
+              }}
+              initialResidentId={duesLookupResidentId}
             />
           )}
         </Suspense>

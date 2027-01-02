@@ -9,7 +9,6 @@ import {
   YearMonthItem,
   calculateMonthlyFee,
   calculateYearlySummary,
-  calculateAllYearsBalance,
   findDuplicateRefEntry,
   formatCurrency,
   formatCrossYearMonthsSpan,
@@ -43,6 +42,8 @@ import {
   X,
   Banknote,
   Smartphone,
+  Calculator,
+  BookOpen,
 } from 'lucide-react';
 import { StudentInlineEditor } from './StudentInlineEditor';
 import { UpiQrCard } from './UpiQrCard';
@@ -52,12 +53,14 @@ interface CollectionDeskProps {
   onShowReceipt: (receiptData: ReceiptData) => void;
   onOpenEditResident: (residentId: string) => void;
   onOpenProfile?: () => void;
+  onOpenDuesLookup?: (residentId: string) => void;
 }
 
 export const CollectionDesk: React.FC<CollectionDeskProps> = ({
   onShowReceipt,
   onOpenEditResident,
   onOpenProfile,
+  onOpenDuesLookup,
 }) => {
   const {
     residents,
@@ -210,10 +213,10 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
     return calculateYearlySummary(currentResident, scheduleYear, feeRules);
   }, [currentResident, scheduleYear, feeRules]);
 
-  const allYearsBalance = useMemo(() => {
+  const yearlySummaryForSelectedYear = useMemo(() => {
     if (!currentResident) return null;
-    return calculateAllYearsBalance(currentResident, years, feeRules);
-  }, [currentResident, years, feeRules]);
+    return calculateYearlySummary(currentResident, selectedYear, feeRules);
+  }, [currentResident, selectedYear, feeRules]);
 
   const activeMonthCalculation = useMemo(() => {
     if (!currentResident) return null;
@@ -428,11 +431,33 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold tabular-nums">
-            <span>All-Years Due: {formatCurrency(allYearsBalance?.totalAllYearsPending || 0)}</span>
+            <span>
+              {selectedYear} Due: {formatCurrency(yearlySummaryForSelectedYear?.totalDue || 0)}
+            </span>
           </span>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold tabular-nums">
-            <span>Paid All-Time: {formatCurrency(allYearsBalance?.totalAllYearsPaid || 0)}</span>
+            <span>
+              {selectedYear} Paid: {formatCurrency(yearlySummaryForSelectedYear?.totalPaid || 0)}
+            </span>
           </span>
+          {Number(currentResident.openingArrears || 0) > 0 && (
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold tabular-nums"
+              title="Historical Dues Until 2025 (Old Physical Ledger)"
+            >
+              <span>Until-2025: {formatCurrency(Number(currentResident.openingArrears))}</span>
+            </span>
+          )}
+          {onOpenDuesLookup && (
+            <button
+              type="button"
+              onClick={() => onOpenDuesLookup(currentResident.id)}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer transition"
+            >
+              <Calculator className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>Get Dues</span>
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -503,6 +528,29 @@ export const CollectionDesk: React.FC<CollectionDeskProps> = ({
                       </span>
                     )}
                   </div>
+                  {(Number(currentResident.openingArrears || 0) > 0 ||
+                    currentResident.oldLedgerName ||
+                    currentResident.oldLedgerPageNo ||
+                    currentResident.oldLedgerOrderNo) && (
+                    <div className="mt-2 inline-flex items-center gap-2 flex-wrap px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-950">
+                      <BookOpen className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                      <span>
+                        Until-2025 Ledger:{' '}
+                        <strong className="tabular-nums">
+                          {formatCurrency(Number(currentResident.openingArrears || 0))}
+                        </strong>
+                      </span>
+                      {currentResident.oldLedgerName && (
+                        <span>· Name: <strong className="font-malayalam">{currentResident.oldLedgerName}</strong></span>
+                      )}
+                      {currentResident.oldLedgerPageNo && (
+                        <span className="tabular-nums">· Page: <strong>{currentResident.oldLedgerPageNo}</strong></span>
+                      )}
+                      {currentResident.oldLedgerOrderNo && (
+                        <span className="tabular-nums">· Order: <strong>{currentResident.oldLedgerOrderNo}</strong></span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

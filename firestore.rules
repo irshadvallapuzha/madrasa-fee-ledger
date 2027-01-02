@@ -95,6 +95,9 @@ rules_version = '2';
 //      - students: list (required, <= 25 student maps; optional periods <= 10,
 //                  optional photoUrl: string | null <= 50000 chars)
 //      - openingArrears: number | null (optional, 0..10000000)
+//      - oldLedgerName: string | null (optional, <= 150 chars)
+//      - oldLedgerPageNo: string | null (optional, <= 40 chars)
+//      - oldLedgerOrderNo: string | null (optional, <= 40 chars)
 //      - months: map (required, <= 240 month payment entries)
 //      - createdAt / updatedAt: timestamp | ISO date string | null (optional)
 //    Access: Read by active Staff; Create/Delete by Admin; Update by Admin, or
@@ -416,7 +419,9 @@ service cloud.firestore {
                'name', 'englishName', 'houseName', 'phone',
                'yearlyNames', 'yearlySerials', 'yearlyStudents',
                'exemptMahalluFee', 'successions',
-               'students', 'openingArrears', 'months',
+               'students', 'openingArrears',
+               'oldLedgerName', 'oldLedgerPageNo', 'oldLedgerOrderNo',
+               'months',
                'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
@@ -448,6 +453,9 @@ service cloud.firestore {
               (data.openingArrears is number &&
                data.openingArrears >= 0 &&
                data.openingArrears <= 10000000)) &&
+             isValidOptionalString(data, 'oldLedgerName', 0, 150) &&
+             isValidOptionalString(data, 'oldLedgerPageNo', 0, 40) &&
+             isValidOptionalString(data, 'oldLedgerOrderNo', 0, 40) &&
              data.months is map &&
              data.months.size() <= 240 &&
              isValidOptionalTimestampOrDate(data, 'createdAt') &&

@@ -84,6 +84,7 @@ const deleteCollectorCloud = lazySync('deleteCollectorCloud');
 const deleteLedgerEntriesCloud = lazySync('deleteLedgerEntriesCloud');
 const deleteResidentWithOptionalReorderCloud = lazySync('deleteResidentWithOptionalReorderCloud');
 const deleteStaffProfileCloud = lazySync('deleteStaffProfileCloud');
+const deleteYearsBeforeCloud = lazySync('deleteYearsBeforeCloud');
 const fetchAdminProfilesCloud = lazySync('fetchAdminProfilesCloud');
 const fetchBootstrapAndUserProfile = lazySync('fetchBootstrapAndUserProfile');
 const fetchStaffProfileCloud = lazySync('fetchStaffProfileCloud');
@@ -92,6 +93,7 @@ const reorderResidentsBatchCloud = lazySync('reorderResidentsBatchCloud');
 const saveCollectorCloud = lazySync('saveCollectorCloud');
 const saveLedgerEntryCloud = lazySync('saveLedgerEntryCloud');
 const savePublicBrandingCloud = lazySync('savePublicBrandingCloud');
+const saveResidentArrearsBatchCloud = lazySync('saveResidentArrearsBatchCloud');
 const saveResidentFull = lazySync('saveResidentFull');
 const saveResidentMonthsOnly = lazySync('saveResidentMonthsOnly');
 const saveMyProfileCloud = lazySync('saveMyProfileCloud');
@@ -150,6 +152,7 @@ import {
   normalizeLookupText,
   normalizeSortedYearMonths,
   parseDateParts,
+  stripResidentDataBeforeYear,
   updateResidentStudentsForYear,
   updateStudentAcrossYears,
 } from '../utils/feeCalculator';
@@ -271,11 +274,24 @@ interface MadrasaContextType {
     houseName?: string;
     phone?: string;
     exemptMahalluFee?: boolean;
+    openingArrears?: number;
+    oldLedgerName?: string;
+    oldLedgerPageNo?: string;
+    oldLedgerOrderNo?: string;
     students?: Omit<Student, 'id'>[];
     succession?: Succession;
     insertAtSerial?: number;
   }) => Resident;
   updateResident: (id: string, updates: Partial<Resident>) => void;
+  saveOpeningArrearsBatch: (
+    updates: Array<{
+      residentId: string;
+      openingArrears?: number;
+      oldLedgerName?: string;
+      oldLedgerPageNo?: string;
+      oldLedgerOrderNo?: string;
+    }>
+  ) => { updatedCount: number };
   deleteResident: (id: string, reorderSerials?: boolean) => void;
   reorderYearSerialNumbers: (year?: number) => { updatedCount: number };
   bulkImportResidents: (
@@ -362,6 +378,13 @@ interface MadrasaContextType {
   // Year Management
   addNewYear: (year: number) => void;
   deleteYear: (year: number) => { success: boolean; message?: string };
+  deleteYearsBefore: (cutoffYear?: number) => {
+    success: boolean;
+    removedYears: number[];
+    updatedResidentsCount: number;
+    removedEntriesCount: number;
+    message?: string;
+  };
   initializeNewYearWithReview: (params: {
     newYear: number;
     memberOrder: { residentId: string; newSerial: number }[];
@@ -485,6 +508,8 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>(
     () => legacyBackup?.ledgerEntries || []
   );
+  const ledgerEntriesRef = useRef<LedgerEntry[]>(ledgerEntries);
+  ledgerEntriesRef.current = ledgerEntries;
 
   const [selectedYear, setSelectedYear] = useState<number>(() => {
     const currentYr = new Date().getFullYear();
@@ -1675,6 +1700,10 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     houseName?: string;
     phone?: string;
     exemptMahalluFee?: boolean;
+    openingArrears?: number;
+    oldLedgerName?: string;
+    oldLedgerPageNo?: string;
+    oldLedgerOrderNo?: string;
     students?: Omit<Student, 'id'>[];
     succession?: Succession;
     insertAtSerial?: number;
@@ -1723,6 +1752,15 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       phone: data.phone,
       yearlySerials: { [selectedYear]: nextSerial },
       exemptMahalluFee: Boolean(data.exemptMahalluFee),
+      openingArrears:
+        data.openingArrears !== undefined &&
+        data.openingArrears !== null &&
+        !Number.isNaN(Number(data.openingArrears))
+          ? Math.max(0, Number(data.openingArrears))
+          : undefined,
+      oldLedgerName: data.oldLedgerName?.trim() || undefined,
+      oldLedgerPageNo: data.oldLedgerPageNo?.trim() || undefined,
+      oldLedgerOrderNo: data.oldLedgerOrderNo?.trim() || undefined,
       successions: data.succession ? [data.succession] : [],
       students: createdStudents,
       months: {},
@@ -1761,6 +1799,67 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     runCloudWrite(async () => {
       await saveResidentFull(updated, false);
     });
+  };
+
+  const saveOpeningArrearsBatch = (
+    updates: Array<{
+      residentId: string;
+      openingArrears?: number;
+      oldLedgerName?: string;
+      oldLedgerPageNo?: string;
+      oldLedgerOrderNo?: string;
+    }>
+  ): { updatedCount: number } => {
+    if (updates.length === 0) return { updatedCount: 0 };
+    const byId = new Map(updates.map((u) => [u.residentId, u]));
+    const changedResidents: Resident[] = [];
+
+    const nextList = residentsRef.current.map((r) => {
+      const patch = byId.get(r.id);
+      if (!patch) return r;
+
+      const nextArrears =
+        patch.openingArrears !== undefined &&
+        patch.openingArrears !== null &&
+        !Number.isNaN(Number(patch.openingArrears))
+          ? Math.max(0, Number(patch.openingArrears))
+          : undefined;
+      const nextName = patch.oldLedgerName?.trim() || undefined;
+      const nextPage = patch.oldLedgerPageNo?.trim() || undefined;
+      const nextOrder = patch.oldLedgerOrderNo?.trim() || undefined;
+
+      const sameArrears = (r.openingArrears ?? undefined) === nextArrears;
+      const sameName = (r.oldLedgerName || undefined) === nextName;
+      const samePage = (r.oldLedgerPageNo || undefined) === nextPage;
+      const sameOrder = (r.oldLedgerOrderNo || undefined) === nextOrder;
+
+      if (sameArrears && sameName && samePage && sameOrder) return r;
+
+      const updated: Resident = {
+        ...r,
+        openingArrears: nextArrears,
+        oldLedgerName: nextName,
+        oldLedgerPageNo: nextPage,
+        oldLedgerOrderNo: nextOrder,
+      };
+      changedResidents.push(updated);
+      return updated;
+    });
+
+    if (changedResidents.length === 0) {
+      return { updatedCount: 0 };
+    }
+
+    residentsRef.current = nextList;
+    setResidents(nextList);
+
+    if (activeUidRef.current) {
+      runCloudWrite(async () => {
+        await saveResidentArrearsBatchCloud(changedResidents);
+      });
+    }
+
+    return { updatedCount: changedResidents.length };
   };
 
   const buildSequentialResidentOrder = (list: Resident[], targetYear: number) => {
@@ -3039,6 +3138,89 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { success: true };
   };
 
+  const deleteYearsBefore = (
+    cutoffYear = 2025
+  ): {
+    success: boolean;
+    removedYears: number[];
+    updatedResidentsCount: number;
+    removedEntriesCount: number;
+    message?: string;
+  } => {
+    const removedYears = yearsRef.current.filter((y) => y < cutoffYear);
+    if (removedYears.length === 0) {
+      return {
+        success: false,
+        removedYears: [],
+        updatedResidentsCount: 0,
+        removedEntriesCount: 0,
+        message: `No years before ${cutoffYear} found.`,
+      };
+    }
+
+    const nextYears = yearsRef.current.filter((y) => y >= cutoffYear);
+    if (nextYears.length === 0) {
+      return {
+        success: false,
+        removedYears: [],
+        updatedResidentsCount: 0,
+        removedEntriesCount: 0,
+        message: `Cannot remove all years. Keep at least one year from ${cutoffYear} onward.`,
+      };
+    }
+
+    const nextRules = feeRulesRef.current.filter((r) => r.year >= cutoffYear);
+    const changedResidents: Resident[] = [];
+    const nextResidents = residentsRef.current.map((r) => {
+      const stripped = stripResidentDataBeforeYear(r, cutoffYear);
+      if (stripped.changed) {
+        changedResidents.push(stripped.resident);
+      }
+      return stripped.resident;
+    });
+
+    const removedEntryIds = ledgerEntriesRef.current
+      .filter((e) => Number(e.year) < cutoffYear)
+      .map((e) => e.id);
+    const nextLedgerEntries = ledgerEntriesRef.current.filter(
+      (e) => Number(e.year) >= cutoffYear
+    );
+
+    yearsRef.current = nextYears;
+    feeRulesRef.current = nextRules;
+    residentsRef.current = nextResidents;
+    ledgerEntriesRef.current = nextLedgerEntries;
+
+    setYears(nextYears);
+    setFeeRules(nextRules);
+    setResidents(nextResidents);
+    setLedgerEntries(nextLedgerEntries);
+
+    if (selectedYear < cutoffYear || !nextYears.includes(selectedYear)) {
+      setSelectedYear(nextYears.includes(cutoffYear) ? cutoffYear : nextYears[0]);
+    }
+
+    if (activeUidRef.current) {
+      const uid = activeUidRef.current;
+      runCloudWrite(async () => {
+        await deleteYearsBeforeCloud({
+          uid,
+          nextYears,
+          nextFeeRules: nextRules,
+          updatedResidents: changedResidents,
+          deletedLedgerEntryIds: removedEntryIds,
+        });
+      });
+    }
+
+    return {
+      success: true,
+      removedYears,
+      updatedResidentsCount: changedResidents.length,
+      removedEntriesCount: removedEntryIds.length,
+    };
+  };
+
   // New Year Review
   const initializeNewYearWithReview = ({
     newYear,
@@ -3269,6 +3451,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         batchSetMonthsPaidDirect,
         addResident,
         updateResident,
+        saveOpeningArrearsBatch,
         deleteResident,
         reorderYearSerialNumbers,
         bulkImportResidents,
@@ -3293,6 +3476,7 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteCollector,
         addNewYear,
         deleteYear,
+        deleteYearsBefore,
         initializeNewYearWithReview,
         exportDataJSON,
         importDataJSON,

@@ -27,6 +27,9 @@ import {
   Mail,
   Building2,
   Copy,
+  BookOpen,
+  Search,
+  Save,
 } from 'lucide-react';
 import { InstitutionProfileForm } from '../InstitutionProfileForm';
 import { StaffProfileForm } from '../StaffProfileForm';
@@ -57,9 +60,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     updateCollector,
     deleteCollector,
     deleteYear,
+    deleteYearsBefore,
     years,
     selectedYear,
     residents,
+    getMemberSerialForYear,
+    saveOpeningArrearsBatch,
     reorderYearSerialNumbers,
     copyYearStudents,
     exportDataJSON,
@@ -77,7 +83,27 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   } = useMadrasa();
 
   const OFFICIAL_EMAIL_SUGGESTION = 'irshaduswibyan3774@gmail.com';
-  const [activeTab, setActiveTab] = useState<'fees' | 'collectors' | 'years' | 'backup' | 'security' | 'profile'>('fees');
+  const [activeTab, setActiveTab] = useState<'fees' | 'old_dues' | 'collectors' | 'years' | 'backup' | 'security' | 'profile'>('fees');
+
+  // Pre-2025 Cleanup & Until-2025 Old Ledger Arrears Tab state
+  const [confirmPre2025Delete, setConfirmPre2025Delete] = useState(false);
+  const [pre2025CleanupMsg, setPre2025CleanupMsg] = useState<string | null>(null);
+  const [oldDuesSearch, setOldDuesSearch] = useState('');
+  const [oldDuesOnlyWithBalance, setOldDuesOnlyWithBalance] = useState(false);
+  const [oldDuesPage, setOldDuesPage] = useState(1);
+  const [oldDuesDrafts, setOldDuesDrafts] = useState<
+    Record<
+      string,
+      {
+        openingArrears: string;
+        oldLedgerName: string;
+        oldLedgerPageNo: string;
+        oldLedgerOrderNo: string;
+      }
+    >
+  >({});
+  const [oldDuesDirtyIds, setOldDuesDirtyIds] = useState<Record<string, boolean>>({});
+  const [oldDuesStatusMsg, setOldDuesStatusMsg] = useState<string | null>(null);
 
   // Admin Cloud Security tab state
   const [currentAdminPass, setCurrentAdminPass] = useState('');
@@ -128,7 +154,37 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     );
     setCopyToYear(selectedYear);
     setCopyYearStatusMsg(null);
+    setConfirmPre2025Delete(false);
+    setPre2025CleanupMsg(null);
   }, [isOpen, selectedYear, years]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initDrafts: Record<
+      string,
+      {
+        openingArrears: string;
+        oldLedgerName: string;
+        oldLedgerPageNo: string;
+        oldLedgerOrderNo: string;
+      }
+    > = {};
+    residents.forEach((r) => {
+      initDrafts[r.id] = {
+        openingArrears:
+          r.openingArrears !== undefined && r.openingArrears !== null
+            ? String(r.openingArrears)
+            : '',
+        oldLedgerName: r.oldLedgerName || '',
+        oldLedgerPageNo: r.oldLedgerPageNo || '',
+        oldLedgerOrderNo: r.oldLedgerOrderNo || '',
+      };
+    });
+    setOldDuesDrafts(initDrafts);
+    setOldDuesDirtyIds({});
+    setOldDuesStatusMsg(null);
+    setOldDuesPage(1);
+  }, [isOpen, residents]);
   const [collectorStatusMsg, setCollectorStatusMsg] = useState<{
     type: 'success' | 'error';
     msg: string;
@@ -488,6 +544,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             <span>Fee Rules</span>
           </button>
           <button
+            onClick={() => setActiveTab('old_dues')}
+            className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+              activeTab === 'old_dues'
+                ? 'border-emerald-600 text-emerald-800 bg-white font-bold'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Until-2025 Dues</span>
+          </button>
+          <button
             onClick={() => setActiveTab('collectors')}
             className={`flex-1 py-2.5 px-2 text-center border-b-2 transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
               activeTab === 'collectors'
@@ -643,6 +710,383 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* TAB: UNTIL-2025 OLD LEDGER DUES */}
+          {activeTab === 'old_dues' && (() => {
+            const sortedMembers = [...residents].sort(
+              (a, b) =>
+                getMemberSerialForYear(a, selectedYear) -
+                getMemberSerialForYear(b, selectedYear)
+            );
+            const filteredOldDuesMembers = sortedMembers.filter((r) => {
+              const draft = oldDuesDrafts[r.id];
+              const curAmt = Number(draft?.openingArrears ?? r.openingArrears ?? 0) || 0;
+              if (oldDuesOnlyWithBalance && curAmt <= 0) return false;
+              const q = oldDuesSearch.trim().toLowerCase();
+              if (!q) return true;
+              const sl = String(getMemberSerialForYear(r, selectedYear));
+              return (
+                sl === q ||
+                r.permanentId.toLowerCase().includes(q) ||
+                r.name.toLowerCase().includes(q) ||
+                (r.englishName || '').toLowerCase().includes(q) ||
+                (r.houseName || '').toLowerCase().includes(q) ||
+                (draft?.oldLedgerName || r.oldLedgerName || '').toLowerCase().includes(q) ||
+                (draft?.oldLedgerPageNo || r.oldLedgerPageNo || '').toLowerCase().includes(q)
+              );
+            });
+
+            const PAGE_SIZE = 20;
+            const totalPages = Math.max(1, Math.ceil(filteredOldDuesMembers.length / PAGE_SIZE));
+            const safePage = Math.min(oldDuesPage, totalPages);
+            const pageItems = filteredOldDuesMembers.slice(
+              (safePage - 1) * PAGE_SIZE,
+              safePage * PAGE_SIZE
+            );
+
+            const totalOldBalance = residents.reduce((sum, r) => {
+              const d = oldDuesDrafts[r.id];
+              const v = d ? Number(d.openingArrears || 0) : Number(r.openingArrears || 0);
+              return sum + (Number.isNaN(v) ? 0 : Math.max(0, v));
+            }, 0);
+            const dirtyCount = Object.values(oldDuesDirtyIds).filter(Boolean).length;
+
+            const updateOldDraftField = (
+              resId: string,
+              field: 'openingArrears' | 'oldLedgerName' | 'oldLedgerPageNo' | 'oldLedgerOrderNo',
+              value: string
+            ) => {
+              setOldDuesDrafts((prev) => ({
+                ...prev,
+                [resId]: {
+                  openingArrears: prev[resId]?.openingArrears ?? '',
+                  oldLedgerName: prev[resId]?.oldLedgerName ?? '',
+                  oldLedgerPageNo: prev[resId]?.oldLedgerPageNo ?? '',
+                  oldLedgerOrderNo: prev[resId]?.oldLedgerOrderNo ?? '',
+                  [field]: value,
+                },
+              }));
+              setOldDuesDirtyIds((prev) => ({ ...prev, [resId]: true }));
+            };
+
+            const handleSaveAllOldDues = () => {
+              const targetIds = Object.keys(oldDuesDirtyIds).filter((id) => oldDuesDirtyIds[id]);
+              if (targetIds.length === 0) {
+                setOldDuesStatusMsg('All Until-2025 entries are already saved.');
+                return;
+              }
+              const payload = targetIds.map((resId) => {
+                const d = oldDuesDrafts[resId];
+                const amt =
+                  d && d.openingArrears.trim() !== ''
+                    ? Math.max(0, Number(d.openingArrears) || 0)
+                    : undefined;
+                return {
+                  residentId: resId,
+                  openingArrears: amt,
+                  oldLedgerName: d?.oldLedgerName || undefined,
+                  oldLedgerPageNo: d?.oldLedgerPageNo || undefined,
+                  oldLedgerOrderNo: d?.oldLedgerOrderNo || undefined,
+                };
+              });
+              const res = saveOpeningArrearsBatch(payload);
+              setOldDuesDirtyIds({});
+              setOldDuesStatusMsg(
+                res.updatedCount > 0
+                  ? `Saved Until-2025 dues & old ledger references for ${res.updatedCount} member(s) to Cloud.`
+                  : 'No numeric or text changes detected to save.'
+              );
+            };
+
+            return (
+              <div className="space-y-4">
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <h4 className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 text-amber-700" aria-hidden="true" />
+                      <span>Pre-2025 Physical Ledger Arrears (Total Until 2025)</span>
+                    </h4>
+                    <p className="text-[11px] text-amber-900 mt-0.5">
+                      Enter total dues until 2025 for each member along with optional old ledger Name, Page No, and Order No on that page.
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-[10px] font-bold uppercase text-amber-800">Total Entered</div>
+                    <div className="text-base font-extrabold text-amber-950 tabular-nums">
+                      ₹{totalOldBalance.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+
+                {oldDuesStatusMsg && (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 font-semibold text-xs flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                      <span>{oldDuesStatusMsg}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOldDuesStatusMsg(null)}
+                      aria-label="Dismiss old dues status"
+                      className="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                {/* Search & Save Bar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      <input
+                        type="text"
+                        placeholder="Search Sl #, PF-ID, Name, Page No..."
+                        value={oldDuesSearch}
+                        onChange={(e) => {
+                          setOldDuesSearch(e.target.value);
+                          setOldDuesPage(1);
+                        }}
+                        className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                      />
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={oldDuesOnlyWithBalance}
+                        onChange={(e) => {
+                          setOldDuesOnlyWithBalance(e.target.checked);
+                          setOldDuesPage(1);
+                        }}
+                        className="rounded text-emerald-700"
+                      />
+                      <span>With Dues Only</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveAllOldDues}
+                    className={`px-3.5 py-2 rounded-lg font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition ${
+                      dirtyCount > 0
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow'
+                        : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                    }`}
+                  >
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {dirtyCount > 0
+                        ? `Save ${dirtyCount} Updated Row(s)`
+                        : 'Save Until-2025 Dues'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Desktop Inline Entry Table */}
+                <div className="hidden md:block border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase">
+                        <th className="py-2 px-2.5 w-24">Member</th>
+                        <th className="py-2 px-2.5 w-28">Due Until 2025 (₹)</th>
+                        <th className="py-2 px-2.5">Old Ledger Name (Opt)</th>
+                        <th className="py-2 px-2.5 w-24">Page No (Opt)</th>
+                        <th className="py-2 px-2.5 w-24">Order No (Opt)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pageItems.map((r) => {
+                        const sl = getMemberSerialForYear(r, selectedYear);
+                        const d = oldDuesDrafts[r.id] || {
+                          openingArrears: '',
+                          oldLedgerName: '',
+                          oldLedgerPageNo: '',
+                          oldLedgerOrderNo: '',
+                        };
+                        const isDirty = Boolean(oldDuesDirtyIds[r.id]);
+                        return (
+                          <tr key={r.id} className={isDirty ? 'bg-amber-50/40' : 'bg-white'}>
+                            <td className="py-2 px-2.5">
+                              <div className="font-bold text-slate-900 tabular-nums">
+                                #{sl} · {r.permanentId}
+                              </div>
+                              <div className="font-malayalam font-semibold text-slate-800 truncate max-w-[160px]">
+                                {r.name}
+                              </div>
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <input
+                                type="number"
+                                min={0}
+                                aria-label={`Dues until 2025 for ${r.name}`}
+                                placeholder="0"
+                                value={d.openingArrears}
+                                onChange={(e) =>
+                                  updateOldDraftField(r.id, 'openingArrears', e.target.value)
+                                }
+                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-bold tabular-nums text-slate-900"
+                              />
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <input
+                                type="text"
+                                aria-label={`Old ledger name for ${r.name}`}
+                                placeholder="Name in old book"
+                                value={d.oldLedgerName}
+                                onChange={(e) =>
+                                  updateOldDraftField(r.id, 'oldLedgerName', e.target.value)
+                                }
+                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-malayalam"
+                              />
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <input
+                                type="text"
+                                aria-label={`Ledger page number for ${r.name}`}
+                                placeholder="Page"
+                                value={d.oldLedgerPageNo}
+                                onChange={(e) =>
+                                  updateOldDraftField(r.id, 'oldLedgerPageNo', e.target.value)
+                                }
+                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded tabular-nums"
+                              />
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <input
+                                type="text"
+                                aria-label={`Order number on page for ${r.name}`}
+                                placeholder="Order"
+                                value={d.oldLedgerOrderNo}
+                                onChange={(e) =>
+                                  updateOldDraftField(r.id, 'oldLedgerOrderNo', e.target.value)
+                                }
+                                className="w-full px-2 py-1 bg-white border border-slate-300 rounded tabular-nums"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Cards (Labels Above Inputs) */}
+                <div className="md:hidden space-y-2.5">
+                  {pageItems.map((r) => {
+                    const sl = getMemberSerialForYear(r, selectedYear);
+                    const d = oldDuesDrafts[r.id] || {
+                      openingArrears: '',
+                      oldLedgerName: '',
+                      oldLedgerPageNo: '',
+                      oldLedgerOrderNo: '',
+                    };
+                    return (
+                      <div
+                        key={r.id}
+                        className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 tabular-nums">
+                            #{sl} · {r.permanentId}
+                          </span>
+                          <span className="font-malayalam font-bold text-slate-900 truncate">
+                            {r.name}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-700 block mb-0.5">
+                              Due Until 2025 (₹)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="0"
+                              value={d.openingArrears}
+                              onChange={(e) =>
+                                updateOldDraftField(r.id, 'openingArrears', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-0.5">
+                              Old Ledger Name (Opt)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Name in ledger"
+                              value={d.oldLedgerName}
+                              onChange={(e) =>
+                                updateOldDraftField(r.id, 'oldLedgerName', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-malayalam"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-0.5">
+                              Page No (Opt)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Page #"
+                              value={d.oldLedgerPageNo}
+                              onChange={(e) =>
+                                updateOldDraftField(r.id, 'oldLedgerPageNo', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-0.5">
+                              Order No (Opt)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Order #"
+                              value={d.oldLedgerOrderNo}
+                              onChange={(e) =>
+                                updateOldDraftField(r.id, 'oldLedgerOrderNo', e.target.value)
+                              }
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Pagination */}
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-slate-600 font-medium tabular-nums">
+                      Page {safePage} of {totalPages} ({filteredOldDuesMembers.length} members)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setOldDuesPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-semibold cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setOldDuesPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white disabled:opacity-40 font-semibold cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* TAB 2: COLLECTORS USTHAD */}
           {activeTab === 'collectors' && (
@@ -1162,6 +1606,81 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Delete All Years Before 2025 Cleanup */}
+              {(() => {
+                const pre2025Years = years.filter((y) => y < 2025).sort((a, b) => a - b);
+                return (
+                  <div className="p-3.5 bg-rose-50/70 border border-rose-200 rounded-xl space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div>
+                        <h4 className="font-bold text-xs text-rose-950 flex items-center gap-1.5">
+                          <Trash2 className="w-3.5 h-3.5 text-rose-700" aria-hidden="true" />
+                          <span>Delete Years Before 2025 (Keep 2025 Onward Only)</span>
+                        </h4>
+                        <p className="text-[11px] text-rose-900 mt-0.5 leading-relaxed">
+                          {pre2025Years.length > 0
+                            ? `Removes ${pre2025Years.join(', ')} registers and pre-2025 fee rules cleanly so the ledger starts from 2025. Your "Until-2025 Dues" balances and physical ledger page references stay safe.`
+                            : 'No years before 2025 remain. Your ledger cleanly starts from 2025 onward ✓'}
+                        </p>
+                      </div>
+                      {pre2025Years.length > 0 && !confirmPre2025Delete && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmPre2025Delete(true)}
+                          className="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-lg text-xs shrink-0 cursor-pointer shadow-xs"
+                        >
+                          Delete Before 2025 ({pre2025Years.length})
+                        </button>
+                      )}
+                    </div>
+
+                    {confirmPre2025Delete && pre2025Years.length > 0 && (
+                      <div className="p-3 bg-white border border-rose-300 rounded-xl space-y-2">
+                        <div className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                          <span>
+                            Confirm deleting {pre2025Years.join(', ')}? (2025+ &amp; Until-2025 Dues stay safe)
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = deleteYearsBefore(2025);
+                              setConfirmPre2025Delete(false);
+                              if (res.success) {
+                                setPre2025CleanupMsg(
+                                  `Removed pre-2025 years (${res.removedYears.join(', ')}), cleaned ${res.updatedResidentsCount} member records and ${res.removedEntriesCount} old ledger rows. Until-2025 balances & 2025+ years are untouched.`
+                                );
+                              } else {
+                                setPre2025CleanupMsg(res.message || 'Could not remove pre-2025 years.');
+                              }
+                            }}
+                            className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-lg text-xs cursor-pointer"
+                          >
+                            Yes, Delete Pre-2025 Years
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmPre2025Delete(false)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {pre2025CleanupMsg && (
+                      <div className="px-2.5 py-2 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] font-semibold text-emerald-900 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                        <span>{pre2025CleanupMsg}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Registered Years List */}
               <div className="space-y-2">

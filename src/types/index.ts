@@ -54,6 +54,9 @@ export interface Resident {
   successions?: Succession[];
   students: Student[];
   openingArrears?: number; // Previous historical arrears from physical ledger (₹)
+  oldLedgerName?: string; // Optional member/predecessor name from pre-2025 physical ledger
+  oldLedgerPageNo?: string; // Optional pre-2025 physical ledger page number
+  oldLedgerOrderNo?: string; // Optional order / Sl # on that physical ledger page
   months: Record<string, MonthPayment>; // Key format: "January 2026"
 }
 

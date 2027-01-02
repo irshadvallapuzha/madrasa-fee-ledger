@@ -33,6 +33,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Calculator,
 } from 'lucide-react';
 import { MatrixBatchConfirmModal } from './modals/MatrixBatchConfirmModal';
 
@@ -43,6 +44,7 @@ interface LedgerTableProps {
   onQuickPay: (resident: Resident) => void;
   onEditResident: (residentId: string) => void;
   onOpenReceipt: (paymentDetails: any, resident: Resident, monthName: string) => void;
+  onOpenDuesLookup?: () => void;
 }
 
 export const LedgerTable: React.FC<LedgerTableProps> = ({
@@ -52,6 +54,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   onQuickPay,
   onEditResident,
   onOpenReceipt,
+  onOpenDuesLookup,
 }) => {
   const {
     residents,
@@ -597,6 +600,16 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             >
               Madrasa
             </button>
+            {onOpenDuesLookup && (
+              <button
+                type="button"
+                onClick={onOpenDuesLookup}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+              >
+                <Calculator className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                <span>Get Dues</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="md:hidden flex items-center justify-between gap-2 flex-wrap mb-2">
@@ -691,8 +704,20 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             </div>
           )}
 
-          {/* Category Dropdown & Single Export CSV Action */}
+          {/* Category Dropdown, Get Dues & Single Export CSV Action */}
           <div className="flex items-center gap-2 flex-wrap">
+            {onOpenDuesLookup && (
+              <button
+                type="button"
+                onClick={onOpenDuesLookup}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                title="Look up member dues by single Year or All Years"
+              >
+                <Calculator className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                <span>Get Dues</span>
+              </button>
+            )}
+
             <select
               aria-label="Filter by category"
               value={tierFilter}

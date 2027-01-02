@@ -177,6 +177,15 @@ export function toFirestoreResident(
       Math.max(0, Number(resident.openingArrears))
     );
   }
+  if (resident.oldLedgerName && resident.oldLedgerName.trim()) {
+    payload.oldLedgerName = resident.oldLedgerName.trim().slice(0, 150);
+  }
+  if (resident.oldLedgerPageNo && resident.oldLedgerPageNo.trim()) {
+    payload.oldLedgerPageNo = resident.oldLedgerPageNo.trim().slice(0, 40);
+  }
+  if (resident.oldLedgerOrderNo && resident.oldLedgerOrderNo.trim()) {
+    payload.oldLedgerOrderNo = resident.oldLedgerOrderNo.trim().slice(0, 40);
+  }
 
   return stripUndefined(payload);
 }
@@ -523,13 +532,28 @@ export async function saveResidentFull(
   if (isNew) {
     await setDoc(docRef, payload);
   } else {
-    // Include null for cleared optional strings so updateDoc clears them while keeping createdAt intact
+    // Include null for cleared optional fields so updateDoc clears them while keeping createdAt intact
     const updatePayload: Record<string, unknown> = {
       ...payload,
       englishName: resident.englishName?.trim() ? resident.englishName.trim().slice(0, 150) : null,
       houseName: resident.houseName?.trim() ? resident.houseName.trim().slice(0, 150) : null,
       phone: resident.phone?.trim() ? resident.phone.trim().slice(0, 30) : null,
       exemptMahalluFee: resident.exemptMahalluFee ? true : false,
+      openingArrears:
+        resident.openingArrears !== undefined &&
+        resident.openingArrears !== null &&
+        !Number.isNaN(Number(resident.openingArrears))
+          ? Math.min(10000000, Math.max(0, Number(resident.openingArrears)))
+          : null,
+      oldLedgerName: resident.oldLedgerName?.trim()
+        ? resident.oldLedgerName.trim().slice(0, 150)
+        : null,
+      oldLedgerPageNo: resident.oldLedgerPageNo?.trim()
+        ? resident.oldLedgerPageNo.trim().slice(0, 40)
+        : null,
+      oldLedgerOrderNo: resident.oldLedgerOrderNo?.trim()
+        ? resident.oldLedgerOrderNo.trim().slice(0, 40)
+        : null,
     };
     try {
       await updateDoc(docRef, updatePayload);
@@ -562,6 +586,83 @@ export async function reorderResidentsBatchCloud(updatedResidents: Resident[]): 
   if (updatedResidents.length === 0) return;
   const nowIso = new Date().toISOString();
   await commitInChunks(updatedResidents.map((res) => buildResidentSerialUpdateOp(res, nowIso)));
+}
+
+export async function saveResidentArrearsBatchCloud(
+  updatedResidents: Resident[]
+): Promise<void> {
+  if (updatedResidents.length === 0) return;
+  const nowIso = new Date().toISOString();
+  const ops = updatedResidents.map((res) => (b: WriteBatch) => {
+    const cleanArrears =
+      res.openingArrears !== undefined &&
+      res.openingArrears !== null &&
+      !Number.isNaN(Number(res.openingArrears))
+        ? Math.min(10000000, Math.max(0, Number(res.openingArrears)))
+        : null;
+    b.update(doc(db, 'residents', res.id), {
+      openingArrears: cleanArrears,
+      oldLedgerName: res.oldLedgerName?.trim() ? res.oldLedgerName.trim().slice(0, 150) : null,
+      oldLedgerPageNo: res.oldLedgerPageNo?.trim()
+        ? res.oldLedgerPageNo.trim().slice(0, 40)
+        : null,
+      oldLedgerOrderNo: res.oldLedgerOrderNo?.trim()
+        ? res.oldLedgerOrderNo.trim().slice(0, 40)
+        : null,
+      updatedAt: nowIso,
+    });
+  });
+  await commitInChunks(ops);
+}
+
+export async function deleteYearsBeforeCloud(params: {
+  uid: string;
+  nextYears: number[];
+  nextFeeRules: FeeRuleYear[];
+  updatedResidents: Resident[];
+  deletedLedgerEntryIds: string[];
+}): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const ops: ((batch: WriteBatch) => void)[] = [];
+
+  ops.push((b) =>
+    b.set(
+      doc(db, 'settings', 'madrasa_config'),
+      {
+        years: params.nextYears.map((y) => Math.trunc(Number(y))),
+        feeRules: params.nextFeeRules.map((r) => ({
+          year: Math.trunc(Number(r.year)),
+          studentFee: Number(r.studentFee),
+          mahalluFee: Number(r.mahalluFee),
+        })),
+        updatedAt: nowIso,
+        updatedByUid: params.uid,
+      },
+      { merge: true }
+    )
+  );
+
+  params.updatedResidents.forEach((res) => {
+    const base = toFirestoreResident(res, { isNew: false, nowIso });
+    const updatePayload: Record<string, unknown> = {
+      ...base,
+      yearlyNames:
+        base.yearlyNames !== undefined ? base.yearlyNames : null,
+      yearlySerials:
+        base.yearlySerials !== undefined ? base.yearlySerials : null,
+      yearlyStudents:
+        base.yearlyStudents !== undefined ? base.yearlyStudents : null,
+    };
+    ops.push((b) => b.update(doc(db, 'residents', res.id), updatePayload));
+  });
+
+  params.deletedLedgerEntryIds.forEach((entryId) => {
+    ops.push((b) => b.delete(doc(db, 'ledgerEntries', entryId)));
+  });
+
+  if (ops.length > 0) {
+    await commitInChunks(ops);
+  }
 }
 
 export async function deleteResidentWithOptionalReorderCloud(params: {

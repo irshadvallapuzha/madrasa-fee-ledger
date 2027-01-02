@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
 import { CLASSES_LIST, MONTH_NAMES, Student, Succession } from '../../types';
 import { getFeeRuleForYear } from '../../utils/feeCalculator';
-import { X, UserPlus, GraduationCap, Plus, Trash2, History } from 'lucide-react';
+import { X, UserPlus, GraduationCap, Plus, Trash2, History, BookOpen } from 'lucide-react';
 
 interface AddResidentModalProps {
   isOpen: boolean;
@@ -24,6 +24,10 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
   const [phone, setPhone] = useState('');
   const [insertSerial, setInsertSerial] = useState<number>(nextSerial);
   const [exemptMahalluFee, setExemptMahalluFee] = useState(false);
+  const [openingArrears, setOpeningArrears] = useState('');
+  const [oldLedgerName, setOldLedgerName] = useState('');
+  const [oldLedgerPageNo, setOldLedgerPageNo] = useState('');
+  const [oldLedgerOrderNo, setOldLedgerOrderNo] = useState('');
 
   // Succession fields
   const [hasSuccession, setHasSuccession] = useState(false);
@@ -88,6 +92,13 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
       houseName: houseName.trim() || undefined,
       phone: phone.trim() || undefined,
       exemptMahalluFee,
+      openingArrears:
+        openingArrears.trim() === ''
+          ? undefined
+          : Math.max(0, Number(openingArrears) || 0),
+      oldLedgerName: oldLedgerName.trim() || undefined,
+      oldLedgerPageNo: oldLedgerPageNo.trim() || undefined,
+      oldLedgerOrderNo: oldLedgerOrderNo.trim() || undefined,
       students,
       succession,
       insertAtSerial: insertSerial,
@@ -99,6 +110,10 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
     setHouseName('');
     setPhone('');
     setExemptMahalluFee(false);
+    setOpeningArrears('');
+    setOldLedgerName('');
+    setOldLedgerPageNo('');
+    setOldLedgerOrderNo('');
     setStudents([]);
     setHasSuccession(false);
   };
@@ -200,6 +215,67 @@ export const AddResidentModal: React.FC<AddResidentModalProps> = ({
               onChange={(e) => setPhone(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg"
             />
+          </div>
+
+          {/* Historical Dues Until 2025 (Optional) */}
+          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2">
+            <span className="font-bold text-amber-950 text-xs flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+              <span>Dues Until 2025 (Old Physical Ledger · Optional)</span>
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Total Due Until 2025 (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={openingArrears}
+                  onChange={(e) => setOpeningArrears(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                  Old Ledger Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Name in old ledger"
+                  value={oldLedgerName}
+                  onChange={(e) => setOldLedgerName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg font-malayalam"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                  Ledger Page No (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 42"
+                  value={oldLedgerPageNo}
+                  onChange={(e) => setOldLedgerPageNo(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                  Order No on Page (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 8"
+                  value={oldLedgerOrderNo}
+                  onChange={(e) => setOldLedgerOrderNo(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg tabular-nums"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Succession Configuration */}

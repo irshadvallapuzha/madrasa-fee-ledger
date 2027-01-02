@@ -15,6 +15,7 @@ import {
   Cloud,
   Download,
   X,
+  Calculator,
 } from 'lucide-react';
 
 export type AppWorkspaceView = 'ledger' | 'matrix' | 'staff_report' | 'collectors';
@@ -28,6 +29,7 @@ interface SidebarProps {
   onOpenProfile: () => void;
   onOpenAddResident: () => void;
   onOpenUsthadReport: () => void;
+  onOpenDuesLookup: () => void;
   onExportCSV?: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
@@ -42,6 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenProfile,
   onOpenAddResident,
   onOpenUsthadReport,
+  onOpenDuesLookup,
   onExportCSV,
   isMobileOpen,
   onCloseMobile,
@@ -173,6 +176,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <Grid3X3 className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
           <span>12-Month Matrix</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleModalClick(onOpenDuesLookup)}
+          className={navItemClass(false)}
+        >
+          <Calculator className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+          <span>Get Dues</span>
         </button>
 
         {isAdmin ? (

@@ -1757,3 +1757,68 @@ export function searchLedgerReceipts(
     return (b.date || '').localeCompare(a.date || '');
   });
 }
+
+function stripYearlyMapBeforeYear<T>(
+  record: Record<number, T> | undefined,
+  cutoffYear: number
+): { next: Record<number, T> | undefined; removed: boolean } {
+  if (!record) return { next: undefined, removed: false };
+  let removed = false;
+  const next: Record<number, T> = {};
+  Object.entries(record).forEach(([yrStr, val]) => {
+    const yr = Number(yrStr);
+    if (!Number.isNaN(yr) && yr < cutoffYear) {
+      removed = true;
+    } else {
+      next[yr] = val;
+    }
+  });
+  return {
+    next: Object.keys(next).length > 0 ? next : undefined,
+    removed,
+  };
+}
+
+/**
+ * Removes year-keyed payments and year-specific snapshots strictly before `cutoffYear`,
+ * while preserving the member's `openingArrears`, `oldLedger*` physical reference, and current `students`.
+ */
+export function stripResidentDataBeforeYear(
+  resident: Resident,
+  cutoffYear = 2025
+): { resident: Resident; changed: boolean } {
+  let changed = false;
+  const nextMonths: Record<string, MonthPayment> = {};
+
+  Object.entries(resident.months || {}).forEach(([monthKey, payment]) => {
+    const parsed = parseMonthKey(monthKey);
+    if (parsed && parsed.year < cutoffYear) {
+      changed = true;
+    } else {
+      nextMonths[monthKey] = payment;
+    }
+  });
+
+  const namesRes = stripYearlyMapBeforeYear(resident.yearlyNames, cutoffYear);
+  const serialsRes = stripYearlyMapBeforeYear(resident.yearlySerials, cutoffYear);
+  const studentsRes = stripYearlyMapBeforeYear(resident.yearlyStudents, cutoffYear);
+
+  if (namesRes.removed || serialsRes.removed || studentsRes.removed) {
+    changed = true;
+  }
+
+  if (!changed) {
+    return { resident, changed: false };
+  }
+
+  return {
+    resident: {
+      ...resident,
+      months: nextMonths,
+      yearlyNames: namesRes.next,
+      yearlySerials: serialsRes.next,
+      yearlyStudents: studentsRes.next,
+    },
+    changed: true,
+  };
+}
