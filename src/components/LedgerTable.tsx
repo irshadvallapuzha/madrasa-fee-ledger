@@ -9,9 +9,11 @@ import {
   getEnrolledStudentsForYear,
   getFeeRuleForYear,
   getLiveCollectorBook,
+  getReconciledLedgerEntries,
   getStudentsForYear,
   isEntryForCollector,
   isMonthPaymentForCollector,
+  parseDateParts,
 } from '../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -91,11 +93,31 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   const activeMonthShort = MONTH_SHORT_NAMES[selectedMonthIdx];
   const activeMonthKey = `${activeMonthName} ${selectedYear}`;
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const receiptTotalByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    reconciledEntries.forEach((e) => {
+      const sheet = (e.receiptNo || '').trim().toLowerCase();
+      const book = (e.receiptBook || '').trim().toLowerCase();
+      if (!sheet || sheet === 'checked' || sheet === 'migrated') return;
+      map.set(`${e.residentId}::${book}::${sheet}`, e.amount);
+      if (!map.has(`${e.residentId}::${sheet}`)) {
+        map.set(`${e.residentId}::${sheet}`, e.amount);
+      }
+    });
+    return map;
+  }, [reconciledEntries]);
+
   const collectorDetailsByResident = useMemo(() => {
     const map = new Map<
       string,
       {
         totalAmount: number;
+        fullReceiptAmount?: number;
         receiptCount: number;
         latestDate: string;
         receiptBook: string;
@@ -113,12 +135,14 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       receiptBook: string,
       receiptNo: string,
       monthsLabel: string,
-      samplePayment?: any
+      samplePayment?: any,
+      fullReceiptAmount?: number
     ) => {
       const existing = map.get(residentId);
       if (!existing) {
         map.set(residentId, {
           totalAmount: amount,
+          fullReceiptAmount,
           receiptCount: 1,
           latestDate: date,
           receiptBook,
@@ -126,7 +150,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           monthsLabels: monthsLabel ? [monthsLabel] : [],
           samplePayment: samplePayment || {
             paid: true,
-            amount,
+            amount: fullReceiptAmount || amount,
             date,
             staff: currentUser.name,
             receiptBook,
@@ -136,6 +160,9 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
         return;
       }
       existing.totalAmount += amount;
+      if (fullReceiptAmount && (!existing.fullReceiptAmount || fullReceiptAmount > existing.fullReceiptAmount)) {
+        existing.fullReceiptAmount = fullReceiptAmount;
+      }
       existing.receiptCount += 1;
       if (date >= existing.latestDate) {
         existing.latestDate = date;
@@ -149,11 +176,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     };
 
     const matchedResidentViaLedger = new Set<string>();
-    ledgerEntries.forEach((entry) => {
+    reconciledEntries.forEach((entry) => {
       if (!isEntryForCollector(entry, currentUser)) return;
-      const d = entry.date ? new Date(entry.date) : null;
-      const dateInYear = d && !isNaN(d.getTime()) && d.getFullYear() === selectedYear;
-      const dateInMonth = dateInYear && d!.getMonth() === selectedMonthIdx;
+      const d = parseDateParts(entry.date);
+      const dateInYear = d !== null && d.year === selectedYear;
+      const dateInMonth = dateInYear && d!.monthIdx === selectedMonthIdx;
 
       const inScope =
         collectorScope === 'year'
@@ -183,6 +210,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       keysToCheck.forEach((k) => {
         const p = res.months[k];
         if (isMonthPaymentForCollector(p, currentUser)) {
+          const sheet = (p.receiptSheet || '').trim().toLowerCase();
+          const book = (p.receiptBook || '').trim().toLowerCase();
+          const fullAmt =
+            receiptTotalByKey.get(`${res.id}::${book}::${sheet}`) ??
+            receiptTotalByKey.get(`${res.id}::${sheet}`);
           addDetail(
             res.id,
             p.amount,
@@ -190,7 +222,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             p.receiptBook,
             p.receiptSheet,
             p.monthsPaidSpan || k,
-            p
+            fullAmt ? { ...p, amount: fullAmt } : p,
+            fullAmt
           );
         }
       });
@@ -199,7 +232,8 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     return map;
   }, [
     isAdmin,
-    ledgerEntries,
+    reconciledEntries,
+    receiptTotalByKey,
     residents,
     currentUser,
     selectedYear,
@@ -226,11 +260,11 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     residents.forEach((res) => {
       Object.entries(res.months).forEach(([_, p]) => {
         if (!p?.paid || !p.date) return;
-        const d = new Date(p.date);
+        const d = parseDateParts(p.date);
         if (
-          !isNaN(d.getTime()) &&
-          d.getFullYear() === selectedYear &&
-          d.getMonth() === selectedMonthIdx
+          d !== null &&
+          d.year === selectedYear &&
+          d.monthIdx === selectedMonthIdx
         ) {
           const prev = map.get(res.id);
           if (!prev) {
@@ -839,7 +873,13 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                           className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-1 rounded-full cursor-pointer tabular-nums"
                         >
                           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                          <span>Paid {formatCurrency(collectorDetail.totalAmount)}</span>
+                          <span>
+                            Paid {formatCurrency(collectorDetail.totalAmount)}
+                            {collectorDetail.fullReceiptAmount &&
+                            collectorDetail.fullReceiptAmount > collectorDetail.totalAmount
+                              ? ` (of ₹${collectorDetail.fullReceiptAmount})`
+                              : ''}
+                          </span>
                         </button>
                       ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (
                         <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px] px-2.5 py-1 rounded-full tabular-nums">
@@ -1128,6 +1168,12 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                             <div className="text-[11px] text-slate-600 font-medium mt-1 tabular-nums">
                               {collectorDetail.receiptBook} / #{collectorDetail.receiptNo}
                               {collectorDetail.latestDate ? ` · ${collectorDetail.latestDate}` : ''}
+                              {collectorDetail.fullReceiptAmount &&
+                                collectorDetail.fullReceiptAmount > collectorDetail.totalAmount && (
+                                  <span className="block text-[10px] font-bold text-emerald-700">
+                                    Receipt Total: {formatCurrency(collectorDetail.fullReceiptAmount)}
+                                  </span>
+                                )}
                             </div>
                           </div>
                         ) : tableTab === 'collected' && isAdmin && adminPaidMode === 'cash_date' && cashDetail ? (

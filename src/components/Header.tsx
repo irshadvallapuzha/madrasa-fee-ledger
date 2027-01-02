@@ -1,8 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
+import { LedgerEntry, MONTH_NAMES, MONTH_SHORT_NAMES } from '../types';
+import type { ReceiptData } from './modals/ReceiptModal';
 import {
+  formatCurrency,
   getEnrolledStudentsForYear,
+  getEntryYearBreakdown,
+  getReconciledLedgerEntries,
+  searchLedgerReceipts,
   searchStudentsForYear,
 } from '../utils/feeCalculator';
 import type { AppWorkspaceView } from './Sidebar';
@@ -16,6 +21,7 @@ import {
   GraduationCap,
   SlidersHorizontal,
   Calendar,
+  Receipt,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -28,6 +34,7 @@ interface HeaderProps {
   onOpenAddResident: () => void;
   onOpenProfile: () => void;
   onOpenDateLookup: () => void;
+  onOpenReceipt: (data: ReceiptData) => void;
 }
 
 const VIEW_LABELS: Record<AppWorkspaceView, string> = {
@@ -47,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAddResident,
   onOpenProfile,
   onOpenDateLookup,
+  onOpenReceipt,
 }) => {
   const {
     years,
@@ -55,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
     selectedMonthIdx,
     setSelectedMonthIdx,
     residents,
+    ledgerEntries,
     currentUser,
     institutionProfile,
     selectedResidentId,
@@ -102,6 +111,33 @@ export const Header: React.FC<HeaderProps> = ({
     [globalQuery, residents, selectedYear, getMemberSerialForYear]
   );
 
+  const reconciledReceipts = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const receiptMatches = useMemo(() => {
+    const q = globalQuery.trim();
+    if (!q) return [];
+    const cleanNum = q.replace(/^#/, '');
+    const filtered = reconciledReceipts.filter((entry) => {
+      const rNo = (entry.receiptNo || '').toLowerCase();
+      const book = (entry.receiptBook || '').toLowerCase();
+      return (
+        rNo.includes(cleanNum.toLowerCase()) ||
+        `${book}/#${rNo}`.includes(q.toLowerCase()) ||
+        `${book} ${rNo}`.includes(q.toLowerCase())
+      );
+    });
+    return searchLedgerReceipts(filtered, q).slice(0, 12);
+  }, [globalQuery, reconciledReceipts]);
+
+  const residentById = useMemo(() => {
+    const map = new Map<string, typeof residents[number]>();
+    residents.forEach((r) => map.set(r.id, r));
+    return map;
+  }, [residents]);
+
   const currentBreadcrumb = selectedResidentId
     ? 'Member Detail Desk'
     : VIEW_LABELS[activeView];
@@ -118,6 +154,26 @@ export const Header: React.FC<HeaderProps> = ({
     setIsSearchOpen(false);
   };
 
+  const handleSelectReceipt = (entry: LedgerEntry) => {
+    const resident = residentById.get(entry.residentId);
+    setGlobalQuery('');
+    setIsSearchOpen(false);
+    setSelectedResidentId(entry.residentId);
+    onOpenReceipt({
+      receiptNo: entry.receiptNo || 'N/A',
+      receiptBook: entry.receiptBook || 'Book',
+      collector: entry.collectorUsthad || 'Collector',
+      residentName: resident?.name || entry.residentName,
+      folio: `${entry.year || selectedYear}/#${entry.slNo || resident?.serialNumber || ''} (${entry.permanentId || resident?.permanentId || ''})`,
+      monthsSpan: entry.monthsCovered || entry.collectionMonth,
+      amount: entry.amount,
+      date: entry.date,
+      residentId: entry.residentId,
+      residentPhone: resident?.phone,
+      permanentId: entry.permanentId || resident?.permanentId,
+    });
+  };
+
   const handleKeyDownSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       setIsSearchOpen(false);
@@ -125,10 +181,22 @@ export const Header: React.FC<HeaderProps> = ({
     }
     if (e.key === 'Enter' && globalQuery.trim()) {
       e.preventDefault();
-      if (memberMatches.length > 0) {
+      if (receiptMatches.length > 0 && /^#?\d+$/.test(globalQuery.trim())) {
+        if (
+          memberMatches.length > 0 &&
+          getMemberSerialForYear(memberMatches[0], selectedYear).toString() ===
+            globalQuery.trim().replace(/^#/, '')
+        ) {
+          handleSelectResident(memberMatches[0].id);
+        } else {
+          handleSelectReceipt(receiptMatches[0]);
+        }
+      } else if (memberMatches.length > 0) {
         handleSelectResident(memberMatches[0].id);
       } else if (studentMatches.length > 0) {
         handleSelectResident(studentMatches[0].resident.id);
+      } else if (receiptMatches.length > 0) {
+        handleSelectReceipt(receiptMatches[0]);
       }
     }
   };
@@ -137,12 +205,52 @@ export const Header: React.FC<HeaderProps> = ({
     if (!isSearchOpen || !globalQuery.trim()) return null;
     return (
       <div className="absolute top-full left-0 right-0 mt-1.5 max-h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-2xl ring-1 ring-slate-900/5 z-50">
-        {memberMatches.length === 0 && studentMatches.length === 0 ? (
+        {memberMatches.length === 0 && studentMatches.length === 0 && receiptMatches.length === 0 ? (
           <div className="p-4 text-xs text-slate-600 text-center">
-            No members or students matched &ldquo;{globalQuery.trim()}&rdquo;
+            No members, students, or receipts matched &ldquo;{globalQuery.trim()}&rdquo;
           </div>
         ) : (
           <>
+            {receiptMatches.length > 0 && (
+              <div>
+                <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-100 text-[10px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1">
+                  <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Receipts ({receiptMatches.length})</span>
+                </div>
+                {receiptMatches.map((entry) => {
+                  const res = residentById.get(entry.residentId);
+                  const split = getEntryYearBreakdown(entry, res);
+                  return (
+                    <button
+                      key={`rcpt-${entry.id}`}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleSelectReceipt(entry)}
+                      className="w-full min-h-[44px] text-left px-3 py-2 text-xs hover:bg-amber-50/70 border-b border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded tabular-nums">
+                            {entry.receiptBook} / #{entry.receiptNo}
+                          </span>
+                          <span className="font-bold text-slate-900 font-malayalam truncate">
+                            #{entry.slNo} {entry.residentName}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600 truncate mt-0.5 tabular-nums">
+                          {entry.monthsCovered} · {entry.collectorUsthad} · {entry.date}
+                          {split.isCrossYear &&
+                            ` (${split.byYear.map((b) => `${b.year}: ₹${b.amount}`).join(', ')})`}
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-700 tabular-nums shrink-0">
+                        {formatCurrency(entry.amount)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {memberMatches.length > 0 && (
               <div>
                 <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-600">
@@ -335,8 +443,8 @@ export const Header: React.FC<HeaderProps> = ({
             />
             <input
               type="text"
-              aria-label="Search Serial #, Permanent ID, Member Name, or Student Name"
-              placeholder="Search Sl #, ID, Member or Student..."
+              aria-label="Search Serial #, Permanent ID, Member Name, Student Name, or Receipt #"
+              placeholder="Search Sl #, ID, Name, Receipt #..."
               value={globalQuery}
               onFocus={() => setIsSearchOpen(true)}
               onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}
@@ -458,8 +566,8 @@ export const Header: React.FC<HeaderProps> = ({
             />
             <input
               type="text"
-              aria-label="Search Serial #, Permanent ID, Resident Name, or Student Name"
-              placeholder="Search Sl #, ID, Member or Student..."
+              aria-label="Search Serial #, Permanent ID, Resident Name, Student Name, or Receipt #"
+              placeholder="Search Sl #, ID, Name, Receipt #..."
               value={globalQuery}
               onFocus={() => setIsSearchOpen(true)}
               onBlur={() => setTimeout(() => setIsSearchOpen(false), 160)}

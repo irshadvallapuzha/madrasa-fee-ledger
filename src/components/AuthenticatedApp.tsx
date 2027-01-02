@@ -193,6 +193,7 @@ const AuthenticatedApp: React.FC = () => {
           onOpenAddResident={() => setIsAddResidentOpen(true)}
           onOpenProfile={() => setIsProfileOpen(true)}
           onOpenDateLookup={() => setIsDateLookupOpen(true)}
+          onOpenReceipt={handleShowReceipt}
         />
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-28 lg:py-6">
@@ -288,6 +289,7 @@ const AuthenticatedApp: React.FC = () => {
                 setStaffReportCollector(colName || 'ALL');
                 setIsStaffReportOpen(true);
               }}
+              onOpenReceipt={handleShowReceipt}
             />
           ) : activeView === 'collectors' ? (
             <CollectorsView

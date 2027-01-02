@@ -3,8 +3,12 @@ import { useMadrasa } from '../../context/MadrasaContext';
 import { MONTH_NAMES } from '../../types';
 import {
   formatCurrency,
+  getEntryYearBreakdown,
   getLiveCollectorBook,
+  getLocalDateString,
+  getReconciledLedgerEntries,
   isEntryForCollector,
+  searchLedgerReceipts,
 } from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
@@ -17,8 +21,7 @@ import {
   Printer,
   FileSpreadsheet,
   Building2,
-  Calendar,
-  CheckCircle2,
+  Search,
 } from 'lucide-react';
 
 interface UsthadReportModalProps {
@@ -30,15 +33,23 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { ledgerEntries, collectors, currentUser, selectedYear, selectedMonthIdx, institutionProfile } =
-    useMadrasa();
+  const {
+    ledgerEntries,
+    residents,
+    collectors,
+    currentUser,
+    selectedYear,
+    selectedMonthIdx,
+    institutionProfile,
+    getMemberSerialForYear,
+  } = useMadrasa();
 
   const liveAssignedBook = useMemo(
     () => getLiveCollectorBook(collectors, currentUser),
     [collectors, currentUser]
   );
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => getLocalDateString(), []);
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
 
   const [periodFilter, setPeriodFilter] = useState<'month' | 'year' | 'today' | 'all' | 'custom'>('month');
@@ -47,12 +58,29 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   });
   const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
+  const [receiptSearch, setReceiptSearch] = useState<string>('');
   const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
-  // Filter entries for this Usthad
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const residentById = useMemo(() => {
+    const map = new Map<string, typeof residents[number]>();
+    residents.forEach((r) => map.set(r.id, r));
+    return map;
+  }, [residents]);
+
+  // Filter entries for this Usthad (searching across all years when a search query is typed)
   const usthadEntries = useMemo(() => {
-    return ledgerEntries.filter((entry) => {
+    const hasSearch = receiptSearch.trim().length > 0;
+    const base = reconciledEntries.filter((entry) => {
       if (!isEntryForCollector(entry, currentUser)) return false;
+
+      if (hasSearch) {
+        return true;
+      }
 
       // Period filter
       if (periodFilter === 'today') {
@@ -70,8 +98,9 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
       }
       return true; // 'all'
     });
+    return hasSearch ? searchLedgerReceipts(base, receiptSearch) : base;
   }, [
-    ledgerEntries,
+    reconciledEntries,
     currentUser,
     periodFilter,
     todayStr,
@@ -79,6 +108,7 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
     activeMonthName,
     customStartDate,
     customEndDate,
+    receiptSearch,
   ]);
 
   const totalAmount = useMemo(() => {
@@ -276,9 +306,32 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
             )}
           </div>
 
-          <span className="text-[11px] text-slate-500">
-            Showing <strong>{usthadEntries.length}</strong> collections
-          </span>
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <div className="relative flex items-center flex-1 sm:flex-initial sm:w-52">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search receipt number or member in Usthad report"
+                placeholder="Search Receipt # or Name..."
+                value={receiptSearch}
+                onChange={(e) => setReceiptSearch(e.target.value)}
+                className="w-full pl-8 pr-7 py-1 bg-white border border-slate-300 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              />
+              {receiptSearch && (
+                <button
+                  type="button"
+                  aria-label="Clear receipt search"
+                  onClick={() => setReceiptSearch('')}
+                  className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <span className="text-[11px] text-slate-500 shrink-0">
+              Showing <strong>{usthadEntries.length}</strong> collections
+            </span>
+          </div>
         </div>
 
         {/* Printable Document Body */}
@@ -363,25 +416,35 @@ export const UsthadReportModal: React.FC<UsthadReportModalProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {usthadEntries.length > 0 ? (
-                usthadEntries.map((entry, index) => (
-                  <tr key={entry.id} className="hover:bg-slate-50">
-                    <td className="py-2 px-2 font-mono">{index + 1}</td>
-                    <td className="py-2 px-2 font-mono font-bold text-emerald-900 print:text-black whitespace-nowrap">
-                      {entry.receiptBook} / #{entry.receiptNo}
-                    </td>
-                    <td className="py-2 px-2 text-slate-600 font-mono text-[11px]">{entry.date}</td>
-                    <td className="py-2 px-3">
-                      <span className="font-bold text-slate-900 font-malayalam">{entry.residentName}</span>
-                      <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
-                        (#{entry.slNo})
-                      </span>
-                    </td>
-                    <td className="py-2 px-3 text-slate-700 text-[11px]">{entry.monthsCovered}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{entry.amount}
-                    </td>
-                  </tr>
-                ))
+                usthadEntries.map((entry, index) => {
+                  const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
+                  return (
+                    <tr key={entry.id} className="hover:bg-slate-50">
+                      <td className="py-2 px-2 font-mono">{index + 1}</td>
+                      <td className="py-2 px-2 font-mono font-bold text-emerald-900 print:text-black whitespace-nowrap">
+                        {entry.receiptBook} / #{entry.receiptNo}
+                      </td>
+                      <td className="py-2 px-2 text-slate-600 font-mono text-[11px]">{entry.date}</td>
+                      <td className="py-2 px-3">
+                        <span className="font-bold text-slate-900 font-malayalam">{entry.residentName}</span>
+                        <span className="text-[10px] text-slate-500 ml-1.5 font-mono">
+                          (#{entry.slNo})
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-slate-700 text-[11px]">
+                        <div>{entry.monthsCovered}</div>
+                        {split.isCrossYear && (
+                          <div className="text-[10px] text-emerald-800 font-semibold mt-0.5 tabular-nums">
+                            {split.byYear.map((b) => `${b.year}: ₹${b.amount}`).join(' · ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">
+                        ₹{entry.amount}
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-500 italic">

@@ -1,6 +1,12 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useMadrasa } from '../../context/MadrasaContext';
-import { formatCurrency } from '../../utils/feeCalculator';
+import {
+  formatCurrency,
+  getEntryYearBreakdown,
+  getReconciledLedgerEntries,
+  matchesCollectorFilter,
+  searchLedgerReceipts,
+} from '../../utils/feeCalculator';
 import {
   buildCollectionReportText,
   shareAsText,
@@ -12,6 +18,7 @@ import {
   Printer,
   FileSpreadsheet,
   Building2,
+  Search,
 } from 'lucide-react';
 
 interface StaffReportModalProps {
@@ -25,11 +32,19 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
   initialCollector = 'ALL',
   onClose,
 }) => {
-  const { ledgerEntries, collectors, selectedYear, institutionProfile } = useMadrasa();
+  const {
+    ledgerEntries,
+    residents,
+    collectors,
+    selectedYear,
+    institutionProfile,
+    getMemberSerialForYear,
+  } = useMadrasa();
 
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
   const [selectedCollector, setSelectedCollector] = useState<string>(initialCollector);
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const reportBodyRef = useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
@@ -38,28 +53,44 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
     }
   }, [isOpen, initialCollector]);
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const residentById = useMemo(() => {
+    const map = new Map<string, typeof residents[number]>();
+    residents.forEach((r) => map.set(r.id, r));
+    return map;
+  }, [residents]);
+
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
-    ledgerEntries.forEach((entry) => {
+    reconciledEntries.forEach((entry) => {
       if (entry.collectionMonth) set.add(entry.collectionMonth);
     });
     return Array.from(set);
-  }, [ledgerEntries]);
+  }, [reconciledEntries]);
 
   const filteredEntries = useMemo(() => {
-    return ledgerEntries.filter((entry) => {
+    const hasSearch = searchQuery.trim().length > 0;
+    const base = reconciledEntries.filter((entry) => {
+      if (!matchesCollectorFilter(entry, selectedCollector, collectors)) {
+        return false;
+      }
+      if (hasSearch) {
+        return true;
+      }
       if (selectedDate && (entry.date || '').trim().slice(0, 10) !== selectedDate) {
         return false;
       }
       if (!selectedDate && selectedMonth !== 'ALL' && entry.collectionMonth !== selectedMonth) {
         return false;
       }
-      if (selectedCollector !== 'ALL' && entry.collectorUsthad !== selectedCollector) {
-        return false;
-      }
       return true;
     });
-  }, [ledgerEntries, selectedDate, selectedMonth, selectedCollector]);
+    return hasSearch ? searchLedgerReceipts(base, searchQuery) : base;
+  }, [reconciledEntries, selectedDate, selectedMonth, selectedCollector, collectors, searchQuery]);
 
   const totalAmount = useMemo(() => {
     return filteredEntries.reduce((sum, e) => sum + e.amount, 0);
@@ -220,6 +251,28 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
                 ))}
               </select>
             </div>
+
+            <div className="relative flex items-center sm:w-60">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search receipt number, book, or member in report"
+                placeholder="Search Receipt #, Book, Name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-7 py-1.5 sm:py-1 bg-white border border-slate-300 rounded-md text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear report search"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="text-slate-500 text-xs">
@@ -303,41 +356,49 @@ export const StaffReportModal: React.FC<StaffReportModalProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {filteredEntries.length > 0 ? (
-                  filteredEntries.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-slate-50 print:hover:bg-transparent">
-                      <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
-                        {entry.receiptBook} / #{entry.receiptNo}
-                      </td>
-                      <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
-                        {entry.date}
-                      </td>
-                      <td className="py-2 px-3 border-r border-slate-200">
-                        <span className="font-bold text-emerald-950 mr-1.5 font-mono">
-                          #{entry.slNo}
-                        </span>
-                        {entry.permanentId && (
-                          <span className="text-[10px] bg-slate-100 px-1 py-0.2 rounded font-mono mr-1.5 text-slate-600">
-                            {entry.permanentId}
+                  filteredEntries.map((entry) => {
+                    const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
+                    return (
+                      <tr key={entry.id} className="hover:bg-slate-50 print:hover:bg-transparent">
+                        <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-900 whitespace-nowrap">
+                          {entry.receiptBook} / #{entry.receiptNo}
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
+                          {entry.date}
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-200">
+                          <span className="font-bold text-emerald-950 mr-1.5 font-mono">
+                            #{entry.slNo}
                           </span>
-                        )}
-                        <span className="font-medium text-slate-900 font-malayalam">
-                          {entry.residentName}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-800">
-                        {entry.monthsCovered}
-                      </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-slate-600 text-[11px]">
-                        {entry.studentDetails}
-                      </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
-                        {entry.collectorUsthad}
-                      </td>
-                      <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                        ₹{entry.amount}
-                      </td>
-                    </tr>
-                  ))
+                          {entry.permanentId && (
+                            <span className="text-[10px] bg-slate-100 px-1 py-0.2 rounded font-mono mr-1.5 text-slate-600">
+                              {entry.permanentId}
+                            </span>
+                          )}
+                          <span className="font-medium text-slate-900 font-malayalam">
+                            {entry.residentName}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-800">
+                          <div>{entry.monthsCovered}</div>
+                          {split.isCrossYear && (
+                            <div className="text-[10px] text-emerald-800 font-semibold mt-0.5 tabular-nums">
+                              {split.byYear.map((b) => `${b.year}: ₹${b.amount}`).join(' · ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-200 text-slate-600 text-[11px]">
+                          {entry.studentDetails}
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-200 text-slate-700 whitespace-nowrap font-medium">
+                          {entry.collectorUsthad}
+                        </td>
+                        <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                          ₹{entry.amount}
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-500 italic">

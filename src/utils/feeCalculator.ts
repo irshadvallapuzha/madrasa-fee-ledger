@@ -1052,3 +1052,375 @@ export function searchStudentsForYear(
     return nameCmp !== 0 ? nameCmp : a.yearSerial - b.yearSerial;
   });
 }
+
+/**
+ * Safely parses YYYY-MM-DD (or ISO string starting with YYYY-MM-DD) without UTC offset day shifts.
+ */
+export function parseDateParts(
+  dateStr?: string
+): { year: number; monthIdx: number; day: number } | null {
+  const clean = (dateStr || '').trim();
+  if (!clean) return null;
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    const year = Number(m[1]);
+    const monthIdx = Number(m[2]) - 1;
+    const day = Number(m[3]);
+    if (year >= 1950 && year <= 2150 && monthIdx >= 0 && monthIdx <= 11 && day >= 1 && day <= 31) {
+      return { year, monthIdx, day };
+    }
+  }
+  const d = new Date(clean);
+  if (isNaN(d.getTime())) return null;
+  return {
+    year: d.getFullYear(),
+    monthIdx: d.getMonth(),
+    day: d.getDate(),
+  };
+}
+
+/**
+ * Parses a Resident's month map key ("November 2026") into year + monthIdx.
+ */
+export function parseMonthKey(monthKey: string): { year: number; monthIdx: number } | null {
+  const parts = (monthKey || '').trim().split(/\s+/);
+  if (parts.length !== 2) return null;
+  const monthIdx = MONTH_NAMES.findIndex(
+    (m) => m.toLowerCase() === parts[0].toLowerCase()
+  );
+  const year = Number(parts[1]);
+  if (monthIdx < 0 || Number.isNaN(year)) return null;
+  return { year, monthIdx };
+}
+
+/**
+ * Reconciles cloud `ledgerEntries` with any real paid receipts found in `residents[i].months`
+ * that do not already have a matching `LedgerEntry` document (ignoring historical bulk-imported
+ * `'Migrated'` markers), without ever double-counting existing ledger entries.
+ */
+export function getReconciledLedgerEntries(
+  ledgerEntries: LedgerEntry[],
+  residents: Resident[],
+  getMemberSerialForYear?: (resident: Resident, yr: number) => number
+): LedgerEntry[] {
+  const existingReceiptKeys = new Set<string>();
+  const existingHardCopyKeys = new Set<string>();
+
+  ledgerEntries.forEach((entry) => {
+    const normBook = (entry.receiptBook || '').trim().toLowerCase();
+    const normSheet = (entry.receiptNo || '').trim().toLowerCase();
+    if (normSheet && normSheet !== 'checked' && normSheet !== 'migrated') {
+      existingReceiptKeys.add(`${entry.residentId}::${normBook}::${normSheet}`);
+      existingReceiptKeys.add(`${entry.residentId}::${normSheet}`);
+    }
+    if (normBook === 'hard copy' || normSheet === 'checked') {
+      existingHardCopyKeys.add(
+        `${entry.residentId}::${(entry.collectionMonth || '').trim().toLowerCase()}`
+      );
+    }
+  });
+
+  const extraEntries: LedgerEntry[] = [];
+
+  residents.forEach((res) => {
+    const groups = new Map<
+      string,
+      {
+        items: YearMonthItem[];
+        amount: number;
+        date: string;
+        staff: string;
+        receiptBook: string;
+        receiptSheet: string;
+        monthsPaidSpan?: string;
+      }
+    >();
+
+    Object.entries(res.months || {}).forEach(([monthKey, payment]) => {
+      if (!payment?.paid) return;
+      const normBook = (payment.receiptBook || '').trim().toLowerCase();
+      const normSheet = (payment.receiptSheet || '').trim().toLowerCase();
+      if (normSheet === 'migrated') return;
+
+      const parsedMk = parseMonthKey(monthKey);
+      if (!parsedMk) return;
+
+      const isChecked = normBook === 'hard copy' || normSheet === 'checked' || !normSheet;
+      if (isChecked) {
+        if (existingHardCopyKeys.has(`${res.id}::${monthKey.trim().toLowerCase()}`)) {
+          return;
+        }
+      } else {
+        if (
+          existingReceiptKeys.has(`${res.id}::${normBook}::${normSheet}`) ||
+          existingReceiptKeys.has(`${res.id}::${normSheet}`)
+        ) {
+          return;
+        }
+      }
+
+      const groupKey = payment.paymentGroupId
+        ? payment.paymentGroupId
+        : isChecked
+        ? `hc_${monthKey}`
+        : `${normBook}_${normSheet}_${payment.date || ''}`;
+
+      const prev = groups.get(groupKey);
+      if (!prev) {
+        groups.set(groupKey, {
+          items: [parsedMk],
+          amount: Number(payment.amount) || 0,
+          date: payment.date || '',
+          staff: payment.staff || 'Admin',
+          receiptBook: payment.receiptBook || 'Book',
+          receiptSheet: payment.receiptSheet || 'Checked',
+          monthsPaidSpan: payment.monthsPaidSpan,
+        });
+      } else {
+        if (
+          !prev.items.some(
+            (i) => i.year === parsedMk.year && i.monthIdx === parsedMk.monthIdx
+          )
+        ) {
+          prev.items.push(parsedMk);
+        }
+        prev.amount += Number(payment.amount) || 0;
+        if (payment.date && (!prev.date || payment.date > prev.date)) {
+          prev.date = payment.date;
+        }
+      }
+    });
+
+    groups.forEach((g, groupKey) => {
+      const sortedItems = normalizeSortedYearMonths(g.items);
+      if (sortedItems.length === 0) return;
+      const first = sortedItems[0];
+      const dParts = parseDateParts(g.date);
+      const ledgerYear = dParts ? dParts.year : first.year;
+      const collectionMonth = dParts
+        ? `${MONTH_NAMES[dParts.monthIdx]} ${dParts.year}`
+        : `${MONTH_NAMES[first.monthIdx]} ${first.year}`;
+      const monthsCovered = g.monthsPaidSpan || formatCrossYearMonthsSpan(sortedItems);
+      const activeStudents = getActiveStudentsInMonth(
+        getStudentsForYear(res, first.year),
+        first.year,
+        first.monthIdx
+      );
+      const studentDetails =
+        activeStudents.length > 0
+          ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
+          : 'Mahallu Tier (No active students)';
+      const slNo = getMemberSerialForYear
+        ? getMemberSerialForYear(res, first.year)
+        : res.serialNumber;
+
+      extraEntries.push({
+        id: `rec_${res.id}_${groupKey}`,
+        slNo,
+        permanentId: res.permanentId,
+        residentId: res.id,
+        residentName: res.name,
+        monthsCovered,
+        studentDetails,
+        receiptBook: g.receiptBook,
+        receiptNo: g.receiptSheet,
+        date: g.date || `${first.year}-${String(first.monthIdx + 1).padStart(2, '0')}-01`,
+        amount: g.amount,
+        collectorUsthad: g.staff,
+        collectionMonth,
+        year: ledgerYear,
+      });
+    });
+  });
+
+  if (extraEntries.length === 0) return ledgerEntries;
+  return [...ledgerEntries, ...extraEntries].sort((a, b) =>
+    (b.date || '').localeCompare(a.date || '')
+  );
+}
+
+export interface LedgerYearSplitItem {
+  year: number;
+  amount: number;
+  monthsCount: number;
+}
+
+/**
+ * Computes how a receipt (`LedgerEntry`) splits across fee calendar years
+ * (e.g., Nov-Dec 2026: ₹600 + Jan-Mar 2027: ₹900 on a ₹1,500 cross-year receipt).
+ */
+export function getEntryYearBreakdown(
+  entry: LedgerEntry,
+  resident?: Resident
+): {
+  byYear: LedgerYearSplitItem[];
+  coveredYears: number[];
+  isCrossYear: boolean;
+} {
+  const map = new Map<number, { amount: number; monthsCount: number }>();
+
+  if (resident?.months) {
+    const normEntrySheet = (entry.receiptNo || '').trim().toLowerCase();
+    const normEntryBook = (entry.receiptBook || '').trim().toLowerCase();
+    const entryDate = (entry.date || '').trim().slice(0, 10);
+
+    const matched: Array<{ year: number; amount: number }> = [];
+    Object.entries(resident.months).forEach(([monthKey, payment]) => {
+      if (!payment?.paid) return;
+      const parsed = parseMonthKey(monthKey);
+      if (!parsed) return;
+
+      const normPaySheet = (payment.receiptSheet || '').trim().toLowerCase();
+      const normPayBook = (payment.receiptBook || '').trim().toLowerCase();
+
+      let isMatch = false;
+      if (normEntrySheet && normEntrySheet !== 'checked') {
+        isMatch =
+          normPaySheet === normEntrySheet &&
+          (!normEntryBook || !normPayBook || normPayBook === normEntryBook) &&
+          (!payment.monthsPaidSpan ||
+            !entry.monthsCovered ||
+            payment.monthsPaidSpan === entry.monthsCovered);
+        if (!isMatch && normPaySheet === normEntrySheet && (!entryDate || (payment.date || '').trim().slice(0, 10) === entryDate)) {
+          isMatch = true;
+        }
+      } else if (
+        entry.collectionMonth &&
+        monthKey.trim().toLowerCase() === entry.collectionMonth.trim().toLowerCase() &&
+        normPayBook === normEntryBook
+      ) {
+        isMatch = true;
+      }
+
+      if (isMatch) {
+        matched.push({ year: parsed.year, amount: Number(payment.amount) || 0 });
+      }
+    });
+
+    if (matched.length > 0) {
+      matched.forEach((m) => {
+        const prev = map.get(m.year) || { amount: 0, monthsCount: 0 };
+        prev.amount += m.amount;
+        prev.monthsCount += 1;
+        map.set(m.year, prev);
+      });
+    }
+  }
+
+  if (map.size === 0) {
+    const yearMatches = (entry.monthsCovered || '').match(/\b(20\d{2})\b/g) || [];
+    const parsedYears = Array.from(new Set(yearMatches.map(Number).filter((y) => !isNaN(y))));
+    const yearsToUse = parsedYears.length > 0 ? parsedYears : [entry.year];
+    if (yearsToUse.length === 1) {
+      map.set(yearsToUse[0], { amount: entry.amount, monthsCount: 1 });
+    } else {
+      yearsToUse.forEach((y) => map.set(y, { amount: 0, monthsCount: 0 }));
+    }
+  }
+
+  const byYear = Array.from(map.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([year, stats]) => ({
+      year,
+      amount: stats.amount,
+      monthsCount: stats.monthsCount,
+    }));
+
+  const coveredYears = byYear.map((b) => b.year);
+  return {
+    byYear,
+    coveredYears,
+    isCrossYear: coveredYears.length > 1,
+  };
+}
+
+/**
+ * Checks whether a LedgerEntry matches a selected Collector filter option (name or Book #).
+ */
+export function matchesCollectorFilter(
+  entry: LedgerEntry,
+  selectedCollectorName: string,
+  collectors: CollectorUsthad[]
+): boolean {
+  if (!selectedCollectorName || selectedCollectorName === 'ALL') return true;
+  const targetClean = selectedCollectorName.trim().toLowerCase();
+  if ((entry.collectorUsthad || '').trim().toLowerCase() === targetClean) {
+    return true;
+  }
+  const matchedCol = collectors.find(
+    (c) => c.name.trim().toLowerCase() === targetClean
+  );
+  if (matchedCol) {
+    return isEntryForCollector(entry, {
+      id: matchedCol.id,
+      name: matchedCol.name,
+      role: 'usthad',
+      username: matchedCol.username,
+      assignedBook: matchedCol.receiptBook,
+      collectorId: matchedCol.id,
+    });
+  }
+  return false;
+}
+
+/**
+ * Checks whether a LedgerEntry matches a receipt/book/member search query.
+ */
+export function doesLedgerEntryMatchQuery(entry: LedgerEntry, query: string): boolean {
+  const clean = query.toLowerCase().trim();
+  if (!clean) return true;
+  const tokens = clean
+    .split(/\s+/)
+    .map((t) => t.replace(/^#/, '').trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const bookRaw = (entry.receiptBook || '').toLowerCase();
+  const receiptRaw = (entry.receiptNo || '').toLowerCase();
+  const bookDigits = bookRaw.replace(/[^0-9]/g, '');
+  const haystack = [
+    receiptRaw,
+    bookRaw,
+    `${bookRaw}/#${receiptRaw}`,
+    `${bookRaw} ${receiptRaw}`,
+    bookDigits ? `${bookDigits}/${receiptRaw}` : '',
+    String(entry.slNo || ''),
+    entry.permanentId || '',
+    entry.residentName || '',
+    entry.collectorUsthad || '',
+    entry.monthsCovered || '',
+    entry.collectionMonth || '',
+    String(entry.amount || ''),
+    entry.date || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
+/**
+ * Searches ledger receipts prioritizing exact & prefix receipt number matches.
+ */
+export function searchLedgerReceipts(
+  entries: LedgerEntry[],
+  query: string
+): LedgerEntry[] {
+  const clean = query.toLowerCase().trim().replace(/^#/, '');
+  if (!clean) return entries;
+
+  const matched = entries.filter((e) => doesLedgerEntryMatchQuery(e, query));
+  return matched.sort((a, b) => {
+    const aRcpt = (a.receiptNo || '').toLowerCase().trim();
+    const bRcpt = (b.receiptNo || '').toLowerCase().trim();
+    const aExact = aRcpt === clean;
+    const bExact = bRcpt === clean;
+    if (aExact && !bExact) return -1;
+    if (!aExact && bExact) return 1;
+    const aStarts = aRcpt.startsWith(clean);
+    const bStarts = bRcpt.startsWith(clean);
+    if (aStarts && !bStarts) return -1;
+    if (!aStarts && bStarts) return 1;
+    return (b.date || '').localeCompare(a.date || '');
+  });
+}

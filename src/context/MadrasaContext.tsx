@@ -148,6 +148,7 @@ import {
   getStudentsForYear,
   normalizeLookupText,
   normalizeSortedYearMonths,
+  parseDateParts,
   updateResidentStudentsForYear,
   updateStudentAcrossYears,
 } from '../utils/feeCalculator';
@@ -1247,11 +1248,11 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ? activeStudents.map((s) => `${s.name} (${s.class})`).join(', ')
         : 'Mahallu Tier (No active students)';
 
-    const d = new Date(date);
-    const collectionMonth = !isNaN(d.getTime())
-      ? `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`
+    const parsedDate = parseDateParts(date);
+    const collectionMonth = parsedDate
+      ? `${MONTH_NAMES[parsedDate.monthIdx]} ${parsedDate.year}`
       : `${MONTH_NAMES[selectedMonthIdx]} ${firstItem.year}`;
-    const ledgerYear = !isNaN(d.getTime()) ? d.getFullYear() : firstItem.year;
+    const ledgerYear = parsedDate ? parsedDate.year : firstItem.year;
 
     const memberSl = getMemberSerialForYear(resident, firstItem.year);
 
@@ -1295,6 +1296,12 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Delete payment
   const deletePayment = (residentId: string, monthKey: string, paymentGroupId?: string) => {
+    const targetRes = residentsRef.current.find((r) => r.id === residentId);
+    const targetPayment = targetRes?.months?.[monthKey];
+    const targetReceiptSheet = (targetPayment?.receiptSheet || '').trim();
+    const targetReceiptBook = (targetPayment?.receiptBook || '').trim();
+    const targetMonthsSpan = (targetPayment?.monthsPaidSpan || '').trim();
+
     let nextMonthsForCloud: Resident['months'] | null = null;
     setResidents((prev) =>
       prev.map((r) => {
@@ -1316,19 +1323,43 @@ export const MadrasaProvider: React.FC<{ children: React.ReactNode }> = ({ child
       })
     );
 
-    const removedIds = ledgerEntries
-      .filter(
-        (entry) =>
-          entry.residentId === residentId && entry.monthsCovered.includes(monthKey.split(' ')[0])
-      )
-      .map((e) => e.id);
+    const [fullMonthWord, yearWord] = monthKey.trim().split(/\s+/);
+    const shortMonthWord = fullMonthWord ? fullMonthWord.slice(0, 3) : '';
+    const isTargetChecked =
+      !targetReceiptSheet ||
+      targetReceiptSheet.toLowerCase() === 'checked' ||
+      targetReceiptBook.toLowerCase() === 'hard copy';
 
-    setLedgerEntries((prev) =>
-      prev.filter(
-        (entry) =>
-          entry.residentId !== residentId || !entry.monthsCovered.includes(monthKey.split(' ')[0])
-      )
-    );
+    const matchesReversedEntry = (entry: LedgerEntry) => {
+      if (entry.residentId !== residentId) return false;
+      if (!isTargetChecked) {
+        if (
+          entry.receiptNo === targetReceiptSheet &&
+          entry.receiptBook === targetReceiptBook &&
+          (!targetMonthsSpan || entry.monthsCovered === targetMonthsSpan)
+        ) {
+          return true;
+        }
+      }
+      if (entry.collectionMonth === monthKey && isTargetChecked) {
+        return true;
+      }
+      if (targetMonthsSpan && entry.monthsCovered === targetMonthsSpan) {
+        return true;
+      }
+      if (fullMonthWord && yearWord) {
+        const covered = entry.monthsCovered || '';
+        const hasExactMonthYear =
+          covered.includes(`${fullMonthWord} ${yearWord}`) ||
+          (shortMonthWord && covered.includes(`${shortMonthWord} ${yearWord}`));
+        if (hasExactMonthYear) return true;
+      }
+      return false;
+    };
+
+    const removedIds = ledgerEntries.filter(matchesReversedEntry).map((e) => e.id);
+
+    setLedgerEntries((prev) => prev.filter((entry) => !matchesReversedEntry(entry)));
 
     runCloudWrite(async () => {
       if (nextMonthsForCloud) {

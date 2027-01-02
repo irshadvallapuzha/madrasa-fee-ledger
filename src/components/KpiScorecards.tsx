@@ -7,7 +7,9 @@ import {
   formatCurrency,
   getLocalDateString,
   getPaymentsForDate,
+  getReconciledLedgerEntries,
   isEntryForCollector,
+  parseDateParts,
 } from '../utils/feeCalculator';
 import { DatePaymentsModal } from './modals/DatePaymentsModal';
 import {
@@ -55,10 +57,15 @@ export const KpiScorecards: React.FC = () => {
   const [isDateModalOpen, setIsDateModalOpen] = useState<boolean>(false);
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState<boolean>(false);
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
   const collectorDateSummary = useMemo(() => {
     if (!isCollectorDesk) return null;
     return getPaymentsForDate({
-      ledgerEntries,
+      ledgerEntries: reconciledEntries,
       residents,
       dateStr: collectorSelectedDate || todayStr,
       collectorUser: currentUser,
@@ -66,7 +73,7 @@ export const KpiScorecards: React.FC = () => {
     });
   }, [
     isCollectorDesk,
-    ledgerEntries,
+    reconciledEntries,
     residents,
     collectorSelectedDate,
     todayStr,
@@ -77,7 +84,7 @@ export const KpiScorecards: React.FC = () => {
   const adminDateSummary = useMemo(() => {
     if (isCollectorDesk || !adminSelectedDate) return null;
     return getPaymentsForDate({
-      ledgerEntries,
+      ledgerEntries: reconciledEntries,
       residents,
       dateStr: adminSelectedDate,
       collectorUser: null,
@@ -86,25 +93,24 @@ export const KpiScorecards: React.FC = () => {
   }, [
     isCollectorDesk,
     adminSelectedDate,
-    ledgerEntries,
+    reconciledEntries,
     residents,
     getMemberSerialForYear,
   ]);
 
   const collectorSummary = useMemo(() => {
     if (!isCollectorDesk) return null;
-    const myEntries = ledgerEntries.filter((entry) => isEntryForCollector(entry, currentUser));
+    const myEntries = reconciledEntries.filter((entry) => isEntryForCollector(entry, currentUser));
     const yearEntries = myEntries.filter((entry) => entry.year === selectedYear);
     const monthEntries = yearEntries.filter((entry) =>
       entry.collectionMonth.startsWith(activeMonthName)
     );
     const cashMonthEntries = myEntries.filter((entry) => {
-      if (!entry.date) return false;
-      const d = new Date(entry.date);
+      const pDate = parseDateParts(entry.date);
       return (
-        !isNaN(d.getTime()) &&
-        d.getFullYear() === selectedYear &&
-        d.getMonth() === selectedMonthIdx
+        pDate !== null &&
+        pDate.year === selectedYear &&
+        pDate.monthIdx === selectedMonthIdx
       );
     });
 
@@ -135,7 +141,7 @@ export const KpiScorecards: React.FC = () => {
     };
   }, [
     isCollectorDesk,
-    ledgerEntries,
+    reconciledEntries,
     collectors,
     currentUser,
     selectedYear,
@@ -325,11 +331,11 @@ export const KpiScorecards: React.FC = () => {
 
     Object.entries(resident.months).forEach(([_, p]) => {
       if (p?.paid && p.date) {
-        const d = new Date(p.date);
+        const pDate = parseDateParts(p.date);
         if (
-          !isNaN(d.getTime()) &&
-          d.getFullYear() === selectedYear &&
-          d.getMonth() === selectedMonthIdx
+          pDate !== null &&
+          pDate.year === selectedYear &&
+          pDate.monthIdx === selectedMonthIdx
         ) {
           totalCashCollectedInMonth += p.amount;
           receiptsCountInMonth++;

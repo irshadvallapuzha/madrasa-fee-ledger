@@ -1,7 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { useMadrasa } from '../context/MadrasaContext';
-import { MONTH_NAMES } from '../types';
-import { formatCurrency, isEntryForCollector } from '../utils/feeCalculator';
+import { LedgerEntry, MONTH_NAMES } from '../types';
+import type { ReceiptData } from './modals/ReceiptModal';
+import {
+  formatCurrency,
+  getEntryYearBreakdown,
+  getReconciledLedgerEntries,
+  isEntryForCollector,
+  searchLedgerReceipts,
+} from '../utils/feeCalculator';
 import {
   FileSpreadsheet,
   Users,
@@ -10,23 +17,48 @@ import {
   CheckCircle2,
   Eye,
   Printer,
+  Search,
+  Receipt,
+  X,
+  Info,
 } from 'lucide-react';
 
 interface StaffReportViewProps {
   onOpenStaffReportModal: (collectorName?: string) => void;
+  onOpenReceipt?: (data: ReceiptData) => void;
 }
 
 export const StaffReportView: React.FC<StaffReportViewProps> = ({
   onOpenStaffReportModal,
+  onOpenReceipt,
 }) => {
-  const { ledgerEntries, collectors, selectedYear, selectedMonthIdx } = useMadrasa();
+  const {
+    ledgerEntries,
+    residents,
+    collectors,
+    selectedYear,
+    selectedMonthIdx,
+    getMemberSerialForYear,
+  } = useMadrasa();
   const activeMonthName = MONTH_NAMES[selectedMonthIdx];
 
   const [periodMode, setPeriodMode] = useState<'month' | 'year' | 'all'>('year');
+  const [receiptSearch, setReceiptSearch] = useState<string>('');
   const [settledCollectorIds, setSettledCollectorIds] = useState<Record<string, boolean>>({});
 
+  const reconciledEntries = useMemo(
+    () => getReconciledLedgerEntries(ledgerEntries, residents, getMemberSerialForYear),
+    [ledgerEntries, residents, getMemberSerialForYear]
+  );
+
+  const residentById = useMemo(() => {
+    const map = new Map<string, typeof residents[number]>();
+    residents.forEach((r) => map.set(r.id, r));
+    return map;
+  }, [residents]);
+
   const periodEntries = useMemo(() => {
-    return ledgerEntries.filter((entry) => {
+    return reconciledEntries.filter((entry) => {
       if (periodMode === 'month') {
         return entry.year === selectedYear && entry.collectionMonth.startsWith(activeMonthName);
       }
@@ -35,7 +67,32 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
       }
       return true;
     });
-  }, [ledgerEntries, periodMode, selectedYear, activeMonthName]);
+  }, [reconciledEntries, periodMode, selectedYear, activeMonthName]);
+
+  // Cross-year receipts dated in another year (e.g. 2027) that include fees for selectedYear (e.g. 2026)
+  const crossYearOtherDateStats = useMemo(() => {
+    if (periodMode !== 'year') return { count: 0, portionAmount: 0 };
+    let count = 0;
+    let portionAmount = 0;
+    reconciledEntries.forEach((entry) => {
+      if (entry.year === selectedYear) return;
+      const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
+      const match = split.byYear.find((b) => b.year === selectedYear);
+      if (match) {
+        count += 1;
+        portionAmount += match.amount;
+      }
+    });
+    return { count, portionAmount };
+  }, [periodMode, reconciledEntries, residentById, selectedYear]);
+
+  const filteredReceiptEntries = useMemo(() => {
+    const hasSearch = receiptSearch.trim().length > 0;
+    if (hasSearch) {
+      return searchLedgerReceipts(reconciledEntries, receiptSearch);
+    }
+    return periodEntries;
+  }, [reconciledEntries, periodEntries, receiptSearch]);
 
   const collectorRows = useMemo(() => {
     return collectors.map((col) => {
@@ -97,6 +154,24 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
     }));
   };
 
+  const handleOpenEntryReceipt = (entry: LedgerEntry) => {
+    if (!onOpenReceipt) return;
+    const resident = residentById.get(entry.residentId);
+    onOpenReceipt({
+      receiptNo: entry.receiptNo || 'N/A',
+      receiptBook: entry.receiptBook || 'Book',
+      collector: entry.collectorUsthad || 'Collector',
+      residentName: resident?.name || entry.residentName,
+      folio: `${entry.year || selectedYear}/#${entry.slNo || resident?.serialNumber || ''} (${entry.permanentId || resident?.permanentId || ''})`,
+      monthsSpan: entry.monthsCovered || entry.collectionMonth,
+      amount: entry.amount,
+      date: entry.date,
+      residentId: entry.residentId,
+      residentPhone: resident?.phone,
+      permanentId: entry.permanentId || resident?.permanentId,
+    });
+  };
+
   return (
     <div className="space-y-5">
       {/* Top Summary KPI Cards (2x2 mobile grid / 3 col sm+) */}
@@ -152,6 +227,26 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Cross-Year Clarity Notice when viewing a single year */}
+      {crossYearOtherDateStats.count > 0 && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-start sm:items-center gap-2">
+            <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <span>
+              <strong>{crossYearOtherDateStats.count} receipt(s)</strong> dated in another year also include{' '}
+              <strong className="tabular-nums">{formatCurrency(crossYearOtherDateStats.portionAmount)}</strong> for {selectedYear} months. Switch to <strong>All Years</strong> or search the receipt number below to view them together.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPeriodMode('all')}
+            className="min-h-[36px] px-3 py-1 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs cursor-pointer shrink-0"
+          >
+            Show All Years
+          </button>
+        </div>
+      )}
 
       {/* Collector Settlement Register */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -299,7 +394,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
             <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3 px-4">Collector Usthad</th>
-                <th className="py-3 px-4">Book &amp; Next Sheet</th>
+                <th className="py-3 px-4">Book &amp; Receipt Range</th>
                 <th className="py-3 px-4 text-center">Receipts</th>
                 <th className="py-3 px-4 text-center">Families</th>
                 <th className="py-3 px-4 text-right">Collected (₹)</th>
@@ -320,7 +415,7 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap font-mono text-slate-700 tabular-nums">
                     <span className="font-semibold text-slate-900">{row.collector.receiptBook}</span>
-                    <span className="text-slate-600"> · Next #{row.collector.currentReceiptNo}</span>
+                    <span className="text-slate-600"> · {row.receiptRange} (Next #{row.collector.currentReceiptNo})</span>
                   </td>
                   <td className="py-3.5 px-4 text-center font-semibold text-slate-800 tabular-nums">
                     {row.receiptCount}
@@ -373,6 +468,180 @@ export const StaffReportView: React.FC<StaffReportViewProps> = ({
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Receipt Lookup & Entries Register (Search Receipt #, Book #, or Member across all years) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span>Receipt Search &amp; Entries ({filteredReceiptEntries.length})</span>
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              {receiptSearch.trim()
+                ? 'Searching across all years by Receipt #, Book #, Sl #, or Member Name.'
+                : 'Search any receipt number across all years, or browse receipts in the selected period.'}
+            </p>
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              aria-label="Search Receipt Number, Book Number, Sl Number, or Member Name"
+              placeholder="Search Receipt #, Book 25, Sl #93..."
+              value={receiptSearch}
+              onChange={(e) => setReceiptSearch(e.target.value)}
+              className="w-full min-h-[42px] sm:min-h-[38px] pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+            {receiptSearch && (
+              <button
+                type="button"
+                aria-label="Clear receipt search"
+                onClick={() => setReceiptSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 cursor-pointer p-1"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile Receipt Cards (< md) */}
+        <div className="md:hidden p-3 space-y-2.5 bg-slate-50/70">
+          {filteredReceiptEntries.length > 0 ? (
+            filteredReceiptEntries.slice(0, 60).map((entry) => {
+              const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
+              return (
+                <div
+                  key={`mob-rcpt-${entry.id}`}
+                  className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg tabular-nums">
+                      {entry.receiptBook} / #{entry.receiptNo}
+                    </span>
+                    <span className="font-extrabold text-sm text-slate-900 tabular-nums">
+                      {formatCurrency(entry.amount)}
+                    </span>
+                  </div>
+                  <div>
+                    <div className="font-bold text-slate-900 font-malayalam text-sm">
+                      #{entry.slNo} · {entry.residentName}
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      {entry.monthsCovered} · {entry.date}
+                    </div>
+                    {split.isCrossYear && (
+                      <div className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 inline-block mt-1 tabular-nums">
+                        {split.byYear.map((b) => `${b.year}: ₹${b.amount} (${b.monthsCount}m)`).join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 text-xs text-slate-600">
+                    <span className="truncate font-medium">{entry.collectorUsthad}</span>
+                    {onOpenReceipt && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEntryReceipt(entry)}
+                        className="min-h-[36px] px-3 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-600 font-bold text-xs cursor-pointer shrink-0"
+                      >
+                        Receipt
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="py-10 text-center text-slate-600 text-xs bg-white rounded-2xl border border-slate-200">
+              No receipts match your search or selected filter.
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Receipt Table (md+) */}
+        <div className="hidden md:block overflow-x-auto max-h-[420px]">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200 sticky top-0 z-10">
+              <tr>
+                <th className="py-3 px-4">Book / Receipt #</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Sl # &amp; Member Name</th>
+                <th className="py-3 px-4">Months Covered &amp; Year Split</th>
+                <th className="py-3 px-4">Collector</th>
+                <th className="py-3 px-4 text-right">Amount (₹)</th>
+                {onOpenReceipt && <th className="py-3 px-4 text-right">Slip</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredReceiptEntries.length > 0 ? (
+                filteredReceiptEntries.slice(0, 120).map((entry) => {
+                  const split = getEntryYearBreakdown(entry, residentById.get(entry.residentId));
+                  return (
+                    <tr key={entry.id} className="hover:bg-slate-50/90 transition-colors">
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                        {entry.receiptBook} / #{entry.receiptNo}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-600 tabular-nums">
+                        {entry.date}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="font-bold text-slate-900 mr-1.5 font-mono tabular-nums">
+                          #{entry.slNo}
+                        </span>
+                        {entry.permanentId && (
+                          <span className="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded font-mono mr-1.5">
+                            {entry.permanentId}
+                          </span>
+                        )}
+                        <span className="font-semibold text-slate-900 font-malayalam">
+                          {entry.residentName}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-800">{entry.monthsCovered}</div>
+                        {split.isCrossYear && (
+                          <div className="text-[11px] font-bold text-emerald-700 mt-0.5 tabular-nums">
+                            {split.byYear.map((b) => `${b.year}: ₹${b.amount} (${b.monthsCount}m)`).join(' · ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-700 font-medium">
+                        {entry.collectorUsthad}
+                      </td>
+                      <td className="py-3 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap tabular-nums">
+                        {formatCurrency(entry.amount)}
+                      </td>
+                      {onOpenReceipt && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEntryReceipt(entry)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-600 font-semibold text-xs cursor-pointer transition"
+                          >
+                            <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>View</span>
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={onOpenReceipt ? 7 : 6} className="py-10 text-center text-slate-600">
+                    No receipts match your search or selected filter.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

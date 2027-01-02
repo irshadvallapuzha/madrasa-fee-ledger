@@ -12,7 +12,7 @@ import {
   shareCollectionRowsAsPdf,
 } from '../../utils/shareReportUtils';
 import { ShareFormatActions } from '../ShareFormatActions';
-import { X, Calendar, Receipt, Printer } from 'lucide-react';
+import { X, Calendar, Receipt, Printer, Search } from 'lucide-react';
 
 interface DatePaymentsModalProps {
   isOpen: boolean;
@@ -39,6 +39,7 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
   const isAdmin = currentUser.role === 'admin';
   const todayStr = useMemo(() => getLocalDateString(), []);
   const [collectorFilter, setCollectorFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const baseSummary = useMemo(() => {
     return getPaymentsForDate({
@@ -59,11 +60,31 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
   ]);
 
   const filteredRows = useMemo(() => {
-    if (!isAdmin || collectorFilter === 'ALL') return baseSummary.rows;
-    return baseSummary.rows.filter(
-      (r) => (r.collectorName || '').trim().toLowerCase() === collectorFilter.trim().toLowerCase()
-    );
-  }, [baseSummary.rows, isAdmin, collectorFilter]);
+    const cleanQ = searchQuery.trim().toLowerCase().replace(/^#/, '');
+    return baseSummary.rows.filter((r) => {
+      if (
+        isAdmin &&
+        collectorFilter !== 'ALL' &&
+        (r.collectorName || '').trim().toLowerCase() !== collectorFilter.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      if (!cleanQ) return true;
+      const hay = [
+        r.receiptNo,
+        r.receiptBook,
+        `${r.receiptBook}/#${r.receiptNo}`,
+        String(r.slNo),
+        r.permanentId,
+        r.residentName,
+        r.collectorName,
+        r.monthsCovered,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(cleanQ);
+    });
+  }, [baseSummary.rows, isAdmin, collectorFilter, searchQuery]);
 
   const totalAmount = useMemo(
     () => filteredRows.reduce((sum, r) => sum + r.amount, 0),
@@ -229,7 +250,28 @@ export const DatePaymentsModal: React.FC<DatePaymentsModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 font-bold">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search receipt number or member on date"
+                placeholder="Receipt # or Name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-36 sm:w-44 pl-7 pr-6 py-1 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1.5 text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <span className="bg-emerald-100 text-emerald-900 px-2.5 py-1 rounded-lg">
               Total: {formatCurrency(totalAmount)}
             </span>
